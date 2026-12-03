@@ -1,6 +1,6 @@
 # 文档索引（CODE GUIDE）
 
-> 更新时间：2026-12-02
+> 更新时间：2026-12-03
 > 本文件只做索引，不记录功能细节。规范见 [AGENTS.md](../AGENTS.md)。
 > `docs/` 只放与当前真实代码对应的文档；历史变更与调研放 `discuss/`，只追加不改写。
 
@@ -14,6 +14,7 @@
 | [CODE_GUIDE.md](CODE_GUIDE.md) | 现行 | 本索引 |
 
 ## 2. 设计与调研（现行依据）
+| [20261203-ai-service-boundary-design.md](../discuss/20261203-ai-service-boundary-design.md) | 设计提案（尚未实现） | 基于当前会话 / Run Worker 代码的 AI-Service 边界、delegation JWT、内部执行协议、SSE Proxy 与 MVP 任务 |
 
 | 文档 | 状态 | 内容 |
 | --- | --- | --- |
@@ -27,6 +28,7 @@
 | [reference/电商后台项目部署.md](../discuss/reference/电商后台项目部署.md) | 外部参考 | 电商服务 Docker Compose 部署记录（外部资料，非本项目口径） |
 
 ## 3. 变更记录（新 → 旧）
+| [20261203-ai-service-boundary-design.md](../discuss/20261203-ai-service-boundary-design.md) | AI-Service 服务边界、内部 API、delegation JWT、事件持久化 / SSE Proxy、Agent 工具与分阶段实施任务（设计提案，未实现） |
 
 | 文档 | 内容 |
 | --- | --- |
