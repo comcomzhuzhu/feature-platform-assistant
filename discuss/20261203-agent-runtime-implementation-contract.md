@@ -1,6 +1,6 @@
 # Agent Runtime 实施契约（评审收敛版）
 
-> 状态：实施规格（设计稿，尚未实现）；本文件是 Agent Runtime 开发时唯一的契约依据。
+> 状态：实施规格（设计稿，尚未实现）；已吸收第二轮评审及 Qoder 第三轮评审。Qoder 提出的 7 项 P0 已在契约语义层闭合；进入 P1 编码前仍须完成第 13.11/14.8 节列出的 schema、migration 与接口设计评审。本文件是 Agent Runtime 开发时唯一的契约依据。
 > 日期：2026-12-03
 > 上位决策：[20261203-agent-runtime-final-decision.md](20261203-agent-runtime-final-decision.md)
 > 评审输入：[20261203-agent-runtime-final-review.md](20261203-agent-runtime-final-review.md)
@@ -899,3 +899,228 @@ Outcome terminal branch 不作为 Phase，统一由 DECIDE / VERIFY 产出 Agent
 8. 工具安全：ToolContext 与权限检查、endpoint allowlist、HTTP 状态映射、响应超限策略均有测试。
 
 **冻结结论：完成以上 8 项 schema/migration/API 设计评审后，实施契约可视为 P0 冻结。实现阶段可以决定 Python 文件组织和 ORM 关系写法，但不得改变这里的键语义、事务边界、结果映射、证据兼容矩阵和工具权限模型。**
+
+
+# 14. 第三轮评审修订：Qoder P0/P1 闭环
+
+> 本节依据 `20261203-qoder-agent-runtime-implementation-contract-review.md` 追加。与前文存在冲突时，以本节为准；未冲突的既有条款继续有效。Qoder 评审中与第 13 节重复且已解决的内容不重复定义。本轮通过 GitHub 远程读取和写入完成，未重新 clone、运行代码或测试。
+
+## 14.1 Qoder 七项 P0 逐项处置
+
+| Qoder P0 | 处置 | 本节/既有依据 |
+| --- | --- | --- |
+| P0-1 AgentRequest 未定义 | **本轮补齐** | §14.2 |
+| P0-2 同一 attempt HTTP 重试与 client_seq 冲突 | **本轮补齐；选择一 attempt 一次执行** | §14.3 |
+| P0-3 ReplyType 到 Run/Turn 状态及存储映射 | **已解决，不重复定义** | §13.2 已冻结 reply_type 落在 runs、五类 outcome 均 SUCCEEDED/COMPLETED、DEGRADED 不触发 Run 级重试 |
+| P0-4 RUN_COMPLETED 与 finish 事务顺序矛盾 | **本轮修正** | §14.4 |
+| P0-5 HANDOFF 副作用可能进入 finish 事务 | **本轮补齐事务边界** | §14.5 |
+| P0-6 ToolSpec 缺权限元数据 | **本轮补齐** | §14.6 |
+| P0-7 answer 与 claims 的生成关系未冻结 | **已解决，不重复定义** | §13.9 已规定模型只输出 AnswerDraft/claims，由服务端确定性渲染答案 |
+
+因此，Qoder 的七项 P0 在本契约的设计语义层均已闭合。此结论不等于 Pydantic、数据库 migration 或 API 已实现，也不免除 §13.11 和 §14.8 所列的设计产物评审。
+
+## 14.2 AgentRequest 请求契约
+
+**决定：AI-Service 的单次执行入口必须接收完整、不可由模型伪造的 AgentRequest。** Session Service 在创建/领取 attempt 后构造请求；AI-Service 先校验请求与执行上下文，再进入 RECEIVED → UNDERSTAND。
+
+AgentRequest 字段：
+
+| 字段 | 类型 | 约束 |
+| --- | --- | --- |
+| `request_id` | string/UUID | 必填；一次 attempt 执行请求的稳定标识；同一请求的传输层重试不得生成新值 |
+| `trace_id` | string | 必填；跨 Session、AI-Service、模型和工具调用的追踪标识 |
+| `turn_id` | UUID | 必填；逻辑执行聚合键，跨 attempt 稳定 |
+| `run_id` | UUID | 必填；当前 attempt 的唯一 ID |
+| `attempt_no` | int | 必填，从 1 开始；必须与 run_id 对应的 Run 记录一致 |
+| `conversation_id` | UUID | 必填；所属会话 |
+| `question` | string | 必填；本轮用户问题的规范化文本，不得为空 |
+| `history` | list[HistoryMessage] | 必填，可为空；仅包含本轮回答所需的有限历史消息 |
+| `inputs` | object | 必填，默认空对象；受版本化 schema 约束的业务输入，不接受任意工具参数或执行代码 |
+| `principal` | PrincipalContext | 必填；由 Session Service 认证并传递的用户主体与租户上下文 |
+| `scope` | RequestScope | 必填；当前用户可访问的业务域/资源范围，不得由模型扩大 |
+| `locale` | string | 必填；语言/地区标识，默认值由 Session Service 明确填入 |
+| `deadline_at` | datetime | 必填；UTC 绝对截止时间，AI-Service 不得超过该 deadline 继续启动新调用 |
+| `cancellation_ref` | string | 必填；关联 Session Service Run lease/有效性检查的引用，不是取消凭据 |
+
+子结构：
+
+- `HistoryMessage`: `role`（system/developer/user/assistant 中经服务端允许的子集）、`content`、可选 `message_id`；历史中不得混入未授权会话或其他用户的数据。
+- `PrincipalContext`: `user_id`、可选 `tenant_id`、`principal_type`；仅承载已验证身份标识，不承载明文 access token。
+- `RequestScope`: `permissions: list[str]`、`resource_scopes: list[str]`；内容由 Session Service 授权层生成，AI-Service 只能收窄，不能自行扩张。
+
+校验不变式：
+
+1. `run_id` 对应的 Run 必须属于 `turn_id` 和 `conversation_id`，且其 `attempt_no` 与请求一致。
+2. 请求只能用于当前有效、未终结且 lease 未过期的 attempt；校验失败不得调用模型或工具。
+3. `request_id`、`trace_id` 必须进入 AgentResult、RunEvent 和工具调用诊断上下文；不得把 question、history 或 principal 中的敏感内容写入普通诊断日志。
+4. `principal/scope` 是服务间传递的已验证上下文，不等于本契约对 SSO、登录或公网鉴权方式作出新的决定。
+5. deadline 到达或 cancellation_ref 检查失败后，不再启动新的模型/工具调用；正在进行的 HTTP 请求按 §13.10 的取消能力边界处理。
+
+## 14.3 同一 attempt 的执行次数与请求重试语义
+
+**决定：MVP 采用“一 attempt 只允许一次 AI-Service 执行”，不为 AI-Service 增加跨进程 execution 幂等表。**
+
+这是 Qoder P0-2 的推荐方案，原因是当前 Session Service 已以每次新建 Run 表达 attempt；复用同一 attempt 重放整个 Agent 会造成事件序号、工具调用和预算重复，且 AI-Service 不持有持久化执行状态。
+
+具体规则：
+
+1. Session Service 对一个 `run_id` 最多发起一次执行请求；HTTP 客户端不得在请求结果不确定时自动重放同一 attempt。
+2. AI-Service 可在进程内维护活动 attempt 注册表，拒绝同一 `run_id` 的并发重复进入；重复请求返回稳定的 `ATTEMPT_ALREADY_EXECUTING` / 冲突结果，不启动第二个 Driver。
+3. AI-Service 不承诺进程重启后识别已执行过但未返回响应的 run_id。因此，Session Service 必须是防止重复调度的权威方：请求超时、连接中断或执行结果不确定时，将该 attempt 按失败/租约失效路径收敛，不得再次投递同一个 run_id。
+4. 若需要重试，Session Service 创建新的 Run：新的 `run_id`、递增的 `attempt_no`；新的 attempt 的 `client_seq` 从 1 开始。旧 attempt 的迟到事件按 §13.1 处理。
+5. 传输层对同一请求做有限重连时，只允许重试事件写入（复用原 `event_id`），不允许重放 AgentRequest 以重新执行 Agent。
+6. `request_id` 用于关联请求和追踪，不作为允许重复执行的授权凭证；`(run_id, client_seq)` 唯一约束保持不变。
+
+由此，原先“同 attempt HTTP 重试后重新生成 event_id/client_seq 冲突”的问题通过禁止同 attempt 再执行来消除，而不是在 AI-Service 增加第二套持久化幂等状态。
+
+## 14.4 执行完成事件与 Run 终态事件分离
+
+**决定：AI-Service 不得发送 `RUN_COMPLETED`、`RUN_FAILED` 或 `RUN_CANCELLED` 作为权威 Run/Turn 终态事件。** 终态由 Session Service 根据数据库状态生成。
+
+事件职责调整：
+
+- AI-Service 在产生合法 AgentOutcome 后，只发送 `EXECUTION_FINISHED`，表示 Driver 已完成计算并提交结果候选；该事件不代表 Run 或 Turn 已完成。
+- AI-Service 执行失败时可发送非权威诊断事件 `EXECUTION_FAILED`；它不直接把 Run 标记为 FAILED。
+- 取消只通过 Session Service 的 Run/lease 状态表达；AI-Service 不发送可被解释为已持久化取消的权威终态事件。
+- Session Service 在 finish 事务成功提交后，依据事务最终状态追加 `RUN_COMPLETED` 或 `RUN_FAILED`；取消终态由负责取消状态变更的 Session Service 事务追加 `RUN_CANCELLED`。
+- 终态事件与对应 Run/Turn 状态更新必须处于同一个 Session Service 数据库事务中；事务回滚时，终态事件也不得存在。
+
+第 13.7 节事件 payload 表作如下替换：
+
+| event_type | 必需 payload 字段 | 生产者与语义 |
+| --- | --- | --- |
+| `EXECUTION_FINISHED` | `reply_type`, `outcome_digest` | AI-Service；仅表示已产生候选结果，不宣称 Run 已完成 |
+| `EXECUTION_FAILED` | `error_code`, `retryable` | AI-Service；诊断事件，不改变 Session 状态 |
+| `RUN_COMPLETED` | `reply_type`, `answer_message_id` | Session Service；finish 事务提交后的权威终态事件 |
+| `RUN_FAILED` | `error_code`, `attempt_no`, `will_retry` | Session Service；失败/重试状态提交后的权威事件 |
+| `RUN_CANCELLED` | `reason_code`, `attempt_no` | Session Service；取消状态提交后的权威事件 |
+
+原第 13.7 节中 `RUN_COMPLETED` 的 `answer_message_pending` 字段废止；AI-Service 不再生产该事件。事件消费者只把 Session Service 生产的终态事件视为 Run/Turn 结果事实。
+
+## 14.5 HANDOFF 副作用与 finish 事务隔离
+
+**决定：finish 事务只结算 AgentOutcome，不在事务内调用工单、Handoff、渠道或其他外部副作用。**
+
+事务顺序冻结为：
+
+1. Session Service 开启短数据库事务。
+2. 写入 assistant message、reply_type、handoff_reason、diagnostics、claims、citations、claim_citations。
+3. 更新 Run 与 Turn 的结果状态；HANDOFF 在此阶段仍只是已保存的升级建议，Run/Turn 状态按 §13.2 正常完成。
+4. 在同一事务中写入 finish 后待执行的副作用意图记录（仅当系统需要自动执行 handoff；该记录由 Session Service 自己的可靠任务机制承载，不由 AI-Service 创建 outbox）。
+5. 提交事务，并在提交后才执行 HandoffService/工单流程。
+6. 副作用使用稳定幂等键 `handoff:{run_id}`；重复投递不得创建重复工单或重复转派。
+7. 外部副作用失败不得回滚已提交的 RunOutcome；记录可重试的副作用失败状态并由 Session Service 自身恢复机制重试。未成功前，用户可见文案只能说“建议转人工/已提交转人工请求（若确已提交）”，不得说“人工已接手”。
+
+若当前 MVP 不启用自动 handoff，则不创建副作用意图、不调用 HandoffService，只保存 HANDOFF 类型和安全说明。未来启用自动 handoff 时，必须先确认 Session Service 现有可靠任务/副作用恢复机制；不得为了本功能把外部调用塞进数据库事务，也不得由 AI-Service 直接创建工单或发送渠道消息。
+
+## 14.6 ToolSpec 权限与风险元数据补齐
+
+在第 3.5、13.6 节既有字段上，ToolSpec 必须再包含：
+
+| 字段 | 类型 | 约束 |
+| --- | --- | --- |
+| `required_permissions` | list[str] | 必填；调用前用户主体必须具备的权限集合，可为空但必须显式声明 |
+| `resource_policy_id` | string | 必填；服务端资源级授权策略标识；无资源策略的工具使用显式的 `NONE`，不得省略 |
+| `risk_level` | LOW / MEDIUM / HIGH | 必填；MVP 所有启用工具必须为 LOW 且 READ-only；MEDIUM/HIGH 工具保持 disabled，直至另行评审 |
+| `authority_scope` | list[ClaimKind] | 沿用 §13.6；声明该工具可以作为哪些事实类型的权威来源 |
+| `principal_mode` | USER_DELEGATION / SERVICE_IDENTITY | 沿用 §13.6；服务身份仍须执行等价用户 ACL 检查 |
+
+执行前的授权顺序：
+
+1. 校验 ToolSpec.enabled、effect、risk_level 和 endpoint allowlist。
+2. 校验 ToolContext.permissions 覆盖全部 required_permissions。
+3. 按 resource_policy_id 对具体资源和 scope 做资源级授权；不得只做粗粒度角色检查。
+4. 再按 principal_mode 获取委托凭据或受限服务身份。
+5. 任一授权失败返回 DENIED，不重试、不转成 EMPTY，不调用下游。
+
+ToolSpec 的权限元数据由服务端注册表维护，模型只能提出已注册工具的受限调用建议，不能修改 required_permissions、resource_policy_id、risk_level、authority_scope 或 principal_mode。
+
+## 14.7 Qoder P1 问题的补齐与归属
+
+以下项目不再作为未定义语义留给实现阶段；其中性能阈值、外部 owner 承诺等必须通过真实环境验证的内容仍需在能力启用前确认。
+
+### 14.7.1 跨服务追踪字段
+
+- AgentRequest、AgentOutcome、RunEvent、ToolCall diagnostic 均携带 `request_id`、`trace_id`。
+- `request_id` 关联一次 attempt 请求；`trace_id` 可跨 attempt 保持同一逻辑请求链路，也允许由 Session Service 的 trace 策略决定是否每 attempt 新建 span。
+- 两者均由 Session Service 生成或透传，AI-Service 不从用户文本推导。
+- 日志只记录标识和脱敏摘要，不记录 token、完整 prompt、原始敏感响应。
+
+### 14.7.2 turn seq 分配算法
+
+Session Service 写入 RunEvent 时必须在同一数据库事务内：
+
+1. 对所属 Turn 行执行 `SELECT ... FOR UPDATE`（或项目数据库支持的等价行级互斥）。
+2. 在锁内读取该 `turn_id` 当前最大 seq，计算 `next_seq = max(seq) + 1`；空集合从 1 开始。
+3. 插入 RunEvent，并提交事务；唯一约束 `(turn_id, seq)` 作为最终并发保护。
+4. event_id 重复时先按幂等规则返回原 EventAck，不分配新 seq。
+5. 锁冲突/唯一冲突按有限事务重试处理；不得返回两个相同 seq，也不得以客户端 client_seq 代替服务端 seq。
+
+实现可使用 Turn 上的专用 last_event_seq 原子计数列替代 max 查询，但必须保持同一事务锁定、跨 attempt 单调递增和幂等语义；具体采用哪种 SQL 写法属于实现选择。
+
+### 14.7.3 EventSink 失败语义与背压
+
+本项已由 §13.7 基本解决，本轮确认其为强制契约：
+
+- emit 必须 await durable ack；
+- 同 event_id 重试；
+- 有界队列，队列满时背压；
+- 持久化失败立即停止后续 Agent 工作，按执行故障收敛；
+- 不允许静默丢弃用户可见或审计必需事件。
+- 若确需丢弃低价值诊断指标，必须与 RunEvent 分离，使用独立 best-effort telemetry，不得复用 EventSink。
+
+### 14.7.4 Claim 表数据库约束
+
+在 §13.4 的逻辑结构上补充以下数据库约束：
+
+- `answer_claims.id` 为主键；`run_id` 外键指向 runs.id；`message_id` 外键指向 messages.id；`(message_id, claim_id)` 不需要额外唯一性，因为 claim_id 已全局唯一。
+- `claim_citations.id` 为主键；`claim_id` 外键指向 answer_claims.id；`citation_id` 外键指向 citations.id；唯一约束 `(claim_id, citation_id)`。
+- 对 `answer_claims(message_id)`、`answer_claims(run_id)`、`claim_citations(claim_id)`、`claim_citations(citation_id)` 建立查询索引。
+- finish 事务写入时校验 claim.run_id 与 citation.run_id 一致，且 claim.message_id 是该 run 的最终 assistant message；禁止跨 run 关联。
+- 删除策略遵循现有消息/Run 数据保留策略；不得因删除单条 citation 造成静默孤儿 claim，迁移评审时明确 CASCADE/RESTRICT 行为。
+
+### 14.7.5 ToolResult usage/cost
+
+ToolResult 增加可选 `usage`：
+
+- `request_bytes`、`response_bytes`；
+- `records_returned`；
+- `provider_cost_micros`（仅在下游提供可信成本时填写，否则 null）；
+- `billing_currency`（与 provider_cost_micros 同时存在）。
+
+工具成本不是模型估算出来的权威金额；缺少可信计费数据时只记录调用次数、字节数和耗时。预算是否纳入工具成本由 Budget policy 明确配置，不得将未知成本当作 0 成本。
+
+### 14.7.6 HANDOFF / DEGRADED 用户消息规则
+
+- 所有 AgentOutcome 必须按 §13.2 的 display_text 非空约束创建 assistant message。
+- HANDOFF 模板必须表达“建议/请求转人工”的真实状态；自动 handoff 未成功前不得声称已转派或人工已接手。
+- DEGRADED 模板必须说明当前无法核实或部分能力不可用，并给出可行的下一步；不得把失败伪装成“无结果”或“特征不存在”。
+- 模板由 Session Service 的服务端 renderer 管理，AI-Service 不负责触发工单或渠道副作用。
+- 模板文案可本地化，但语义和状态断言不得由模型自由改写。
+
+## 14.8 更新后的 P0 进入 P1 门禁
+
+Qoder 七项 P0 的契约语义已按 §14.1 闭合。进入 P1 Runtime 编码前仍须完成以下设计产物评审：
+
+1. Pydantic schema：AgentRequest、PrincipalContext、RequestScope、HistoryMessage、AgentOutcome、AnswerDraft、AnswerClaim、Evidence、ToolSpec、ToolContext、ToolResult、SearchKnowledgeInput/Output、QueryFeatureInput/Output、Coverage、RunEvent、EventAck。
+2. AgentRequest/AgentResult/RunEvent 的 request_id、trace_id 贯通及字段校验测试。
+3. 同 attempt 不重放的 Session 调度策略、超时收敛策略和 AI-Service 进程内重复进入保护测试。
+4. RunEvent 数据库 migration：turn_id、run_id、attempt_no、client_seq、seq、event_id 的外键、唯一约束和索引；turn seq 行锁/计数器方案评审。
+5. 终态事件由 Session Service 在 finish/取消事务提交时写入；AI-Service 只发送 EXECUTION_FINISHED/EXECUTION_FAILED 的事件协议测试。
+6. HANDOFF 副作用事务外执行、handoff:{run_id} 幂等和失败恢复设计；若 MVP 不启用自动 handoff，则明确保持 disabled。
+7. ToolSpec 权限元数据、资源级 policy、risk_level、HTTP 状态映射与响应超限行为的测试。
+8. answer_claims/claim_citations 的 PK/FK/唯一键/索引、同 run 约束和删除策略 migration 评审。
+9. citations 扩展字段与旧数据 LEGACY 迁移策略。
+10. AnswerDraft 真实模型端到端结构化输出门禁；不通过则不启用 claim-grounded RAG。
+11. 单 worker p50/p95、队列等待、维护任务最大延迟和积压恢复基准；在真实 RAG 接入前完成。
+12. 评测样本 schema 与灰度前由业务 owner 签署的质量阈值。
+
+**冻结结论：Qoder 提出的七项 P0 已完成契约层闭环；P1 可按已冻结语义开展实现准备，但在上述 schema/migration/API 设计产物评审通过前，不宣称 P0 数据库与接口规格已全部冻结，也不应启动依赖这些契约的 Runtime 实现。**
+
+---
+
+## 14.9 修订记录
+
+| 日期 | 内容 |
+| --- | --- |
+| 2026-12-03 | 吸收 Qoder 第三轮评审：补齐 AgentRequest、单 attempt 单次执行语义、终态事件生产者与事务顺序、HANDOFF 事务外副作用、ToolSpec 权限风险元数据；补齐 P1 追踪、seq 分配、Claim 表约束、ToolResult usage/cost 与消息模板规则。 |
