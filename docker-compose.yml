@@ -1,0 +1,66 @@
+# 生产部署：app（FastAPI + 内嵌 worker） + PostgreSQL。
+# 首次部署：cp .env.production.example .env.production 并填写，然后 bash deploy.sh
+# 日常更新：新包解压覆盖本目录，执行 bash deploy.sh
+name: feature-assistant
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    # CentOS 7 + SELinux 下命名卷会报 postmaster.pid Operation not permitted，
+    # 生产统一使用宿主机目录。首次部署前执行：
+    #   mkdir -p /opt/feature-assistant/pgdata
+    #   chown 999:999 /opt/feature-assistant/pgdata
+    #   chcon -Rt svirt_sandbox_file_t /opt/feature-assistant/pgdata   # SELinux 开启时
+    volumes:
+      - /opt/feature-assistant/pgdata:/var/lib/postgresql/data
+    # CentOS 7 等旧内核下，Docker 默认 seccomp 会拦截 postgres 的部分系统调用，
+    # 导致容器反复重启；这里只对 db 关闭 seccomp 过滤，不影响 app。
+    security_opt:
+      - seccomp:unconfined
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  app:
+    build:
+      context: .
+      args:
+        # 默认国内镜像；需要覆盖时执行 PIP_INDEX_URL=... bash deploy.sh
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+    image: dewu-feature-platform-assistant:0.2.3
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    depends_on:
+      db:
+        condition: service_healthy
+    # 默认只绑定本机；公网入口交给 Nginx/Caddy，或改为 "8000:8000" 直接暴露。
+    ports:
+      - "127.0.0.1:8000:8000"
+    stop_grace_period: 20s
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

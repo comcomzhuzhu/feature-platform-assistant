@@ -1,0 +1,281 @@
+"""API 与领域结果的数据契约（全部使用 Pydantic 模型，不传裸 dict）。"""
+
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from feature_assistant.models.enums import (
+    ChannelType,
+    ConversationStatus,
+    KnowledgeSourceType,
+    MessageContentType,
+    TicketCategory,
+    TicketPriority,
+    TicketStatus,
+)
+
+
+class CurrentUser(BaseModel):
+    user_id: str
+
+
+class Citation(BaseModel):
+    """回答引用：来源 + 文档版本。
+
+    检索 provider 与模型都使用该结构；落库时拆为 citations 表并保留快照字段。
+    """
+
+    source_type: KnowledgeSourceType
+    source_id: str = Field(min_length=1)
+    title: str = Field(min_length=1)
+    doc_version: str = Field(
+        min_length=1, description="来源文档版本，例如 v3 / commit / 2026-06-01"
+    )
+    snippet: str | None = Field(default=None, description="命中片段，便于人工核对")
+    url: str | None = None
+    score: float | None = Field(default=None, description="检索相关度（可选）")
+
+
+class AssistantReply(BaseModel):
+    """模型/回答服务的返回结果，落库前必须通过此模型校验。"""
+
+    answer: str = Field(min_length=1)
+    citations: list[Citation] = Field(default_factory=list)
+    generated_by: Literal["placeholder", "model"] = "placeholder"
+
+
+class AskRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=4000)
+    conversation_id: str | None = Field(
+        default=None, description="为空时复用该用户的活跃会话，没有则新建"
+    )
+    channel: ChannelType = Field(default=ChannelType.WEB, description="渠道类型")
+    external_ref: str | None = Field(
+        default=None, description="飞书 chat_id:thread_root_message_id；web 为空"
+    )
+    external_message_id: str | None = Field(
+        default=None, description="飞书 message_id；用于入站幂等"
+    )
+    event_time: datetime | None = Field(
+        default=None, description="飞书消息发生时间（UTC naive）；用于乱序合并"
+    )
+    client_request_id: str | None = Field(
+        default=None, description="Web 提交幂等键；飞书可复用 message_id"
+    )
+    sender_ref: str | None = Field(default=None, description="飞书 open_id；web 为空")
+    sender_name: str | None = Field(default=None, description="发送者展示名")
+    content_type: MessageContentType = MessageContentType.TEXT
+    raw_payload: dict[str, Any] | None = Field(default=None, description="原始事件（审计）")
+
+    @model_validator(mode="after")
+    def _check_external_ref(self) -> "AskRequest":
+        if self.channel in (ChannelType.FEISHU_GROUP, ChannelType.FEISHU_P2P):
+            if not self.external_ref:
+                raise ValueError("飞书渠道必须提供 external_ref")
+        return self
+
+
+class AskResponse(BaseModel):
+    conversation_id: str
+    turn_id: str
+    message_id: str
+    run_id: str | None = Field(default=None, description="COLLECTING 阶段为空")
+    turn_status: str
+
+
+class MessageDetail(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    direction: str
+    sender_type: str
+    sender_ref: str | None
+    sender_name: str | None
+    content_type: str
+    content: str
+    status: str
+    feedback: str | None = None
+    created_at: datetime
+    sent_at: datetime | None
+
+
+class CitationDetail(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    source_type: str
+    source_id: str
+    title: str
+    doc_version: str
+    snippet: str | None
+    url: str | None
+    rank: int
+    score: float | None
+
+
+class RunDetail(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    attempt_no: int
+    status: str
+    available_at: datetime
+    locked_until: datetime | None
+    started_at: datetime | None
+    finished_at: datetime | None
+    last_error: str | None
+    answer_message_id: str | None
+    provider: str | None
+    model: str | None
+    prompt_tokens: int | None
+    completion_tokens: int | None
+    created_at: datetime
+    citations: list[CitationDetail] = Field(default_factory=list)
+
+
+class TurnInputMessage(BaseModel):
+    """Turn 封口时的输入消息快照，用于展示“这次回答针对哪几条消息”。"""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    message_id: str
+    position: int
+    sender_ref: str | None
+    sender_name: str | None
+    excerpt: str | None
+
+
+class TurnDetail(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    status: str
+    merged_question: str
+    message_count: int
+    collect_until: datetime | None
+    superseded_by_turn_id: str | None
+    created_at: datetime
+    updated_at: datetime
+    messages: list[MessageDetail] = Field(default_factory=list)
+    input_messages: list[TurnInputMessage] = Field(default_factory=list)
+    runs: list[RunDetail] = Field(default_factory=list)
+
+
+class TraceDetail(BaseModel):
+    """按消息追溯：message_id → turn_id → run_id。"""
+
+    message_id: str
+    external_message_id: str | None
+    conversation_id: str
+    turn_id: str | None
+    turn_status: str | None
+    run_ids: list[str] = Field(default_factory=list)
+    answer_message_id: str | None = None
+    input_message_ids: list[str] = Field(default_factory=list)
+
+
+class ConversationSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    channel: str
+    owner_user_id: str
+    status: str
+    title: str | None
+    created_at: datetime
+    last_active_at: datetime
+    resolution: str | None = None
+    resolved_at: datetime | None = None
+    handoff_at: datetime | None = None
+    reminder_count: int = 0
+    next_reminder_at: datetime | None = None
+    csat_requested_at: datetime | None = None
+    csat_score: int | None = None
+    csat_comment: str | None = None
+    csat_submitted_at: datetime | None = None
+
+
+class ConversationDetail(ConversationSummary):
+    messages: list[MessageDetail] = Field(default_factory=list)
+    turns: list[TurnDetail] = Field(default_factory=list)
+
+
+class ConversationStatusUpdateRequest(BaseModel):
+    status: ConversationStatus
+
+
+class HandoffRequest(BaseModel):
+    """网页转人工：创建工单并通知飞书工单群。"""
+
+    reason: str | None = Field(default=None, max_length=2000)
+    category: TicketCategory = TicketCategory.OTHER
+    priority: TicketPriority = TicketPriority.NORMAL
+
+
+class HandoffResponse(BaseModel):
+    conversation_id: str
+    ticket_id: str
+    handoff_at: datetime
+    status: str = "WAITING_AGENT"
+
+
+class ConversationResolveRequest(BaseModel):
+    """发起人确认已解决；可一并提交满意度。"""
+
+    csat_score: int | None = Field(default=None, ge=1, le=5)
+    csat_comment: str | None = Field(default=None, max_length=2000)
+    close_ticket: bool = Field(default=True, description="是否同时解决该会话的未关闭工单")
+
+
+class CsatSubmitRequest(BaseModel):
+    score: int = Field(ge=1, le=5)
+    comment: str | None = Field(default=None, max_length=2000)
+
+
+class BridgeMessageRequest(BaseModel):
+    """转人工期间网页用户发送的消息，由桥接投递到飞书线程。"""
+
+    content: str = Field(min_length=1, max_length=4000)
+
+
+class TicketGroupBindRequest(BaseModel):
+    """特征平台机器人建群后的回调：只传定位信息，不传问题内容。"""
+
+    chat_id: str = Field(min_length=1, max_length=128)
+    initiator_open_id: str = Field(min_length=1, max_length=64)
+    group_name: str | None = Field(default=None, max_length=200)
+    create_uuid: str | None = Field(default=None, max_length=128)
+    event_id: str | None = Field(default=None, max_length=128)
+
+
+class TicketGroupBindResponse(BaseModel):
+    ticket_id: str
+    conversation_id: str
+    bind_status: str
+    owner_user_id: str
+
+
+class TicketDetail(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    owner_user_id: str | None
+    conversation_id: str | None
+    turn_id: str | None
+    message_id: str | None
+    chat_id: str | None = None
+    group_name: str | None = None
+    bind_status: str = "PENDING"
+    bind_source: str | None = None
+    bound_at: datetime | None = None
+    category: TicketCategory
+    priority: TicketPriority
+    status: TicketStatus
+    summary: str
+    detail: str | None
+    resolution: str | None
+    assignee_ref: str | None
+    created_at: datetime
+    updated_at: datetime
+    resolved_at: datetime | None

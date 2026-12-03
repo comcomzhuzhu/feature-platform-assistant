@@ -1,0 +1,338 @@
+# dewu 特征平台助手
+
+> **当前状态**：骨架 + 数据模型 v2（6 表）+ 飞书工单群绑定（Phase 1–3）+ 回答投递 + 空闲单卡关单已完成；
+> 网页转人工/双向桥接与 CSAT 保留为 P2 旧链路；真实检索、网页前端未开始（2026-12-02）。
+> **唯一入口**：[设计文档](docs/DESIGN.md) ｜ [交接说明](docs/HANDOFF.md) ｜ [文档索引](docs/CODE_GUIDE.md) ｜ [协作规范](AGENTS.md) ｜ [历史变更](discuss/)
+
+## 1. 项目定位
+
+| 项 | 内容 |
+| --- | --- |
+| 业务对象 | 特征平台的使用咨询与工单处理：特征口径、特征查询、接入用法 |
+| 使用方 | 算法工程师、运营、产品 |
+| 服务形态 | 飞书工单群内 AI 先答（Phase 1）+ 网页聊天窗口（Phase 2），共享同一后端 |
+| 交付边界 | 问答会话、轮次、执行记录、引用、工单；不含前端、真实检索与 SSO |
+| 不承担 | 全量群消息意图识别、自建向量数据库、多智能体编排、分布式调度 |
+
+知识源规划：飞书文档、历史工单、人工答疑记录、平台代码、特征 SQL。
+
+## 2. 当前状态速览
+
+| 能力 | 状态 |
+| --- | --- |
+| 分层后端（routers / services / models / worker / infrastructure / channels） | 已完成 |
+| 数据模型 v2：conversations / messages / turns / runs / tickets / citations | 已完成（迁移 `52d84575eeb7`） |
+| 会话-轮次-run attempt 状态机、租约、退避重试 | 已完成 |
+| web latest-wins（会话行锁串行）、群聊跨用户不作废、同会话串行 | 已完成 |
+| 飞书事件回调：落库后 ACK、`message_id` 幂等（落库失败返回 500 由飞书重试） | 已完成 |
+| 工单群绑定：建群回调 / 群事件 / 首条消息按 `chat_id` 收敛；无绑定群不建会话 | 已完成 |
+| 群聊触发：owner 全收、其他人仅 @、群级 30 秒窗口 | 已完成 |
+| 非文本消息：落库并回复「暂不支持」；群聊按飞书 `event_time` 合并 | 已完成 |
+| Turn 输入快照：回答前列出本轮覆盖的消息（多人标注、80 字摘要） | 已完成 |
+| 飞书生命周期：撤回过滤、转人工暂停、图片桥接、Typing 回执 | 已完成 |
+| 回答卡片与反馈按钮（有帮助 / 没帮助） | 已完成 |
+| 进程内指标 `/api/v1/metrics` 与 run 结算耗时日志 | 已完成 |
+| 回答卡片折叠摘要、引用消息编号、发起人优先 reply、通讯录姓名 | 已完成 |
+| 消息追溯 `/api/v1/chat/traces/{message_id}` | 已完成 |
+| 回答投递：reply 到线程、失败退避重试、作废轮次不再发送、`SENDING` 抢占防重复 | 已完成 |
+| 会话生命周期接口（ACTIVE / RESOLVED / CLOSED） | 已完成 |
+| 网页转人工 + 飞书线程双向桥接 | 已完成 |
+| 模型重试耗尽自动转人工（建工单 / 通知群 / 告知用户） | 已完成 |
+| 工单群空闲「是否解决」单卡（每工单一次，点击才关单） | 已完成 |
+| 工单群满意度 | 本阶段关闭（开关默认 false） |
+| 飞书交互卡片与 `card.action.trigger` 回调 | 已完成（需测试企业联调） |
+| 模型 provider：placeholder 与 OpenAI 兼容 | 已完成装配 |
+| Docker Compose + PostgreSQL 生产部署 | 已完成 |
+| 真实检索与知识源登记表 | 未开始 |
+| 引用强制策略（无引用时拒答/转工单） | 待拍板 |
+| 飞书事件加密、流式更新 | 未开始 |
+| 网页聊天窗口、SSO/JWT | 未开始 |
+| 指标看板、评测集、审计 | 未开始 |
+
+质量门禁：`ruff` 全绿，`pytest` 108 passed。
+
+## 3. 文档地图（按顺序阅读）
+
+| 顺序 | 文档 | 作用 |
+| --- | --- | --- |
+| 1 | [设计文档](docs/DESIGN.md) | 阶段范围、架构与硬约束、飞书协议、功能流程、6 表模型、状态机、演进路线 |
+| 2 | [交接说明](docs/HANDOFF.md) | 已定结论、待办优先级、后续替换点、已知坑、关键文件索引 |
+| 3 | [文档索引](docs/CODE_GUIDE.md) | 全部文档入口与历史记录清单 |
+| 4 | [协作规范](AGENTS.md) | 目录边界、DoD、文档与环境规范、代码风格、数据库与安全约束 |
+| 5 | [飞书触发最终版](discuss/20261126-thread-session-window.md) | 发起人免 @、线程级 session window、`/收集` 与 `/结束` |
+| 6 | [渠道方案与工单分类](discuss/20261126-channel-iteration-design.md) | 渠道对比、群聊交互协议、工单分类建议 |
+| 7 | [数据模型重设计](discuss/20261126-data-model-redesign.md) | 6 表取舍依据、迁移与不变式 |
+| 8 | [厂商实践调研](discuss/20261126-vendor-ai-research.md) | 公开厂商做法与轻量方案复核 |
+| 9 | [部署说明](discuss/20261126-docker-deploy.md) | Docker Compose、反向代理、飞书后台配置、备份与排障 |
+| 10 | [CSAT/超时/转人工调研](discuss/20261126-csat-handoff-timeout-research.md) | Chatwoot / Zammad / FreeScout 源码结论与落地设计 |
+| 11 | [转人工/超时/满意度实现](discuss/20261126-handoff-csat-reminder-implementation.md) | 迁移、接口、状态机、限制与实测 |
+| 12 | [一致性加固](discuss/20261126-consistency-hardening.md) | 失败自动转人工、原子封口、落库后 ACK、作废回答拦截 |
+| 13 | [并发加固](discuss/20261127-concurrency-hardening.md) | 幂等冲突、CAS 抢占、SENDING 投递、事件时间、非文本消息 |
+| 14 | [PostgreSQL 运行时](discuss/20261127-postgresql-only-runtime.md) | 运行时切 PG：配置、依赖、启动迁移与待验证项 |
+| 15 | [Turn 输入快照](discuss/20261127-turn-input-snapshot.md) | `turn_messages`、回复覆盖消息摘要与 reply 最后一条 |
+| 16 | [飞书体验加固](discuss/20261127-feishu-lifecycle-experience.md) | 撤回、暂停、图片桥接、回执、反馈、指标与 trace |
+| 17 | [飞书体验细化](discuss/20261127-feishu-experience-refinements.md) | 👀 回执、折叠摘要、引用编号、发起人 reply、姓名、trace |
+| 18 | [虚拟机部署包](discuss/20261127-vm-docker-deployment.md) | Docker Compose 压缩包、版本矩阵与部署步骤 |
+| 19 | [移除飞书群白名单](discuss/20261127-remove-feishu-chat-whitelist.md) | 按机器人所在群工作、任意群首条免 @、动态工单群 |
+| 20 | [飞书长连接](discuss/20261127-feishu-long-connection.md) | WebSocket 主动外连、无需公网 Request URL、事件还原与限制 |
+| 21 | [版本与日志](discuss/20261127-runtime-version-and-logs.md) | 版本号 0.2.0、`/healthz` 字段、启动与事件链路日志 |
+| 22 | [精简部署](discuss/20261127-simplify-docker-update.md) | `deploy.sh`、compose 内置构建参数、覆盖式更新 3 步 |
+| 23 | [飞书事件诊断日志](discuss/20261127-feishu-event-diagnostics.md) | 事件到达、过滤、触发、入队、生成、投递逐段日志；版本 0.2.1 |
+| 24 | [卡片原地更新](discuss/20261127-csat-card-in-place.md) | 点击已解决/评分后原卡片原地更新，不再新发满意度卡片；版本 0.2.2 |
+| 25 | [项目临时目录固定](discuss/20261128-project-tempdir.md) | Python 临时目录固定到 `qoder/tmp`，避免沙箱回退到根目录；启动钩子与回归测试 |
+| 26 | [db seccomp 配置](discuss/20261128-compose-db-seccomp.md) | Compose db 容器内置 `seccomp:unconfined`，随包发布，免手工修改 |
+| 27 | [缺陷审查修复](discuss/20261128-bug-review-fixes.md) | 租约/投递事务/结算竞态/转人工告知/加密事件/Alembic 版本校验 |
+| 28 | [飞书回执参数修复](discuss/20261129-feishu-reaction-typing.md) | 回执改用合法 `Typing`，统一客户端默认值并补请求体测试 |
+| 29 | [提醒延迟与显式解决](discuss/20261129-reminder-delay-and-resolve-command.md) | 默认 3 小时、最低 2 小时提醒；支持 `/解决` 与 `@机器人 解决` |
+| 30 | [工单群绑定实施](discuss/20261202-ticket-group-binding.md) | Phase 1–3：绑定字段与回调鉴权、无绑定群不建会话、空闲单卡关单；删除手工建单与文字关单 |
+
+`docs/` 只放与当前代码一致的文档；`discuss/` 是历史变更（只追加不改写）；`discuss/reference/` 是外部资料。
+
+## 4. 快速开始
+
+### 4.1 本地运行
+
+要求 Python 3.12+ 与可用的 PostgreSQL：
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python qoder\install_tempdir_hook.py
+python -m pip install -r requirements.txt
+
+# 复制配置模板，并把 DATABASE_URL 改成实际 PostgreSQL 连接串
+Copy-Item .env.example .env
+
+# 首次启动必须先迁移
+python -m alembic upgrade head
+
+python -m feature_assistant.main
+```
+
+默认 `http://127.0.0.1:8000`；接口文档 `/docs`，健康检查 `/healthz`。
+运行时统一 PostgreSQL（`asyncpg`）；`pytest` 使用临时 SQLite（仅测试，安装 `requirements-dev.txt` 即可），不连接 PostgreSQL。
+项目根目录启动 Python 时，已安装的 `qoder` 启动钩子会把 `TMP`、`TEMP` 和 `tempfile` 临时文件固定到 `qoder/tmp`；重建 `.venv` 后需重新运行 `python qoder\install_tempdir_hook.py`。
+
+### 4.2 Docker 部署
+
+推荐直接使用 `dist/feature-assistant-deploy-20261129.zip`（已含锁定依赖、`deploy.sh` 与 `DEPLOY.md`）：
+
+```bash
+unzip feature-assistant-deploy-20261129.zip
+cd feature-assistant-deploy-20261129
+cp .env.production.example .env.production   # 修改密码、飞书与模型配置
+bash deploy.sh                               # 构建 + 启动 + 校验 /healthz 版本
+```
+
+日常更新只需三步：
+
+```bash
+cd /root
+unzip -o feature-assistant-deploy-20261129.zip
+cd feature-assistant-deploy-20261129 && bash deploy.sh
+```
+
+本仓库直接部署也可以：
+
+```bash
+cp .env.production.example .env.production
+bash deploy.sh
+```
+
+> 0.2.3 起，飞书群必须先通过绑定回调（`FEISHU_PLATFORM_CALLBACK_SECRET`）绑定；
+> 未绑定群只登记 `PENDING` 工单，不创建会话、不回复。已有群升级前需补一次绑定回调。
+
+版本：Python 3.13 / PostgreSQL 16 / Compose v2；依赖锁定在 `requirements.lock`。
+app 容器启动前自动执行 `alembic upgrade head`；只能单实例运行（worker 内嵌）。
+详见 [部署包说明](discuss/20261127-vm-docker-deployment.md) 与 [部署说明](discuss/20261126-docker-deploy.md)。
+
+### 4.3 数据库迁移
+
+```powershell
+python -m alembic upgrade head                              # 应用迁移
+python -m alembic revision --autogenerate -m "描述"          # 模型改动后生成迁移
+```
+
+`migrations/env.py` 读取 `settings.database_url`；`alembic.ini` 保持纯 ASCII。未迁移时启动会快速失败并提示。
+
+## 5. 目录结构
+
+```text
+dewu-feature-platform-assistant/
+├── README.md                      # 唯一入口（本文件）
+├── AGENTS.md                      # 协作规范（Agent / 开发者必读）
+├── docs/                          # 当前态文档
+│   ├── DESIGN.md                  # 设计文档 v3
+│   ├── HANDOFF.md                 # 交接：结论、待办、替换点、已知坑
+│   └── CODE_GUIDE.md              # 文档索引
+├── discuss/                       # 历史变更与调研（append-only）
+│   ├── 2026112x-*.md              # 变更记录
+│   └── reference/                 # 外部资料
+├── feature_assistant/
+│   ├── main.py                    # 启动入口
+│   ├── app.py                     # FastAPI 装配、CORS、lifespan、worker
+│   ├── dependencies.py            # 依赖注入
+│   ├── schemas.py                 # Pydantic 数据契约
+│   ├── common/                    # 配置、错误、工具
+│   ├── models/                    # 7 张表（含 turn_messages）与枚举
+│   ├── routers/                   # health / chat / tickets / channels
+│   ├── services/                  # auth / conversation / run / answer / ticket
+│   ├── channels/feishu/           # 事件解析、触发判定、客户端、投递
+│   ├── worker/                    # 轮询执行器
+│   └── infrastructure/            # db / model_client / retrieval
+├── migrations/                    # Alembic revisions
+├── tests/                         # 108 个用例
+├── docker/entrypoint.sh           # 迁移 + 启动
+├── Dockerfile
+├── docker-compose.yml
+├── .env.example
+├── .env.production.example
+├── alembic.ini
+├── pyproject.toml
+├── requirements.txt
+├── requirements.lock              # 运行时依赖精确版本（Docker 构建约束）
+└── requirements-dev.txt
+```
+
+## 6. 接口
+
+默认从 `X-User-Id` 请求头读取身份，缺省 `dev-user`（`AUTH_MODE=dev_header`，**仅限本地**）。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/healthz` | 健康检查（含数据库连通性） |
+| GET | `/api/v1/metrics` | 进程内计数、时延与成功率快照（单实例、重启清零） |
+| GET | `/api/v1/chat/traces/{message_id}` | 按飞书/内部消息 id 追溯 turn → run |
+| POST | `/api/v1/chat/messages` | 提交提问，返回 202 与 `turn_id` / `run_id` |
+| GET | `/api/v1/chat/conversations` | 当前用户的会话列表 |
+| GET | `/api/v1/chat/conversations/{id}` | 会话详情（轮次、运行记录、回答、引用） |
+| GET | `/api/v1/chat/turns/{id}` | 单轮详情，用于轮询回答 |
+| PATCH | `/api/v1/chat/conversations/{id}/status` | 会话状态：ACTIVE / RESOLVED / CLOSED |
+| POST | `/api/v1/chat/conversations/{id}/handoff` | 网页转人工：建工单、通知飞书群、暂停 AI |
+| POST | `/api/v1/chat/conversations/{id}/messages` | 转人工期间网页消息桥接到飞书线程 |
+| POST | `/api/v1/chat/conversations/{id}/resolve` | 发起人确认解决，可一并提交满意度 |
+| POST | `/api/v1/chat/conversations/{id}/csat` | 提交满意度 1–5 分 |
+| POST | `/api/v1/channels/feishu/events` | 飞书事件回调（URL 校验、触发判定、卡片动作） |
+| POST | `/api/v1/internal/feishu/ticket-groups/bind` | 特征平台机器人建群回调，服务间 HMAC 签名绑定 `chat_id` + owner |
+| GET | `/api/v1/tickets` | 当前用户的工单列表（只展示 BOUND） |
+| GET | `/api/v1/tickets/{id}` | 工单详情（只展示 BOUND） |
+
+`POST /api/v1/chat/messages` 支持 `channel`（`web` / `feishu_group` / `feishu_p2p`）、`external_ref`、`external_message_id`、`sender_ref`；飞书渠道缺少 `external_ref` 会被拒绝。
+
+```powershell
+$body = @{ question = "user_gender 这个特征的定义和单位是什么？" } | ConvertTo-Json
+$ask = Invoke-RestMethod -Uri http://127.0.0.1:8000/api/v1/chat/messages `
+  -Method Post -ContentType "application/json" -Headers @{ "X-User-Id" = "algo-a" } -Body $body
+
+Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v1/chat/turns/$($ask.turn_id)" `
+  -Headers @{ "X-User-Id" = "algo-a" }
+```
+
+## 7. 数据模型与状态机
+
+完整字段、索引与枚举见 [设计文档](docs/DESIGN.md) 第 6 节。
+
+| 表 | 作用 |
+| --- | --- |
+| `conversations` | 会话：`channel` / `external_ref` / `owner_user_id` / ACTIVE-RESOLVED-CLOSED / 解决归属 / 转人工 / 提醒 / CSAT |
+| `messages` | 逐条消息：`external_message_id` 幂等、`event_time` 事件时间、入站/出站、投递状态、桥接目标 |
+| `turns` | 轮次：COLLECTING -> QUEUED -> RUNNING -> 终态；`merged_question` 快照 |
+| `turn_messages` | 轮次输入快照：本轮纳入的消息、顺序、发送者与 80 字摘要 |
+| `runs` | 执行 attempt：QUEUED / RUNNING / SUCCEEDED / FAILED / CANCELLED / EXPIRED |
+| `tickets` | 工单：OPEN / IN_PROGRESS / WAITING_USER / RESOLVED / CLOSED；`chat_id` / PENDING-BOUND / bind_source |
+| `citations` | 引用：关联 run，保留来源、文档版本与命中片段快照 |
+
+```text
+Turn: COLLECTING -> QUEUED -> RUNNING -> COMPLETED
+                            \-> FAILED
+        QUEUED/RUNNING --(web 新提问)--> SUPERSEDED
+
+Run:  QUEUED -> RUNNING -> SUCCEEDED
+                        \-> FAILED / EXPIRED（追加 attempt，达到上限则 Turn FAILED）
+                        \-> CANCELLED（轮次作废）
+
+Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
+
+Conversation 解决归属: USER_CONFIRMED / AGENT_CONFIRMED / ASSUMED_TIMEOUT
+工单群: 空闲单卡（每工单一次）-> 点击已解决 -> 工单 RESOLVED + 会话 CLOSED
+
+Message(出站): PENDING -> SENDING -> SENT / FAILED
+               PENDING / SENDING / FAILED --(轮次作废)--> CANCELLED
+               SENDING 租约 2 分钟，超时后可被重新领取（至少一次）
+```
+
+关键语义：
+
+1. **工单群**：一个群一个会话（`external_ref=chat_id`）；群内一个 COLLECTING 窗口，静默 30 秒后按 `event_time` 排序打包 `merged_question`；同会话最多一个 `RUNNING`，后续轮次排队。没有绑定工单的群只登记 PENDING，不建会话。
+2. **Web**：直接 `QUEUED`；新提问在会话行锁内把旧的非终态轮次置 `SUPERSEDED`，未领取 run 置 `CANCELLED`，执行中的 run 结算时丢弃结果。
+3. **重试**：失败/租约过期为 `FAILED` / `EXPIRED`，按 `attempt_no` 新建下一次执行，历史不覆盖；重试耗尽自动转人工。
+4. **回答**：成功时写 outbound message（web 直接 `SENT`，飞书先 `PENDING` 由渠道层发送）并写 citations；投递前以 `SENDING` 抢占，轮次已作废则置 `CANCELLED` 不发送；飞书回答前会列出本轮覆盖的消息摘要。
+5. **工单**：同一会话最多一个未关闭工单；一个 `chat_id` 一张工单；PENDING 不对外展示，BOUND 后 owner 不可变。
+6. **转人工（P2 旧链路）**：网页会话 `handoff_at` 非空时 AI 暂停；消息经 `handoff_ref` 与飞书线程双向桥接；模型失败自动转人工复用同一套工单与通知。
+7. **空闲与关单**：工单群最后一条消息后默认 3 小时发一次「问题解决了吗」（配置低于 2 小时按 2 小时执行）；
+   新消息重置计时但不重发；无点击不自动关单；点击「已解决」才关工单与会话。工单群 CSAT 本阶段关闭。
+
+## 8. 飞书群聊触发策略
+
+| 项 | 规则 |
+| --- | --- |
+| 生效范围 | 仅已绑定工单群（`Ticket.bind_status=BOUND`）；无绑定群只登记 PENDING |
+| 发起人 | owner 来自建群回调，不从消息推断；绑定后所有消息都接收 |
+| 其他人 | 只有 @机器人 才进入问答链路 |
+| 合并窗口 | 群级 session window，最后一条消息后 `GROUP_COLLECT_SECONDS`（默认 30 秒）无新消息即提交 |
+| 多人同窗 | `merged_question` 按 `[发送者] 内容` 逐行标注 |
+| 重开 | `/收集` 只恢复已有会话，不创建新会话 |
+| 关单 | 空闲「问题解决了吗」单卡每工单一次；点击「已解决」才关工单与会话；无文字关单命令 |
+| 卡片操作 | 仅 owner 可点「已解决 / 还没解决 / 有帮助 / 没帮助」（工单群满意度关闭） |
+| 撤回 | 订阅 `im.message.recalled_v1`；撤回消息不参与未封口 Turn 合并 |
+| 转人工 | 群聊 `handoff_at` 非空时 AI 暂停并提示；发送 `/收集` 恢复 |
+| 回执 | 收到消息异步加 `Typing` 表情；需表情回复权限，失败静默 |
+| 事件入口 | 默认 HTTP 回调（需公网 Request URL）；`FEISHU_LONG_CONNECTION_ENABLED=true` 改用 WebSocket 长连接，无需公网入口 |
+| 权限依赖 | 收 @ 消息、发消息、表情回复为常规权限；owner 免 @ 依赖敏感权限 `im:message.group_msg`；姓名依赖 `contact:user.base:readonly`；必须配置 `FEISHU_BOT_OPEN_ID`，否则 @ 不触发 |
+| 绑定回调 | `POST /api/v1/internal/feishu/ticket-groups/bind`；HMAC-SHA256 服务间签名，默认 300 秒偏差、600 秒 nonce 去重 |
+
+注意：机器人只应被拉入工单群；没有绑定回调的群只登记 PENDING 工单，不创建会话、不进入 AI。
+
+详细规则与代价见 [飞书触发最终版](discuss/20261126-thread-session-window.md)。
+
+## 9. 测试
+
+```powershell
+python -m pip install -r requirements-dev.txt
+python -m ruff check feature_assistant tests
+python -m pytest
+```
+
+测试使用临时 SQLite（仅测试，运行时统一 PostgreSQL）+ 真实 Alembic 迁移建表，不污染运行库。108 个用例覆盖消息幂等、并发重复投递、COLLECTING 合并与原子封口、Turn 输入快照与回复摘要、折叠卡片、引用消息编号、发起人优先 reply、事件时间排序、撤回过滤、转人工暂停与恢复、图片桥接、回执/失败提示/反馈按钮、指标与 trace、会话串行、run attempt 重试、租约回收、有效租约覆盖模型超时、租约耗尽自动转人工、web 作废与并发 latest-wins、结算条件抢占、引用校验、`[S#]` 来源筛选、工单状态机、资源归属、飞书触发与投递、投递 `SENDING` 抢占与崩溃回收、事件同步落库与失败 500、HTTP 加密事件验签解密、作废回答不投递、上下文继承、非文本消息提示、CLOSED 提示、会话生命周期、转人工与双向桥接、失败自动转人工、两段式超时、满意度与卡片权限、长连接事件还原与开关、Alembic 版本校验、项目临时目录固定、迁移一致性。
+
+## 10. 后续替换点
+
+1. **检索**：[retrieval.py](feature_assistant/infrastructure/retrieval.py) 的 `PlaceholderRetrieval` -> 飞书文档 / 历史工单 / 代码 / SQL 混合检索，每条命中带 `doc_version`。
+2. **模型**：[model_client.py](feature_assistant/infrastructure/model_client.py) 已提供 `OpenAICompatibleChatModel`，配置 `MODEL_PROVIDER=openai_compatible` 即可。
+3. **装配**：[answer_service.py](feature_assistant/services/answer_service.py) 的 `build_answer_service` 按 provider 选择实现。
+4. **身份**：[auth.py](feature_assistant/services/auth.py) 的 `resolve_current_user` -> SSO / JWT / 网关透传。
+5. **飞书**：流式更新与测试企业联调（HTTP 加密事件已支持，AI 回答已使用卡片）。
+6. **知识源与轨迹**：`knowledge_sources` / `knowledge_documents` / `run_steps` 按需迁移新增。
+7. **执行器**：轮询 worker -> 消息队列；复用 `RunService.claim_next` / `finish`。
+
+## 11. 已知限制
+
+- worker 内嵌、单实例；多副本前需先切队列并补并发约束。
+- 身份为 `dev_header`，任何请求头都可伪造，公网暴露前必须接 SSO 或置于已鉴权网关后。
+- 检索与模型默认 placeholder，回答以「【占位回答】」开头，`citations` 恒为 `[]`。
+- 飞书 HTTP 加密事件已支持：配置 `FEISHU_ENCRYPT_KEY` 后校验签名并解密；长连接模式由 SDK 内置加密。流式更新未实现；未配置应用凭据时回答与卡片停留在 `PENDING`。
+- 交互卡片字段按飞书开放平台文档实现，尚未在测试企业联调；`card.action.trigger` 的实际回调结构需核验。
+- 转人工桥接依赖通知卡片发送成功并写入 `handoff_ref`；发送失败时工单已建，但网页消息暂时无法转投。
+- 自动转人工后 web 与群聊都暂停 AI；群聊发送 `/收集` 可恢复。未配置 `FEISHU_HANDOFF_CHAT_ID` 时，web 转人工只建工单、不发群卡片；群聊直接在当前群提示。
+- 会话 `CLOSED` 为终态，无法重开；飞书用户需在新线程重新提问，已有消息与提示会落库留痕。
+- web 会话行锁依赖一次 UPDATE 获取写锁；单实例另有会话级 asyncio 锁，SQLite 跨会话高并发仍可能 `database is locked`（已设 5 秒 busy timeout），生产建议 PostgreSQL。
+- 非转人工线程里的图片/文件只回复「暂不支持」；转人工线程以 `[图片]/[文件]` 占位桥接，附件本体不在网页展示。
+- 飞书未提供公开的“消息编辑”事件，编辑内容不会实时同步；撤回事件已处理。
+- 表情回执需要 `im:message.reaction` 类权限，未授权时静默失败。
+- 多人摘要优先显示 `sender_name`；飞书事件默认不带姓名，未接通讯录或未授权时显示 open_id。
+- 回答卡片为一次性发送，暂不支持流式增量更新；长回答按 ≤2000 字分段渲染。
+- 折叠面板使用 1.0 卡片结构，需在测试企业确认渲染效果；回执 `Typing` 需表情回复权限。
+- 投递 `SENDING` 租约为 2 分钟，发送超过该时长可能被重新领取并重复发送一次（至少一次语义）。
+- 回答上下文取最近 10 轮完整问答，尚未做 token 预算与摘要压缩。
+- 值班同学读取会话的权限未实现（当前 API 严格按 owner 校验）。
+- 无指标、评测集、限流、审计；无 CI。

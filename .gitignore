@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.env.production
+data/
+.pytest_cache/
+.ruff_cache/
+# 本地部署打包产物（含 .env.production 副本与密钥，禁止入库）
+dist/
+# 本地运行日志
+logs/
+# IDE / 本地截图 / 工具临时工作区
+.idea/
+.screenshots/
+qoder/
