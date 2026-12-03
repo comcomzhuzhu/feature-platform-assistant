@@ -271,7 +271,7 @@ Runtime 文档中的 25 秒、0.05 USD、token 上限只能作为初始配置建
 
 本轮已远程读取并交叉核对：
 
-- 本仓库：`AGENTS.md`、`docs/CODE_GUIDE.md`、`docs/DESIGN.md`、`docs/HANDOFF.md)、三份 AI-Service / Agent 设计提案。
+- 本仓库：`AGENTS.md`、`docs/CODE_GUIDE.md`、`docs/DESIGN.md`、`docs/HANDOFF.md`、三份 AI-Service / Agent 设计提案。
 - 外部机制：此前调研文档中记录的 LangBot、Dify、FastGPT、Chatwoot AI Agents、OpenAI Agents SDK、LangGraph 等来源；本轮不重新声称对外部仓库做了本机运行验证。
 
 核验限制：
