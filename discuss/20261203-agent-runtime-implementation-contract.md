@@ -527,3 +527,375 @@ P1 必须补齐：
 ---
 
 **实施结论：从本文件 P0 开始。完成 P0 契约冻结后，才允许进入 P1 Runtime 实现；在 P0 完成前，不把最终裁决稿当作可直接编码的接口规格。**
+
+---
+
+# 13. 第二轮评审修订：冻结的代码级契约
+
+> 本节为 2026-12-03 第二轮评审后的规范性修订。与前文冲突时，以本节为准。本节关闭评审稿列出的 7 项 P0，并冻结进入 P1 前必须具备的接口语义。文件顶部的核验声明仍然有效：本轮是远程文档修订，未重新运行代码或测试。
+
+## 13.1 Run、Attempt 与事件流身份
+
+**决定：使用 `turn_id` 作为跨 attempt 的 `execution_id`，不新增 execution 表，也不改变现有 Run 模型。**
+
+现有模型事实：`Turn` 表示一次用户问题；`Run` 是该 Turn 下的一次执行尝试，`(turn_id, attempt_no)` 唯一。每次重试创建新的 `runs.id`。因此术语和键的作用域冻结如下：
+
+- `turn_id`：一次逻辑执行（execution）的稳定 ID，跨 attempt 不变；
+- `run_id`：一次 attempt 的 ID，重试时变化；
+- `attempt_no`：该 Turn 下从 1 开始递增；
+- `client_seq`：AI-Service 在单个 attempt 内从 1 递增；
+- `seq`：Session Service 在一个 `turn_id` 范围内分配的持久化事件序号，跨 attempt 单调递增。
+
+RunEvent 主键与唯一约束：
+
+- `event_id` 全局唯一；
+- `(turn_id, seq)` 唯一；
+- `(run_id, client_seq)` 唯一；
+- `run_id` 外键指向 `runs.id`，`turn_id` 外键指向 `turns.id`；
+- 写入时校验 `runs.turn_id == event.turn_id` 且 `runs.attempt_no == event.attempt_no`。
+
+`after_seq` 必须以 `turn_id` 为范围，表示读取该 Turn 下所有 attempt 的事件。用户可见事件按 Session Service 分配的 `seq` 排序；不按客户端时间戳或 attempt_no 重排。每条事件同时保留 `attempt_no/client_seq` 供诊断。迟到的旧 attempt 事件不得改变 Turn/Run 终态；允许写入 INTERNAL 诊断记录，但不得进入用户可见事件流。
+
+事件表逻辑结构修订为：
+
+- `turn_id`：必填，execution 聚合键；
+- `run_id`：必填，attempt 外键；
+- `attempt_no`、`client_seq`、`seq`：必填；
+- 其余字段沿用第 4.2 节；
+- 索引：唯一 `event_id`、唯一 `(turn_id, seq)`、唯一 `(run_id, client_seq)`，普通索引 `(turn_id, seq)` 与 `(run_id, client_seq)`。
+
+不采用评审方案 B（attempt 级 seq），因为重试后用户侧进度回放需要一个稳定游标；也不新增 execution 表，因为当前 Turn 已经具备这一稳定生命周期。
+
+## 13.2 AgentOutcome 与 finish 状态映射
+
+**决定：新增独立的 `AgentOutcome`，不放宽现有 `AssistantReply`。** `AssistantReply` 继续作为当前 AnswerService 的兼容结果类型；Agent Runtime 结果不直接强转为它。
+
+AgentOutcome 字段冻结：
+
+| 字段 | 类型 | 约束 |
+| --- | --- | --- |
+| `reply_type` | ANSWER / CLARIFY / HANDOFF / DEGRADED / DECLINE | 必填 |
+| `display_text` | string | 必填且非空；HANDOFF 也必须有用户可见说明 |
+| `claims` | list[AnswerClaim] | 可空；事实性回答必须有 FACT claims |
+| `evidence` | list[Evidence] | 可空 |
+| `handoff_reason` | string | null | 仅 HANDOFF 必填 |
+| `diagnostics` | object | 默认空对象；仅稳定错误码和依赖状态，不含 prompt/思维链/凭据 |
+| `usage` | Usage | 必填；无数据时用 0 |
+| `gap_candidate` | GapCandidate | null | 仅候选草案，不是缺口结论 |
+
+`run_id`、`turn_id`、`attempt_no` 由 worker 的 ClaimedRun 注入，不由模型输出，防止伪造执行归属。
+
+结果分类与当前状态机映射：
+
+| AgentOutcome.reply_type | Run.status | Turn.status | assistant message | 自动重试 |
+| --- | --- | --- | --- | --- |
+| ANSWER | SUCCEEDED | COMPLETED | 保存 display_text | 否 |
+| CLARIFY | SUCCEEDED | COMPLETED | 保存一个最关键澄清问题 | 否；用户新消息形成后续 Turn |
+| HANDOFF | SUCCEEDED | COMPLETED | 保存说明及 handoff_reason | 否；不代表转人工副作用已成功 |
+| DEGRADED | SUCCEEDED | COMPLETED | 保存“当前无法核实/部分能力不可用”的安全说明 | 否；仅依赖调用层可重试错误可在预算内重试 |
+| DECLINE | SUCCEEDED | COMPLETED | 保存拒绝/能力边界说明 | 否 |
+
+关键语义：
+
+1. `RunStatus` 表示执行尝试是否正常完成，不承担回答业务类别；以上五类都是一次正常结束的 AgentOutcome，因此 Run 均为 SUCCEEDED。
+2. 只有未能产出合法 AgentOutcome 的执行故障才进入现有 `RunStatus.FAILED` 与 RunService 既有 attempt retry/backoff；耗尽后沿用现有 Turn FAILED 语义。
+3. MVP 不新增 `TurnStatus.WAITING_USER`，CLARIFY 的 Turn 正常 COMPLETED；用户回复创建后续 Turn。
+4. HANDOFF 是 Agent 的升级建议，不等于工单已创建、人工已接单或会话已进入人工模式。AI-Service 不执行转人工；若未来需要自动转人工，必须由 Session Service 在 outcome 落库后调用现有 HandoffService，并用稳定幂等键执行，成功后才可对用户声称已转派。
+5. DEGRADED 是可安全交付的降级结果，不触发 Run 级重试、提醒或 CSAT。提醒/CSAT 仍由现有 Conversation 生命周期决定，不由 AgentOutcome 直接触发。
+
+数据库落点冻结：
+
+- `runs.reply_type`：nullable String(20)，记录该 attempt 的结果类型；
+- `runs.handoff_reason`：nullable Text；
+- `runs.diagnostics`：nullable JSON；
+- `runs.answer_message_id` 继续关联最终 assistant message；
+- 不新增 `messages.reply_type`；结果类别属于执行记录，不是消息内容类型；
+- 不新增 `TurnStatus.WAITING_USER` 或 `RunStatus.DEGRADED/HANDOFF`。
+
+`RunService.finish` 的领域签名升级为接收 `AgentOutcome | None` 和 `error`（两者必须且只能有一个有效）：Outcome 存在时按上表结算；Outcome 不存在时执行现有失败/重试策略。finish 在一个数据库事务内写 assistant message、citations、claims、claim-citation 关系、Run 结果字段和 Run/Turn 状态。事务失败整体回滚。
+
+## 13.3 ClaimKind × EvidenceKind 证据兼容矩阵
+
+**决定：Evidence 必须声明 `evidence_kind`；AnswerClaim 必须声明 `claim_kind`。不能仅用通用 FACT 标签。**
+
+ClaimKind：
+
+- `definition`：定义、含义、业务口径；
+- `unit`：单位、量纲、取值范围；
+- `source`：数据来源、上游表/系统；
+- `version`：版本、生效时间；
+- `usage`：使用方式、调用说明；
+- `lineage`：血缘、依赖关系；
+- `quality`：质量、延迟、完整性等指标；
+- `lookup`：查询方式、查询样例；
+- `existence`：某特征/字段/能力是否真实存在；
+- `user_requirement`：用户提出的目标、约束和需求原文。
+
+EvidenceKind：
+
+- `RAG_CHUNK`
+- `CATALOG_RECORD`
+- `HTTP_RECORD`
+- `USER_INPUT`
+
+允许矩阵：
+
+| ClaimKind | RAG_CHUNK | CATALOG_RECORD | HTTP_RECORD | USER_INPUT |
+| --- | --- | --- | --- | --- |
+| definition / unit / source / version / usage / lineage / quality / lookup | 允许，必须是可信且版本化的知识来源 | 允许 | 仅当 endpoint 的 owner 被登记为该事实的权威来源 | 禁止作为外部事实证据 |
+| existence | **禁止** | 仅权威目录完整查询允许 | 仅经登记的权威系统、且 Coverage 满足要求时允许 | 禁止 |
+| user_requirement | 禁止作为用户意图证据 | 禁止 | 禁止 | 允许，仅证明用户表达过该需求 |
+
+额外约束：
+
+- 普通 RAG 文档可证明“文档写了什么”，不能证明当前线上目录中“存在/不存在什么”。
+- `USER_INPUT` 只能支撑“用户要求/表示/提供了……”的转述，不能支撑任何外部事实。
+- `HTTP_RECORD` 默认不具备权威性；只有工具注册元数据声明 authority_scope，且实际响应在该 scope 内，才可支撑对应 ClaimKind。
+- existence Claim 必须绑定 CATALOG_RECORD 或具备权威标记的 HTTP_RECORD，并同时满足第 3.6 节 Coverage 全部条件。
+- 一个 claim 绑定多个 Evidence 时，必须全部通过权限和类型校验；至少一个兼容且充分的权威 Evidence 才能使该 claim 通过。
+- 不能满足矩阵的 claim 必须删除、改写为不确定表述或转 DEGRADED；不得通过补一个无关 citation 规避。
+
+AnswerClaim 增加必填 `claim_kind`。Claim 的 `claim_type=OPINION/PROCESS` 仍遵循第 3.7 节规则；其中包含外部事实时必须拆出 FACT claim 并按矩阵校验。
+
+## 13.4 Evidence 持久化：扩展 citations，不新增 agent_evidence
+
+**决定：MVP 扩展现有 `citations` 表，不新增 `agent_evidence` 表。**
+
+理由：当前 Citation 已按 `run_id` 保存来源快照；每个 Run 就是一个 attempt。Evidence 只需保存最终回答实际引用的证据快照，进度过程中的临时检索结果留在 AI-Service 内存和受控事件摘要中，不需要独立长期实体。
+
+`citations` 新增列：
+
+| 列 | 类型 | 约束 |
+| --- | --- | --- |
+| `evidence_kind` | String(30) | NOT NULL；迁移旧数据时用可识别的 LEGACY 值，不得伪装为 RAG_CHUNK |
+| `visibility` | String(30) | NOT NULL；旧数据使用 LEGACY_UNKNOWN，不能推定公开 |
+| `trust` | String(20) | NOT NULL；旧数据使用 UNVERIFIED |
+| `observed_at` | DateTime | NOT NULL；旧数据回填原 created_at |
+| `tool_call_id` | String(64) nullable | 对应本次工具调用；用户输入可为空 |
+
+原有 `source_type/source_id/title/doc_version/snippet/url/rank/score/created_at` 保留。新增 `answer_claims` 和 `claim_citations`：
+
+- `answer_claims`: id, run_id, message_id, claim_kind, claim_type, claim_text, created_at；
+- `claim_citations`: id, claim_id, citation_id, unique(claim_id, citation_id)；
+- 外键按项目既有删除策略设置；回答与其 claims/citations 同属 finish 事务。
+
+不建立 `agent_evidence`，不把运行时所有检索候选都写进 citations。只有最终答案实际引用的 Evidence 才持久化为 Citation。评测所需的未引用检索候选仅保存脱敏统计，不保存整段文档正文。
+
+## 13.5 具名工具的具体 I/O Schema
+
+工具 schema 冻结为以下逻辑 Pydantic 契约。字段名和语义不可随意更改；Python 模块位置由实现阶段遵循现有项目结构决定。
+
+### SearchKnowledgeInput
+
+- `query: str`，长度 1–2000；
+- `source_types: list[str] | null`，可选白名单过滤；
+- `scope: KnowledgeScope | null`；
+- `version: str | null`；
+- `top_k: int`，默认 5，范围 1–10。
+
+KnowledgeScope：
+
+- `domain: str | null`
+- `project: str | null`
+- `feature_ref: str | null`
+
+用户权限过滤不属于模型输入字段，必须由服务端 ToolContext 注入；模型不能传 visibility、owner、tenant ACL 或任意 metadata filter。
+
+### SearchKnowledgeOutput
+
+- `status: ToolStatus`
+- `items: list[KnowledgeHit]`，仅 status=OK 时可非空；
+- `error_code: str | null`
+- `retryable: bool`
+- `duration_ms: int`
+
+KnowledgeHit：
+
+- `source_type`、`source_id`、`title`、`doc_version`
+- `snippet`、`url`、`score`
+- `visibility`、`trust`
+- `section`（可空）
+
+`items=[]` 且 status=EMPTY 才表示检索成功但无命中；失败、拒绝、未实现不能返回 EMPTY。
+
+### QueryFeatureInput（仅定义契约，MVP disabled）
+
+- `feature_ref: str`，长度 1–255；
+- `scope: FeatureScope`；
+- `as_of: str | null`。
+
+FeatureScope：
+
+- `domain: str`；
+- `project: str | null`；
+- `table: str | null`；
+- `version: str | null`。
+
+### QueryFeatureOutput（仅定义契约，MVP disabled）
+
+- `status: ToolStatus`；
+- `records: list[FeatureRecord]`；
+- `coverage: Coverage | null`；
+- `error_code: str | null`；
+- `retryable: bool`；
+- `duration_ms: int`。
+
+FeatureRecord：
+
+- `feature_id`、`canonical_name`、`display_name`；
+- `domain`、`project`、`table`；
+- `definition`、`unit`、`version`；
+- `effective_from`、`effective_to`；
+- `owner`、`record_version`。
+
+Coverage.scope 不再使用任意 object，改为 FeatureScope；Coverage 保留 queried_sources、matched、truncated、permissions_ok、complete、limitations。只有权威目录 owner 对具体 FeatureScope 做完整性承诺后，才可使用 complete=true。
+
+## 13.6 ToolContext、权限与 HTTP 错误映射
+
+**决定：工具执行采用用户上下文授权；目标系统支持用户委托时使用用户委托，不支持时只能使用受限服务身份，并在本服务完成等价授权检查。** 不把 SSO/JWT 的具体登录接入纳入本轮讨论，也不允许因为下游 API 只支持服务身份就跳过用户级授权。
+
+ToolContext（服务端创建，模型不可写）：
+
+- `user_id: str`
+- `conversation_id: str`
+- `turn_id: str`
+- `run_id: str`
+- `attempt_no: int`
+- `permissions: frozenset[str]`
+- `request_id: str`
+- `delegated_credential_ref: str | null`（仅凭据管理层引用，不是 token）
+- `tenant_scope: str | null`
+
+ToolSpec 增加：
+
+- `required_permissions: list[str]`
+- `authority_scope: list[ClaimKind]`，默认空；空表示该工具不能为外部事实提供权威证据；
+- `principal_mode: USER_DELEGATION | SERVICE_IDENTITY`；
+- `allowed_hosts: list[str]`，由部署配置解析，不接受模型输入。
+
+执行前必须验证用户具备全部 required_permissions。USER_DELEGATION 模式向凭据管理层请求当前用户对目标 API 的委托凭据；SERVICE_IDENTITY 模式必须额外通过本服务 ACL 授权，服务身份不能扩大用户权限。凭据只存在于 HTTP transport 层内存，不进入 ToolContext 序列化、模型上下文、事件或日志。
+
+HTTP 状态码与 ToolStatus 映射：
+
+| HTTP / 传输结果 | ToolStatus | retryable | 处理 |
+| --- | --- | --- | --- |
+| 2xx + schema 校验成功 + 有记录 | OK | false | 归一化数据 |
+| 2xx + schema 校验成功 + 明确空结果 | EMPTY | false | 保留 Coverage（若适用） |
+| 400 / 422 | INVALID_INPUT | false | 不重试，记录稳定错误码 |
+| 401 | DENIED | false | 凭据失效/缺失，禁止降级成空结果 |
+| 403 | DENIED | false | 权限不足，禁止降级成空结果 |
+| 404 | FAILED（除非工具契约明确将该业务码定义为空） | false | endpoint/resource 不存在不能默认等于无匹配记录 |
+| 408 / 429 | FAILED | true | 尊重 Retry-After，仍受总预算约束 |
+| 5xx | FAILED | true | 有界退避重试 |
+| DNS / connect / read timeout | FAILED | true | 有界重试 |
+| TLS / host allowlist / redirect 拒绝 | DENIED | false | 安全失败，不重试 |
+| 响应超过 max_output_bytes | FAILED | false | ERROR_RESPONSE_TOO_LARGE，不截断后继续当作完整结果 |
+| 响应 JSON / schema 不合法 | FAILED | false | ERROR_INVALID_TOOL_RESPONSE |
+
+所有 HTTP 调用必须固定 endpoint_id → 服务端 URL 映射、校验 host allowlist、默认禁止跨 host redirect、设置连接/读取超时和 max_output_bytes。模型不能提供 URL、method、header 或任意 query 参数。
+
+## 13.7 EventSink ack、背压与 payload schema
+
+**决定：`EventSink.emit` 是 awaitable、持久化确认后才返回；不是 fire-and-forget。**
+
+接口语义：
+
+- `await emit(event) -> EventAck`；
+- EventAck 包含 `event_id`、`turn_id`、`seq`、`persisted_at`、`duplicate`；
+- Session Service 已确认持久化或确认该 event_id 已存在，才返回成功；
+- 网络超时后使用同一 event_id 重试；禁止重新生成 event_id 导致重复事件；
+- EventSink 使用有界内存队列（上限由配置定义），队列满时 await 背压，不丢弃事件；
+- 持久化失败时，Driver 停止后续模型/工具调用并终止为执行故障；不能继续消耗预算后再假装事件已记录；
+- 只有 RUN_CANCELLED 等终止通知可 best-effort；失败需由 Session Service 的 lease/attempt 状态识别，不把断连当取消。
+
+固定事件 payload：
+
+| event_type | 必需 payload 字段 |
+| --- | --- |
+| RUN_STARTED | `workflow_id`, `phase` |
+| PHASE_CHANGED | `from_phase`, `to_phase`, `reason_code` |
+| INTENT_CLASSIFIED | `task_intent`, `feature_route`, `confidence`, `provenance`, `needs_clarification` |
+| TOOL_CALL_STARTED | `tool_call_id`, `tool_name`, `tool_version`, `input_summary`（脱敏） |
+| TOOL_CALL_FINISHED | `tool_call_id`, `status`, `error_code`, `duration_ms`, `result_count` |
+| EVIDENCE_ADDED | `evidence_id`, `evidence_kind`, `source_type`, `source_id`, `source_version` |
+| CLAIM_VERIFIED | `claim_id`, `claim_kind`, `result`, `evidence_ids`, `reason_code` |
+| BUDGET_UPDATED | `elapsed_ms`, `remaining_ms`, `model_calls`, `tool_calls`, `tokens_used` |
+| RUN_COMPLETED | `reply_type`, `answer_message_pending` |
+| RUN_FAILED | `error_code`, `retryable` |
+| RUN_CANCELLED | `reason_code` |
+
+Event payload 不包含完整用户问题、完整文档 chunk、完整模型 prompt、隐藏思维链、原始 HTTP body、token 或凭据。需要排障时记录稳定 ID 和脱敏摘要，通过受权限保护的业务数据追查。
+
+事件乱序规则：持久化 seq 是唯一用户投影顺序；AI-Service 的 client_seq 只用于检测 attempt 内缺口。Session Service 不缓冲等待缺失 client_seq，也不重新排序已持久化事件。若 client_seq 出现缺口，写入诊断指标；用户投影仍按 seq 发送，重连仍按 after_seq 续读。
+
+## 13.8 Phase 与 Transition 冻结
+
+Phase 枚举：
+
+`RECEIVED`, `UNDERSTAND`, `ROUTE`, `GATHER`, `DECIDE`, `VERIFY`, `REPAIR`, `FINALIZE`, `DONE`。
+
+Outcome terminal branch 不作为 Phase，统一由 DECIDE / VERIFY 产出 AgentOutcome 后进入 FINALIZE，再进入 DONE。避免 CLARIFY/HANDOFF 等 Phase 与 ReplyType 重复建模。
+
+合法转移表：
+
+| From | To | 条件 |
+| --- | --- | --- |
+| RECEIVED | UNDERSTAND | attempt 已领取且输入有效 |
+| UNDERSTAND | ROUTE | IntentResult 通过 schema 与兼容矩阵校验 |
+| ROUTE | GATHER | workflow 已启用且所需 slots 足够 |
+| ROUTE | FINALIZE | unsupported / smalltalk / clarification outcome 可直接构造 |
+| GATHER | GATHER | 仍有预算且允许一次追加检索/工具计划 |
+| GATHER | DECIDE | 证据收集结束或预算/工具边界到达 |
+| DECIDE | VERIFY | 已构造候选 AgentOutcome |
+| VERIFY | REPAIR | 首次校验失败且修复预算可用 |
+| REPAIR | VERIFY | 仅一次修复完成 |
+| VERIFY | FINALIZE | 校验通过，或二次失败后转 DEGRADED |
+| FINALIZE | DONE | AgentOutcome 已提交给 Session Service finish |
+| 任意非 DONE Phase | FINALIZE | 可安全构造 DEGRADED/DECLINE 的受控错误分支 |
+| DONE | 无 | 终态 |
+
+全局不变式：
+
+- GATHER 自环最多一次；每次工具调用还受 ToolSpec.max_calls_per_run 限制；
+- REPAIR 最多一次；
+- DONE 不允许任何出边；
+- 未捕获异常先转换为稳定错误码；若能构造安全 DEGRADED outcome 则 FINALIZE，否则由 worker 走失败/重试；
+- 启动时校验所有 Phase 可达性、无非法边、所有可达非 DONE 状态存在到 DONE 的路径。
+
+## 13.9 Answer 与 Claims 的确定性对齐
+
+**决定：最终用户可见答案由结构化 claims 渲染，不允许模型分别生成一份无法验证的自由文本 answer。**
+
+- 模型输出结构化 `AnswerDraft`：claims 列表、每条 claim 的 claim_kind/claim_type/evidence_ids，以及可选的段落顺序/标题元数据。
+- 服务端验证 Claim × Evidence 兼容矩阵后，使用确定性 renderer 生成 display_text 和 citations。
+- 不允许模型额外输出一段不受 claims 覆盖的事实性正文。
+- 澄清问题、能力边界说明等 PROCESS 内容可作为无证据 claim，但必须标记 PROCESS；其中任何外部事实断言必须拆为 FACT。
+- renderer 负责将 citation marker 附着到对应 claim；模型不能输出 [S#] 或任意 URL。
+
+模型网关能力门禁：不要求供应商必须实现特定的 JSON Schema API，但在启用 RAG/claim workflow 前，必须通过真实模型端到端契约测试：模型能稳定输出符合 AnswerDraft schema 的 JSON；非法输出可检测；最多一次修复后仍失败则 DEGRADED。仅在 prompt 中要求 JSON、但没有解析/校验/失败关闭，不算支持。若当前模型网关不能通过该门禁，则保持 placeholder 或禁用 claim-grounded RAG workflow，不回退到无 claim 的宽松引用模式。
+
+## 13.10 P1 联调前补齐项的处理
+
+以下问题不阻塞 P0 契约冻结，但在对应能力启用前必须完成：
+
+1. **取消通道**：复用 Session Service 现有 Run 租约作为权威有效性；AI-Service 在 Phase 边界和每次外部调用前检查 attempt 是否仍为 RUNNING 且 lease 未过期。MVP 暂不承诺即时中断正在进行的模型 HTTP 请求；后续可增加取消端点。检查失败即停止后续调用。
+2. **用户可见事件投影**：按第 13.1 节的 turn seq 顺序；只对白名单事件做投影，默认只投影 PHASE_CHANGED 的安全文案和最终结果，不向用户展示内部 tool/evidence 事件。
+3. **GapCandidate 生命周期**：MVP 随 AgentOutcome 存在最终 answer 的结构化 metadata（Run.diagnostics 不存正文）；用户确认前不创建工单。若需要跨会话持久化候选，新增独立需求草稿实体后再启用，不复用 Ticket 占位。
+4. **KB ingestion 与 ACL owner**：知识源同步、版本生成和 ACL 映射归 Knowledge/RAG Adapter 负责；Session Service 只传递已认证的 ToolContext，不维护索引。来源未提供稳定 source_id/doc_version/visibility/trust 时，不得进入正式引用结果。
+5. **单 worker 基准**：在真实 RAG 接入前完成基准；记录 run p50/p95、队列等待 p50/p95、维护任务最大延迟、吞吐和积压恢复时间。阈值由现有渠道 SLA 反推；未测量前不宣称可承载生产负载。
+6. **评测门槛**：P0 冻结指标定义与样本标注 schema；灰度前由业务 owner 在匿名样本集上签署具体阈值。特征存在性在权威目录未接入前不参与能力宣传或评测准确率统计。
+
+## 13.11 更新后的 P0 冻结清单
+
+进入 Runtime P1 编码前，必须提交并评审以下 schema / migration 设计产物：
+
+1. Pydantic：IntentResult、AgentOutcome、AnswerDraft、AnswerClaim、Evidence、ToolSpec、ToolContext、SearchKnowledgeInput/Output、QueryFeatureInput/Output、Coverage、RunEvent、EventAck。
+2. DB migration：runs 增加 reply_type/handoff_reason/diagnostics；citations 增加 evidence_kind/visibility/trust/observed_at/tool_call_id；新增 answer_claims/claim_citations/run_events。
+3. RunEvent 约束：turn_id 作为 execution 聚合键；run_id 指向 attempt；seq 按 turn_id 分配。
+4. finish：Outcome 与 error 二选一；Outcome 事务内保存回答、claims、citations 和状态。
+5. EventSink：await durable ack、同 event_id 幂等重试、有界背压、持久化失败停止执行。
+6. 证据矩阵：ClaimKind × EvidenceKind 已冻结，existence 只接受权威目录/权威 HTTP 证据及完整 Coverage。
+7. 模型门禁：AnswerDraft JSON 输出通过真实模型契约测试，否则不启用 RAG claim workflow。
+8. 工具安全：ToolContext 与权限检查、endpoint allowlist、HTTP 状态映射、响应超限策略均有测试。
+
+**冻结结论：完成以上 8 项 schema/migration/API 设计评审后，实施契约可视为 P0 冻结。实现阶段可以决定 Python 文件组织和 ORM 关系写法，但不得改变这里的键语义、事务边界、结果映射、证据兼容矩阵和工具权限模型。**

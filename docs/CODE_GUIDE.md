@@ -19,6 +19,7 @@
 | --- | --- | --- |
 | [20261203-agent-runtime-design.md](../discuss/20261203-agent-runtime-design.md) | 历史设计提案（部分内容已被后续裁决取代） | 原始 Runtime 方案；与最终裁决或实施契约冲突的部分不作为实现依据，保留供追溯 |
 | [20261203-agent-runtime-final-decision.md](../discuss/20261203-agent-runtime-final-decision.md) | 最终设计基线（尚未实现） | 交叉核对后的最终裁决：分层意图、Workflow Router、状态机可达性、事件所有权、RAG/HTTP 工具边界、证据判定与 MVP 落地顺序 |
+| [20261203-agent-runtime-implementation-contract.md](../discuss/20261203-agent-runtime-implementation-contract.md) | 实施契约（第二轮评审修订；P0 schema/migration 评审前的冻结候选，尚未实现） | 明确 execution=turn_id、attempt=run_id、AgentOutcome/finish 状态映射、Claim×Evidence 矩阵、citations 扩展、工具 I/O/ToolContext/HTTP 错误映射、EventSink ack/背压/payload、Phase 转移和 AnswerDraft 渲染规则 |
 | [20261203-agent-runtime-implementation-contract.md](../discuss/20261203-agent-runtime-implementation-contract.md) | 实施契约（设计稿，尚未实现；开发依据） | 收敛两位评委意见：Intent/Tool/Coverage/AgentResult 契约、EventSink 与事件表、Claim/Evidence 落库、finish 映射、MVP 能力边界和实施门禁 |
 | [20261203-qoder-agent-runtime-implementation-contract-review.md](../discuss/20261203-qoder-agent-runtime-implementation-contract-review.md) | Qoder 评审反馈（尚未实施） | 对实施契约的独立评审：有条件通过；列出 AgentRequest、同 attempt 重试、ReplyType 状态映射、终端事件、HANDOFF 事务、Tool 权限、answer/claim 关系 7 个 P0 |
 | [20261203-agent-runtime-implementation-contract-review.md](../discuss/20261203-agent-runtime-implementation-contract-review.md) | 实施契约评审（反馈，尚未实施） | 逐条核对 P0 七项：3 项基本闭合、4 项部分闭合；列出 run/attempt/seq 冲突、结果落库、claim-evidence 矩阵、citations 迁移、Tool 认证等代码级缺口 |
