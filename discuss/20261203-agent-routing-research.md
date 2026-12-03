@@ -2,7 +2,7 @@
 
 > 状态：外部项目调研 + 本项目 AI-Service 设计修订建议；不代表本仓库已实现。
 > 日期：2026-12-03
-> 本项目基线：\`comcomzhuzhu/feature-platform-assistant\` main。
+> 本项目基线：`comcomzhuzhu/feature-platform-assistant` main。
 > 核验口径：本文所列外部代码均通过 GitHub Connector 读取公开仓库文件；**未在本机 clone、安装依赖或运行外部项目**。因此“已核对”仅表示远程源码 / 官方文档内容已阅读，不表示本机运行验证。
 > 目标：为 AI-Service 的意图识别、业务路由、RAG / HTTP 工具编排、Agent Loop 和验证机制提供可落地设计。
 
@@ -23,10 +23,10 @@
 
 | 项目 | 可借鉴机制 | 对本项目的建议 | 代码 / 文档位置 | 核验状态 |
 |---|---|---|---|---|
-| LangBot | Pipeline stage chain；按平台 / bot 路由；Runner / ToolManager 汇集 native、plugin、MCP tools；RAG 与工具分层 | 把意图路由放在业务入口 / workflow 层；工具由统一 Registry 暴露；不要在 HTTP / channel adapter 中写业务路由 | \`ARCHITECTURE.md\`：Message Flow、Pipeline Layer、Agents/Providers/RAG/Tools；\`src/langbot/pkg/pipeline/controller.py\`、\`pipelinemgr.py\`、\`provider/tools/toolmgr.py\`（文档指向） | 远程源码文档已读；未本机 clone / 运行 |
-| Dify | Question Classifier 将语义分类转成显式分支；if-else 处理确定性条件；知识检索可并行汇总；Agent strategy 区分 Function Calling / ReAct | Router 只输出结构化 intent；业务流程由代码确定性分支；RAG 是 workflow 的 retrieval step/tool，不要让 Router 自由生成流程图 | \`api/core/workflow/generator/prompts/planner_prompts.py\`；\`api/core/agent/base_agent_runner.py\`；\`api/core/agent/fc_agent_runner.py\`；\`api/core/app/apps/agent_chat/app_runner.py\`；官方 Agent Strategy 文档 | 远程源码文件已读；未本机 clone / 运行 |
-| FastGPT | Question Classify 输出受限类别 ID；Agent Loop 有 provider 无关的 Input / Runtime / Result / Event / Tool 协议；状态区分 done / paused / aborted / error；工具结果进入下一轮上下文 | 采用独立 Router + Workflow；共享 Loop 通过稳定协议运行；区分需要澄清的 paused 与完成 done；记录标准事件与用量 | \`.agents/design/core/ai/agent-loop/index.md\`；\`packages/service/core/ai/llm/agentLoop/interface/run.ts\`；\`packages/service/core/ai/llm/agentLoop/provider/fastAgent/loop/base.ts\`；\`document/content/guide/build/workflow/nodes/question_classify.en.mdx\` | 远程源码 / 设计文档已读；未本机 clone / 运行 |
-| Chatwoot AI Agents | Agent 配置不可变、注册表冻结；长生命周期 AgentRunner 与每次请求的 Runner 分离；UserContext / RunContext / ToolContext 分层；handoff first-call-wins | AI-Service 启动时构造只读 Agent / Tool Registry；每个 run 创建独立 state/context；如未来多 Agent，必须限制一次 handoff 的选择，避免同一轮多个 handoff 冲突 | \`chatwoot/ai-agents/docs/architecture.md\`；\`lib/agents/agent_runner.rb\` | 远程源码 / 文档已读；未本机 clone / 运行 |
+| LangBot | Pipeline stage chain；按平台 / bot 路由；Runner / ToolManager 汇集 native、plugin、MCP tools；RAG 与工具分层 | 把意图路由放在业务入口 / workflow 层；工具由统一 Registry 暴露；不要在 HTTP / channel adapter 中写业务路由 | `ARCHITECTURE.md`：Message Flow、Pipeline Layer、Agents/Providers/RAG/Tools；`src/langbot/pkg/pipeline/controller.py`、`pipelinemgr.py`、`provider/tools/toolmgr.py`（文档指向） | 远程源码文档已读；未本机 clone / 运行 |
+| Dify | Question Classifier 将语义分类转成显式分支；if-else 处理确定性条件；知识检索可并行汇总；Agent strategy 区分 Function Calling / ReAct | Router 只输出结构化 intent；业务流程由代码确定性分支；RAG 是 workflow 的 retrieval step/tool，不要让 Router 自由生成流程图 | `api/core/workflow/generator/prompts/planner_prompts.py`；`api/core/agent/base_agent_runner.py`；`api/core/agent/fc_agent_runner.py`；`api/core/app/apps/agent_chat/app_runner.py`；官方 Agent Strategy 文档 | 远程源码文件已读；未本机 clone / 运行 |
+| FastGPT | Question Classify 输出受限类别 ID；Agent Loop 有 provider 无关的 Input / Runtime / Result / Event / Tool 协议；状态区分 done / paused / aborted / error；工具结果进入下一轮上下文 | 采用独立 Router + Workflow；共享 Loop 通过稳定协议运行；区分需要澄清的 paused 与完成 done；记录标准事件与用量 | `.agents/design/core/ai/agent-loop/index.md`；`packages/service/core/ai/llm/agentLoop/interface/run.ts`；`packages/service/core/ai/llm/agentLoop/provider/fastAgent/loop/base.ts`；`document/content/guide/build/workflow/nodes/question_classify.en.mdx` | 远程源码 / 设计文档已读；未本机 clone / 运行 |
+| Chatwoot AI Agents | Agent 配置不可变、注册表冻结；长生命周期 AgentRunner 与每次请求的 Runner 分离；UserContext / RunContext / ToolContext 分层；handoff first-call-wins | AI-Service 启动时构造只读 Agent / Tool Registry；每个 run 创建独立 state/context；如未来多 Agent，必须限制一次 handoff 的选择，避免同一轮多个 handoff 冲突 | `chatwoot/ai-agents/docs/architecture.md`；`lib/agents/agent_runner.rb` | 远程源码 / 文档已读；未本机 clone / 运行 |
 | OpenAI Agents SDK | Manager-style agents-as-tools 与 handoff 两种控制权模式；Agent 配置可声明 tools / guardrails / outputType；内置 tracing | 第一版采用 manager / 单 Agent 控制最终答复；领域子流程作为普通 Workflow 或受限 callable，不做自由 handoff；追踪 model / tool / guardrail / workflow spans | 官方 Agents SDK：Agent definitions、Orchestration and handoffs、Guardrails、Tracing | 官方文档已读；未本机运行 SDK |
 | LangGraph | 条件边将状态路由到确定节点；checkpoint 支持中断恢复 / 人工介入 | 若未来 Workflow 分支复杂或需要可恢复人工审批，再引入图框架；当前先用 Python 显式状态机 | 官方 Graph API conditional edges、Persistence、Human-in-the-loop 文档 | 官方文档已读；未本机运行 |
 
@@ -54,7 +54,7 @@ Dify 的 planner prompt 明确区分：
 - 多个独立知识源：多个 knowledge-retrieval 节点并行后汇总；
 - 简单流程优先保持 3–6 个节点，不要为了“可能用到”而堆节点。
 
-Dify Agent 实现还区分 Function Calling 和 CoT/ReAct Runner，并在 \`AgentChatAppRunner\` 根据模型能力选择 Function Calling 或 CoT runner。其 \`BaseAgentRunner\` 复用上下文、memory、知识检索和工具环境；具体 Runner 实现策略。
+Dify Agent 实现还区分 Function Calling 和 CoT/ReAct Runner，并在 `AgentChatAppRunner` 根据模型能力选择 Function Calling 或 CoT runner。其 `BaseAgentRunner` 复用上下文、memory、知识检索和工具环境；具体 Runner 实现策略。
 
 可借鉴：
 - 意图识别是一个独立的分类步骤，不等于 Agent 的全部推理过程。
@@ -62,7 +62,7 @@ Dify Agent 实现还区分 Function Calling 和 CoT/ReAct Runner，并在 \`Agen
 - 业务分支中再由 Agent 使用工具补充信息。
 - RAG 多来源是并行检索与合并，不是把多个知识库当成互斥意图。
 
-注意：Dify / FastGPT 文档中提到分类结果不匹配时 fallback 到最后一个类别；本项目不采用这种静默 fallback。未识别类别必须返回 \`unknown\` / \`needs_clarification\`，或进入明确的通用问答分支，不能误路由到最后一个业务意图。
+注意：Dify / FastGPT 文档中提到分类结果不匹配时 fallback 到最后一个类别；本项目不采用这种静默 fallback。未识别类别必须返回 `unknown` / `needs_clarification`，或进入明确的通用问答分支，不能误路由到最后一个业务意图。
 
 #### FastGPT：稳定 Agent Loop 契约
 
@@ -82,7 +82,7 @@ FastGPT 把 Agent Loop 抽象成 provider 无关的协议：
 
 #### Chatwoot AI Agents：不可变配置与运行隔离
 
-\`AgentRunner\` 初始化时冻结 Agent 列表和 Registry；每次 \`run()\` 建立独立 Runner / Context。架构文档强调 User Context、RunContext、ToolContext 的隔离，以及 handoff 工具的 first-call-wins 规则。
+`AgentRunner` 初始化时冻结 Agent 列表和 Registry；每次 `run()` 建立独立 Runner / Context。架构文档强调 User Context、RunContext、ToolContext 的隔离，以及 handoff 工具的 first-call-wins 规则。
 
 可借鉴：
 - 注册表和 Agent 配置在应用启动时构造，运行时只读。
@@ -108,21 +108,21 @@ Router 输出有限枚举，不允许模型直接返回 Python 函数名、URL�
 
 | intent | sub_intent | 例子 | 后续 workflow |
 |---|---|---|---|
-| \`feature_consultation\` | \`lookup_existing\` | “有没有用户近30天支付金额特征？” | 查询已有特征 |
-| \`feature_consultation\` | \`assess_fit\` | “这个支付金额特征能否用于退款率分析？” | 已有特征适配性评估 |
-| \`feature_requirement\` | \`draft_new\` | “我想新增一个识别高价值客户的特征” | 新特征需求草拟 |
-| \`knowledge_qa\` | \`explain\` | “特征平台的离线特征和实时特征有什么区别？” | RAG 知识问答 |
-| \`business_query\` | \`lookup_status\` | “某个特征任务现在运行成功了吗？” | 受限 HTTP API 查询 |
-| \`smalltalk\` | \`greeting\` | “你好” | 轻量回复，不调用业务工具 |
-| \`clarification\` | \`missing_context\` | “查一下这个特征”但无法识别对象 | 追问必要字段 |
-| \`unsupported\` | \`out_of_scope\` | 与平台能力无关且无法回答的问题 | 说明范围 / 引导 |
+| `feature_consultation` | `lookup_existing` | “有没有用户近30天支付金额特征？” | 查询已有特征 |
+| `feature_consultation` | `assess_fit` | “这个支付金额特征能否用于退款率分析？” | 已有特征适配性评估 |
+| `feature_requirement` | `draft_new` | “我想新增一个识别高价值客户的特征” | 新特征需求草拟 |
+| `knowledge_qa` | `explain` | “特征平台的离线特征和实时特征有什么区别？” | RAG 知识问答 |
+| `business_query` | `lookup_status` | “某个特征任务现在运行成功了吗？” | 受限 HTTP API 查询 |
+| `smalltalk` | `greeting` | “你好” | 轻量回复，不调用业务工具 |
+| `clarification` | `missing_context` | “查一下这个特征”但无法识别对象 | 追问必要字段 |
+| `unsupported` | `out_of_scope` | 与平台能力无关且无法回答的问题 | 说明范围 / 引导 |
 
 重要区分：
-- “有没有 / 是否已经有 / 查找”倾向 \`lookup_existing\`。
-- “能不能满足 / 是否适用 / 差异是什么”倾向 \`assess_fit\`。
-- “新增 / 创建 / 设计一个 / 希望提供某指标”倾向 \`draft_new\`。
+- “有没有 / 是否已经有 / 查找”倾向 `lookup_existing`。
+- “能不能满足 / 是否适用 / 差异是什么”倾向 `assess_fit`。
+- “新增 / 创建 / 设计一个 / 希望提供某指标”倾向 `draft_new`。
 - 用户说“需要一个特征”但没明确已有或新增时，先判断是否能用已有特征满足；无法判断则追问，不要直接触发新建流程。
-- \`feature_consultation\` 与 \`feature_requirement\` 是业务意图；RAG 是知识来源 / 工具，不应把“使用 RAG”定义成互斥用户意图。
+- `feature_consultation` 与 `feature_requirement` 是业务意图；RAG 是知识来源 / 工具，不应把“使用 RAG”定义成互斥用户意图。
 
 ## 4. 推荐的 Router 设计：规则优先 + LLM 结构化分类 + 确定性分派
 
@@ -136,7 +136,7 @@ Router 输出有限枚举，不允许模型直接返回 Python 函数名、URL�
 
 ### 4.2 结构化分类结果
 
-\`\`\`python
+```python
 from enum import StrEnum
 from pydantic import BaseModel, Field
 
@@ -166,13 +166,13 @@ class IntentResult(BaseModel):
     missing_slots: list[str] = Field(default_factory=list)
     query_rewrite: str | None = None
     reason_code: str
-\`\`\`
+```
 
-\`confidence\` 仅用于触发二次判断 / 澄清，不能作为权限或业务结论。模型提供 \`intent\` 和 \`sub_intent\`，服务端根据 allowlisted mapping 得到 Workflow 对象。
+`confidence` 仅用于触发二次判断 / 澄清，不能作为权限或业务结论。模型提供 `intent` 和 `sub_intent`，服务端根据 allowlisted mapping 得到 Workflow 对象。
 
 ### 4.3 路由伪代码
 
-\`\`\`python
+```python
 async def route_request(ctx: AgentContext, message: str) -> WorkflowDecision:
     rule_result = deterministic_router.try_route(message, ctx)
     if rule_result.is_terminal:
@@ -196,9 +196,9 @@ async def route_request(ctx: AgentContext, message: str) -> WorkflowDecision:
         return WorkflowDecision.unsupported("intent_not_supported")
 
     return WorkflowDecision.execute(workflow, validated)
-\`\`\`
+```
 
-\`WORKFLOW_REGISTRY\` 由代码静态注册，不由模型动态创建；同一输入、同一上下文与同一配置版本应可重放分类和路由决策。
+`WORKFLOW_REGISTRY` 由代码静态注册，不由模型动态创建；同一输入、同一上下文与同一配置版本应可重放分类和路由决策。
 
 ### 4.4 置信度策略
 
@@ -211,7 +211,7 @@ async def route_request(ctx: AgentContext, message: str) -> WorkflowDecision:
 
 ## 5. 推荐的业务 Workflow
 
-\`\`\`text
+```text
 Incoming Message
       |
       v
@@ -246,7 +246,7 @@ Evidence / Result Verifier
       |
       v
 Final Answer
-\`\`\`
+```
 
 ### 5.1 已有特征查询 Workflow
 
@@ -298,7 +298,7 @@ HTTP API 不是任意 URL 工具。每个 endpoint 包装成有类型的业务�
 
 第一版 Loop 只负责 workflow 内部的有限工具循环：
 
-\`\`\`text
+```text
 Workflow Input
    -> Build Context / Tool Catalog
    -> LLM
@@ -309,11 +309,11 @@ Workflow Input
    -> Tool Result + Evidence
    -> LLM / Verifier
    -> Final Result
-\`\`\`
+```
 
 建议内部协议：
 
-\`\`\`python
+```python
 class AgentRunStatus(StrEnum):
     DONE = "done"
     PAUSED = "paused"
@@ -335,7 +335,7 @@ class AgentRunResult(BaseModel):
     pending_questions: list[str] = Field(default_factory=list)
     error_code: str | None = None
     usage: dict = Field(default_factory=dict)
-\`\`\`
+```
 
 Loop 的职责：
 - 调模型并解析结构化 tool calls；
@@ -357,7 +357,7 @@ Loop 不负责：
 
 工具统一描述能力，但 adapter 保留数据源差异：
 
-\`\`\`python
+```python
 class ToolSpec(BaseModel):
     name: str
     description: str
@@ -375,15 +375,15 @@ class ToolResult(BaseModel):
     error_code: str | None = None
     retryable: bool = False
     source: str | None = None
-\`\`\`
+```
 
 建议首批工具：
-- \`knowledge_search\`：RAG query / filters / top_k；返回 chunks + 引用元数据。
-- \`feature_catalog_search\`：若目录系统提供 HTTP API，则封装成只读 HTTP tool；否则暂时用 RAG 检索，但必须标记为非权威候选。
-- \`feature_detail_get\`：按 feature_id 读取权威定义 / metadata。
-- \`business_api_query\`：由具体业务 API 拆分为多个具名工具，避免万能 HTTP proxy。
-- \`feature_requirement_validate\`：本地确定性规则校验结构化需求。
-- \`feature_requirement_draft\`：只生成草案，不产生副作用。
+- `knowledge_search`：RAG query / filters / top_k；返回 chunks + 引用元数据。
+- `feature_catalog_search`：若目录系统提供 HTTP API，则封装成只读 HTTP tool；否则暂时用 RAG 检索，但必须标记为非权威候选。
+- `feature_detail_get`：按 feature_id 读取权威定义 / metadata。
+- `business_api_query`：由具体业务 API 拆分为多个具名工具，避免万能 HTTP proxy。
+- `feature_requirement_validate`：本地确定性规则校验结构化需求。
+- `feature_requirement_draft`：只生成草案，不产生副作用。
 
 不要把“RAG”和“HTTP”强行做成同一种底层连接器。统一的是 Tool contract、错误、审计、事件与执行控制；底层分别由 RagRetriever 和 HttpApiAdapter 实现。
 
@@ -396,17 +396,17 @@ Verifier 不应该只让另一个 LLM 说“答案看起来不错”。至少包
 4. Answer verifier：回答是否回应原问题，是否把候选、推测、缺失证据说成确定事实。
 
 Reflection 只用于根据 verifier 的明确错误代码进行一次有限修复，例如：
-- \`missing_evidence\` → 再检索一次；
-- \`ambiguous_entity\` → 向用户澄清；
-- \`inconsistent_filters\` → 补充业务条件；
-- \`tool_transient_error\` → 由工具层按策略重试，不要求模型无限反思；
-- \`unsupported_intent\` → 说明能力边界。
+- `missing_evidence` → 再检索一次；
+- `ambiguous_entity` → 向用户澄清；
+- `inconsistent_filters` → 补充业务条件；
+- `tool_transient_error` → 由工具层按策略重试，不要求模型无限反思；
+- `unsupported_intent` → 说明能力边界。
 
 不要记录或展示模型隐藏思维链；记录 intent、plan summary、tool call、observation 摘要、verifier finding 和最终结论即可。
 
 ## 9. 目录建议（更新上一版 AI-Service 方案）
 
-\`\`\`text
+```text
 ai_service/
   app/
     main.py
@@ -456,7 +456,7 @@ ai_service/
     workflows/
     tools/
     evals/
-\`\`\`
+```
 
 关键依赖方向：
 - routing 只依赖 schemas / domain contracts，不直接调用工具；
@@ -557,10 +557,10 @@ ai_service/
 
 ## 13. 核验声明
 
-- 本项目 \`feature-platform-assistant\`：此前通过 GitHub Connector 读取当前仓库核心文件；没有本机 checkout / 运行验证。
-- LangBot：远程读取 \`ARCHITECTURE.md\`，未读取全部源码，未本机 clone / 运行。
+- 本项目 `feature-platform-assistant`：此前通过 GitHub Connector 读取当前仓库核心文件；没有本机 checkout / 运行验证。
+- LangBot：远程读取 `ARCHITECTURE.md`，未读取全部源码，未本机 clone / 运行。
 - Dify：远程读取上述 Python 源文件与文档，未本机 clone / 运行。
 - FastGPT：远程读取 Agent Loop 设计文档、公共入口、loop 实现和分类节点文档，未本机 clone / 运行。
-- Chatwoot AI Agents：远程读取架构文档和 \`AgentRunner\`，未本机 clone / 运行。
+- Chatwoot AI Agents：远程读取架构文档和 `AgentRunner`，未本机 clone / 运行。
 - OpenAI Agents SDK、LangGraph：读取官方在线文档，未本机运行。
 - 本文的“可借鉴”是对机制的分析，不代表已经验证这些项目的生产效果或性能指标。外部仓库持续变化，正式实施前应锁定 commit SHA 并再次核对。
