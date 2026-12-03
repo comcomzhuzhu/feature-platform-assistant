@@ -1124,3 +1124,561 @@ Qoder 七项 P0 的契约语义已按 §14.1 闭合。进入 P1 Runtime 编码�
 | 日期 | 内容 |
 | --- | --- |
 | 2026-12-03 | 吸收 Qoder 第三轮评审：补齐 AgentRequest、单 attempt 单次执行语义、终态事件生产者与事务顺序、HANDOFF 事务外副作用、ToolSpec 权限风险元数据；补齐 P1 追踪、seq 分配、Claim 表约束、ToolResult usage/cost 与消息模板规则。 |
+
+
+
+# 15. 第四轮定稿：Runtime 代码级 Schema、Migration、结算与工具契约
+
+> 状态：设计定稿，供 P1/P2 实现；不是已实现代码。依据 2026-12-03 远程读取的现有 models.py、schemas.py、RunService、HandoffService、DESIGN.md 与 AGENTS.md。现有 RunService.finish 仍使用 AssistantReply；下文是目标接口，实施时替换旧接口，不保留双轨兼容层。
+
+## 15.1 统一约定
+
+1. Session Service 是唯一 Run/Turn/RunEvent/消息/工单事实源；AI-Service 只执行一次 AgentRequest 并回传 AgentEvent 与 AgentOutcome。
+2. execution_id 等于 turn_id；run_id 是一次 attempt 的唯一 ID；attempt_no 在 turn 内从 1 递增。
+3. request_id 等于 run_id；trace_id 在 turn 创建时生成，所有 attempt 继承。
+4. 时间为 naive UTC；枚举以字符串存储；JSON 使用 SQLAlchemy JSON。
+5. 模型、RAG、HTTP 调用均在事务外；领取、事件落库、结算和 outbox 使用短事务。
+6. 不改变现有 Conversation/Message/Turn/Run 状态枚举，不新增 AI-Service 执行数据库。
+
+## 15.2 Pydantic v2 最终 Schema
+
+目标模块：AI-Service 的 ai_service/contracts/agent.py；Session Service 的 feature_assistant/schemas/agent_runtime.py。两边使用同一版本化契约，所有模型 extra='forbid'。
+
+~~~python
+from datetime import datetime
+from enum import StrEnum
+from typing import Any, Literal
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class ContractModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class TaskIntent(StrEnum):
+    FEATURE_CONSULTATION = "feature_consultation"
+    FEATURE_REQUIREMENT = "feature_requirement"
+    KNOWLEDGE_QA = "knowledge_qa"
+    BUSINESS_QUERY = "business_query"
+    SMALLTALK = "smalltalk"
+    CLARIFICATION = "clarification"
+    UNSUPPORTED = "unsupported"
+
+
+class FeatureRoute(StrEnum):
+    EXISTING = "existing"
+    POTENTIAL_GAP = "potential_gap"
+    UNSURE = "unsure"
+    OUT_OF_SCOPE = "out_of_scope"
+
+
+class Aspect(StrEnum):
+    DEFINITION = "definition"
+    UNIT = "unit"
+    SOURCE = "source"
+    VERSION = "version"
+    LOOKUP = "lookup"
+    USAGE = "usage"
+    LINEAGE = "lineage"
+    QUALITY = "quality"
+
+
+class HistoryMessage(ContractModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=8000)
+    turn_id: str | None = Field(default=None, max_length=64)
+
+
+class PrincipalContext(ContractModel):
+    principal_id: str = Field(min_length=1, max_length=128)
+    principal_type: Literal["user", "service"]
+    tenant_id: str | None = Field(default=None, max_length=128)
+    permission_codes: list[str] = Field(default_factory=list, max_length=100)
+    delegation_ref: str | None = Field(default=None, max_length=512)
+    credential_ref: str | None = Field(default=None, max_length=512)
+
+
+class RequestScope(ContractModel):
+    feature_domains: list[str] = Field(default_factory=list, max_length=50)
+    resource_ids: list[str] = Field(default_factory=list, max_length=100)
+    allowed_source_types: list[str] = Field(default_factory=list, max_length=20)
+    as_of: datetime | None = None
+
+
+class AgentRequest(ContractModel):
+    request_id: str = Field(min_length=1, max_length=64)
+    trace_id: str = Field(min_length=1, max_length=64)
+    turn_id: str = Field(min_length=1, max_length=64)
+    run_id: str = Field(min_length=1, max_length=64)
+    attempt_no: int = Field(ge=1)
+    conversation_id: str = Field(min_length=1, max_length=64)
+    question: str = Field(min_length=1, max_length=4000)
+    history: list[HistoryMessage] = Field(default_factory=list, max_length=20)
+    inputs: list[str] = Field(default_factory=list, max_length=100)
+    principal: PrincipalContext
+    scope: RequestScope = Field(default_factory=RequestScope)
+    locale: str = Field(default="zh-CN", min_length=2, max_length=20)
+    deadline_at: datetime
+    cancellation_ref: str = Field(min_length=1, max_length=512)
+
+    @model_validator(mode="after")
+    def check_identity(self):
+        if self.request_id != self.run_id:
+            raise ValueError("request_id 必须等于 run_id")
+        return self
+
+
+class IntentResult(ContractModel):
+    task_intent: TaskIntent
+    feature_route: FeatureRoute | None = None
+    aspects: list[Aspect] = Field(default_factory=list, max_length=8)
+    feature_ref: str | None = Field(default=None, max_length=256)
+    scope: str | None = Field(default=None, max_length=256)
+    as_of: str | None = Field(default=None, max_length=64)
+    confidence: float = Field(ge=0, le=1)
+    provenance: Literal["rule", "dictionary", "embedding", "llm"]
+    signals: list[str] = Field(default_factory=list, max_length=20)
+    needs_clarification: bool = False
+    clarification_question: str | None = Field(default=None, max_length=1000)
+
+    @model_validator(mode="after")
+    def check_clarification(self):
+        if self.needs_clarification and not self.clarification_question:
+            raise ValueError("需要澄清时必须提供 clarification_question")
+        return self
+
+
+class ToolStatus(StrEnum):
+    OK = "OK"
+    EMPTY = "EMPTY"
+    FAILED = "FAILED"
+    DENIED = "DENIED"
+    NOT_IMPLEMENTED = "NOT_IMPLEMENTED"
+    INVALID_INPUT = "INVALID_INPUT"
+    TIMEOUT = "TIMEOUT"
+    RESPONSE_TOO_LARGE = "RESPONSE_TOO_LARGE"
+
+
+class Coverage(ContractModel):
+    complete: bool
+    queried_scope: dict[str, Any] = Field(default_factory=dict)
+    missing_partitions: list[str] = Field(default_factory=list, max_length=100)
+    next_cursor: str | None = Field(default=None, max_length=1024)
+
+
+class EvidenceKind(StrEnum):
+    RAG_CHUNK = "RAG_CHUNK"
+    CATALOG_RECORD = "CATALOG_RECORD"
+    HTTP_RECORD = "HTTP_RECORD"
+    USER_INPUT = "USER_INPUT"
+
+
+class Evidence(ContractModel):
+    evidence_id: str = Field(min_length=1, max_length=64)
+    kind: EvidenceKind
+    source_id: str = Field(min_length=1, max_length=255)
+    source_version: str | None = Field(default=None, max_length=64)
+    title: str = Field(min_length=1, max_length=255)
+    snippet: str | None = Field(default=None, max_length=12000)
+    url: str | None = Field(default=None, max_length=1024)
+    observed_at: datetime
+    tool_call_id: str | None = Field(default=None, max_length=64)
+    trust: Literal["authoritative", "trusted", "unverified"]
+
+
+class SearchKnowledgeInput(ContractModel):
+    query: str = Field(min_length=1, max_length=2000)
+    top_k: int = Field(default=5, ge=1, le=20)
+    filters: dict[str, str | list[str]] = Field(default_factory=dict)
+
+
+class SearchKnowledgeOutput(ContractModel):
+    status: ToolStatus
+    items: list[Evidence] = Field(default_factory=list, max_length=20)
+    coverage: Coverage
+    error_code: str | None = Field(default=None, max_length=80)
+
+
+class QueryFeatureInput(ContractModel):
+    feature_ref: str = Field(min_length=1, max_length=256)
+    scope: str | None = Field(default=None, max_length=256)
+    as_of: datetime | None = None
+
+
+class QueryFeatureOutput(ContractModel):
+    status: ToolStatus
+    items: list[Evidence] = Field(default_factory=list, max_length=20)
+    coverage: Coverage
+    error_code: str | None = Field(default=None, max_length=80)
+
+
+class ClaimKind(StrEnum):
+    DEFINITION = "definition"
+    UNIT = "unit"
+    SOURCE = "source"
+    VERSION = "version"
+    USAGE = "usage"
+    LINEAGE = "lineage"
+    QUALITY = "quality"
+    LOOKUP = "lookup"
+    EXISTENCE = "existence"
+    USER_REQUIREMENT = "user_requirement"
+
+
+class AnswerClaim(ContractModel):
+    claim_id: str = Field(min_length=1, max_length=64)
+    kind: ClaimKind
+    text: str = Field(min_length=1, max_length=4000)
+    evidence_ids: list[str] = Field(min_length=1, max_length=20)
+
+
+class AnswerDraft(ContractModel):
+    claims: list[AnswerClaim] = Field(min_length=1, max_length=50)
+    closing: str | None = Field(default=None, max_length=1000)
+
+
+class ReplyType(StrEnum):
+    ANSWER = "ANSWER"
+    CLARIFY = "CLARIFY"
+    FEATURE_GAP = "FEATURE_GAP"
+    FEATURE_CHANGE = "FEATURE_CHANGE"
+    HANDOFF = "HANDOFF"
+    DEGRADED = "DEGRADED"
+    DECLINE = "DECLINE"
+
+
+class AgentOutcome(ContractModel):
+    reply_type: ReplyType
+    intent: IntentResult
+    draft: AnswerDraft | None = None
+    evidence: list[Evidence] = Field(default_factory=list, max_length=100)
+    handoff_reason: str | None = Field(default=None, max_length=1000)
+    diagnostics: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def check_shape(self):
+        factual = (ReplyType.ANSWER, ReplyType.FEATURE_GAP, ReplyType.FEATURE_CHANGE)
+        if self.reply_type in factual and self.draft is None:
+            raise ValueError("事实型结果必须提供 AnswerDraft")
+        if self.reply_type == ReplyType.HANDOFF and not self.handoff_reason:
+            raise ValueError("HANDOFF 必须说明原因")
+        return self
+
+
+class ExecutionFailure(ContractModel):
+    code: str = Field(min_length=1, max_length=80)
+    message: str = Field(min_length=1, max_length=2000)
+    retryable: bool
+    diagnostics: dict[str, Any] = Field(default_factory=dict)
+
+
+class ToolRiskLevel(StrEnum):
+    LOW = "LOW"
+    MEDIUM = "MEDIUM"
+    HIGH = "HIGH"
+
+
+class ToolSpec(ContractModel):
+    name: str = Field(pattern=r"^[a-z][a-z0-9_]{1,63}$")
+    version: str = Field(min_length=1, max_length=32)
+    input_schema_ref: str = Field(min_length=1, max_length=128)
+    output_schema_ref: str = Field(min_length=1, max_length=128)
+    required_permissions: list[str] = Field(default_factory=list, max_length=50)
+    resource_policy_id: str = Field(min_length=1, max_length=128)
+    risk_level: ToolRiskLevel
+    authority_scope: list[str] = Field(default_factory=list, max_length=20)
+    principal_mode: Literal["delegated_user", "service"]
+    allowed_hosts: list[str] = Field(default_factory=list, max_length=20)
+    enabled: bool = False
+
+
+class ToolContext(ContractModel):
+    request_id: str
+    trace_id: str
+    turn_id: str
+    run_id: str
+    attempt_no: int = Field(ge=1)
+    principal: PrincipalContext
+    cancellation_ref: str
+    deadline_at: datetime
+
+
+class ToolUsage(ContractModel):
+    input_tokens: int | None = Field(default=None, ge=0)
+    output_tokens: int | None = Field(default=None, ge=0)
+    cost_microusd: int | None = Field(default=None, ge=0)
+    duration_ms: int = Field(ge=0)
+
+
+class ToolResult(ContractModel):
+    tool_call_id: str
+    tool_name: str
+    status: ToolStatus
+    output: dict[str, Any] = Field(default_factory=dict)
+    evidence: list[Evidence] = Field(default_factory=list, max_length=100)
+    coverage: Coverage | None = None
+    usage: ToolUsage | None = None
+    error_code: str | None = Field(default=None, max_length=80)
+    retryable: bool = False
+
+
+class AgentEventType(StrEnum):
+    PHASE_CHANGED = "PHASE_CHANGED"
+    TOOL_STARTED = "TOOL_STARTED"
+    TOOL_FINISHED = "TOOL_FINISHED"
+    CLAIM_VERIFIED = "CLAIM_VERIFIED"
+    EXECUTION_FINISHED = "EXECUTION_FINISHED"
+    EXECUTION_FAILED = "EXECUTION_FAILED"
+
+
+class AgentEvent(ContractModel):
+    event_id: str = Field(min_length=1, max_length=64)
+    request_id: str
+    trace_id: str
+    turn_id: str
+    run_id: str
+    attempt_no: int = Field(ge=1)
+    client_seq: int = Field(ge=1)
+    event_type: AgentEventType
+    occurred_at: datetime
+    payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class EventAck(ContractModel):
+    event_id: str
+    accepted: bool
+    duplicate: bool = False
+    turn_id: str
+    run_id: str
+    client_seq: int
+    seq: int
+    persisted_at: datetime
+~~~
+
+### 15.2.1 交叉字段与证据门禁
+
+- AgentRequest 的 request_id 必须等于 run_id；turn_id、run_id、attempt_no、conversation_id 必须匹配当前 RUNNING attempt。principal 和 scope 由 Session Service 构造，模型不能扩大权限。
+- CLARIFY 的澄清问题放在 diagnostics.clarification_question；DEGRADED/DECLINE 可不带事实 claims。ANSWER/FEATURE_GAP/FEATURE_CHANGE 必须有 AnswerDraft。
+- AnswerClaim.evidence_ids 必须全部存在于同一 AgentOutcome.evidence；USER_REQUIREMENT 只能绑定 USER_INPUT；EXISTENCE 只允许权威 CATALOG_RECORD 或权威 HTTP_RECORD 且 Coverage.complete=true；RAG_CHUNK 不能证明存在或不存在。
+- HANDOFF 是建议；只有 Session Service 完成 outbox 副作用后才能向用户声称“已转人工”。
+- MVP 只允许 enabled=true、risk_level=LOW、只读工具；MEDIUM/HIGH 不得启用。
+
+## 15.3 数据库 Migration 定稿
+
+新增一个 Alembic revision，不修改已发布 revision。沿用 String(64) ID、字符串枚举、naive UTC、JSON。
+
+### A. runs 增量字段
+
+| 字段 | 类型 | 空值/默认 | 用途 |
+|---|---|---|---|
+| trace_id | VARCHAR(64) | nullable，历史回填 | 跨 attempt 追踪 |
+| execution_dispatched_at | DATETIME | nullable | 网络调用前写入，作为不重放闸门 |
+| execution_request_id | VARCHAR(64) | nullable | 新数据必须等于 run.id |
+| lease_token | VARCHAR(64) | nullable | 每次 claim 新生成，finish fencing |
+| outcome_type | VARCHAR(24) | nullable | 成功 ReplyType 快照 |
+
+索引：trace_id 普通索引；execution_request_id 唯一索引（仅非 NULL 行）。
+
+### B. run_events
+
+| 字段 | 类型 | 约束 |
+|---|---|---|
+| event_id | VARCHAR(64) | PK |
+| turn_id | VARCHAR(64) | FK turns.id ON DELETE CASCADE |
+| run_id | VARCHAR(64) | FK runs.id ON DELETE CASCADE |
+| attempt_no | INTEGER | NOT NULL |
+| client_seq | INTEGER | NOT NULL |
+| seq | INTEGER | NOT NULL，turn 范围全局递增 |
+| event_type | VARCHAR(40) | NOT NULL |
+| payload | JSON | NOT NULL，默认空对象 |
+| created_at | DATETIME | NOT NULL |
+
+唯一：UNIQUE(run_id, client_seq)、UNIQUE(turn_id, seq)。索引：(turn_id, seq)、(run_id, client_seq)、(event_type, created_at)。event_id 主键实现幂等。相同 event_id 且内容一致返回原 ack；相同 event_id 内容不一致或同 run/client_seq 对应不同 event_id 返回 409。
+
+### C. answer_claims
+
+字段：id VARCHAR(64) PK；run_id VARCHAR(64) FK runs.id ON DELETE CASCADE；claim_id VARCHAR(64)；kind VARCHAR(32)；text TEXT；position INTEGER；created_at DATETIME。全部 NOT NULL。
+唯一：UNIQUE(run_id, claim_id)、UNIQUE(run_id, position)。索引：(run_id, position)、(kind)。
+
+### D. claim_citations
+
+字段：id VARCHAR(64) PK；answer_claim_id VARCHAR(64) FK answer_claims.id ON DELETE CASCADE；citation_id VARCHAR(64) FK citations.id ON DELETE CASCADE；created_at DATETIME。全部 NOT NULL。
+唯一：UNIQUE(answer_claim_id, citation_id)。索引：(citation_id)。应用层在同一事务校验 answer_claims.run_id == citations.run_id，禁止跨 run 绑定。citations 继续作为证据快照主表，不新增 agent_evidence 表；EvidenceId 映射到 citations.id。
+
+### E. handoff_outbox
+
+字段：id VARCHAR(64) PK；idempotency_key VARCHAR(160) NOT NULL UNIQUE（固定 handoff:{run_id}）；run_id VARCHAR(64) FK runs.id ON DELETE CASCADE UNIQUE；turn_id VARCHAR(64) FK turns.id ON DELETE CASCADE；conversation_id VARCHAR(64) FK conversations.id ON DELETE CASCADE；payload JSON NOT NULL；status VARCHAR(16) NOT NULL（PENDING/PROCESSING/SUCCEEDED/FAILED）；attempts INTEGER NOT NULL DEFAULT 0；available_at DATETIME NOT NULL；locked_until DATETIME nullable；ticket_id VARCHAR(64) nullable；last_error TEXT nullable；created_at/updated_at DATETIME NOT NULL。
+索引：(status, available_at)、(status, locked_until)、(conversation_id, created_at)。MVP handoff_enabled=false 时只保存建议，不插入 outbox。
+
+### F. 历史数据与迁移顺序
+
+1. runs.trace_id 历史回填为所属 turn.id；新数据使用 turn.id 作为稳定 trace_id，不新增 turns 字段。
+2. 新增的 dispatch/lease/outcome 字段历史保持 NULL，不推断历史 attempt 是否已投递。
+3. 新表从空表开始；旧 citations 不伪造 AnswerClaim。历史回答继续按旧 citations 展示；新回答必须写 claims。
+4. upgrade 顺序：runs 加列和回填 → run_events → answer_claims → claim_citations → handoff_outbox → 索引约束；downgrade 逆序删除。
+5. 新增部分唯一索引时必须同时写 sqlite_where 与 postgresql_where；本节定义的唯一约束均为完整唯一约束。
+6. Migration 必须在 PostgreSQL 实例与 pytest 临时 SQLite 两条路径验证；本轮仅冻结 DDL 设计，未运行迁移。
+
+## 15.4 RunService.finish 新签名与事务契约
+
+目标签名：
+
+~~~python
+async def finish(
+    self,
+    *,
+    run_id: str,
+    attempt_no: int,
+    lease_token: str,
+    outcome: AgentOutcome | None = None,
+    execution_failure: ExecutionFailure | None = None,
+) -> FinishResult:
+    ...
+~~~
+
+FinishDisposition：APPLIED / STALE / ALREADY_FINISHED。
+FinishResult 字段：disposition、run_id、turn_id、run_status、turn_status、next_run_id（可空）、handoff_effect_id（可空）。
+
+outcome 与 execution_failure 必须且只能提供一个。AgentOutcome.DEGRADED 是正常完成，不是执行故障。
+
+事务内固定步骤：
+
+1. SELECT Run FOR UPDATE；校验 run_id、attempt_no、status=RUNNING、lease_token 一致且 locked_until > now。不匹配返回 STALE，不写业务结果。
+2. 锁 Turn；若 Turn 已 SUPERSEDED/CANCELLED/FAILED，则 Run 置 CANCELLED、清 lease 字段并提交，不落回答、claim、citation、handoff。
+3. outcome 路径：校验 claim/evidence；服务端 renderer 生成 answer；插入 outbound Message、Citation 快照、AnswerClaim、ClaimCitation；Run 置 SUCCEEDED，写 outcome_type/answer_message_id/finished_at；Turn 置 COMPLETED。HANDOFF 且开关开启时同事务插入 handoff_outbox。
+4. execution_failure 路径：Run 置 FAILED 并记录 last_error；若 retryable 且未达 max_attempts，Turn 置 QUEUED 并插入 attempt_no+1 的新 Run；否则 Turn 置 FAILED。失败耗尽需要转人工时也只在本事务插入 handoff_outbox，不调用 HandoffService。
+5. 在同一事务插入 Session Service 权威终态事件 RUN_COMPLETED 或 RUN_FAILED。AI-Service 的 EXECUTION_FINISHED/EXECUTION_FAILED 只是执行端报告。终态事件与 Run/Turn/消息/claim/outbox 原子提交。
+6. COMMIT 后才发布已持久化事件；发布失败依靠 run_events 重放，不重新执行 finish。返回 APPLIED。
+7. 已终结 Run 重复调用返回 ALREADY_FINISHED，不重复写消息、citation、claim、outbox 或终态事件。
+
+并发与故障规则：
+
+- 事务短；禁止在事务中请求模型、RAG、HTTP 或飞书。
+- lease_token 是 fencing token；每次 claim 生成新随机值，旧 worker 晚到也不能结算。
+- DB 提交失败整体回滚；不得伪造成功 ack。
+- retryable=false 或达到 max_attempts 时不创建新 Run。
+- ANSWER/CLARIFY/FEATURE_GAP/FEATURE_CHANGE/HANDOFF/DEGRADED/DECLINE 均 Run SUCCEEDED、Turn COMPLETED；HANDOFF 副作用状态独立于 RunOutcome。
+- 当前旧 finish 的失败路径直接调用 HandoffService；实现时必须移除并改为 outbox。
+
+## 15.5 EventSink / EventAck 接口
+
+~~~python
+from typing import Protocol
+
+
+class EventSink(Protocol):
+    async def emit(self, event: AgentEvent) -> EventAck:
+        """持久化成功后返回 ack；未持久化不得 accepted=True。"""
+        ...
+
+    async def emit_many(self, events: list[AgentEvent]) -> list[EventAck]:
+        """按输入顺序逐条持久化；失败即停止后续 Agent 执行。"""
+        ...
+~~~
+
+协议规则：
+
+1. AgentEvent.client_seq 在一个 run 内从 1 严格递增；event_id 首次创建后固定。
+2. 网络重试原样复用 event_id、client_seq、payload；不得重新构造新事件。
+3. Session Service 在 DB 事务中锁 Turn 行并分配 seq=max(seq)+1；同 turn 不同 attempt 共用 seq 空间。
+4. 同 event_id、同 payload、同身份字段：返回 accepted=true、duplicate=true 和原 seq，不递增 seq。
+5. 同 event_id 不同 payload，或同 run/client_seq 对应不同 event_id：返回 409 契约冲突。
+6. EventAck 只能在 run_events 事务 COMMIT 后返回；DB 失败、超时、背压超限不得 accepted=true。
+7. 按顺序 await；每 attempt 最多一个未确认事件。重试有界并复用原事件；耗尽后停止 Agent，不再调用工具/模型，由租约机制收敛。
+8. emit_many 不提供跨事件原子性；已成功事件保留，失败事件及后续事件不确认，重试从首个未 ack 事件继续。
+9. AI-Service 只发送 PHASE_CHANGED、TOOL_STARTED、TOOL_FINISHED、CLAIM_VERIFIED、EXECUTION_FINISHED、EXECUTION_FAILED。RUN_COMPLETED/RUN_FAILED/RUN_CANCELLED 只由 Session Service 写入。
+10. payload 使用固定 event_type schema；不得写 chain-of-thought、密钥、原始凭据或未经脱敏的隐私数据。
+
+## 15.6 同 attempt 不重放的调度策略
+
+1. Run claim 后，Session Worker 在发 HTTP 前先用短事务检查 execution_dispatched_at。若 NULL，写 execution_dispatched_at=now、execution_request_id=run.id 并提交；非 NULL 则禁止发送。
+2. marker 提交成功后才发起一次 AgentRequest；request_id 固定等于 run_id。
+3. HTTP 超时、连接断开或响应不确定，不在同 run_id 重发；等待事件/finish 或租约超时。
+4. 参数/权限 4xx 作为不可重试执行故障；5xx/连接故障也不重发该 attempt，租约到期后创建新 Run。
+5. Worker 重启时：RUNNING 且 marker 为空可执行一次；marker 非空且无权威终态则禁止重发，租约到期置 EXPIRED 并创建新 attempt；已收到 EXECUTION_FINISHED 但 finish 未提交，若执行进程丢失也按租约到期新建 attempt。
+6. marker 与跨服务网络请求无法原子提交，因此冻结 at-most-once dispatch per attempt，而非 exactly-once。marker 写入后、请求发出前崩溃会损失该 attempt，由新 attempt 恢复。
+7. 新 Run 使用新 run_id/request_id、attempt_no+1、空 marker、新 lease_token；旧 Run 保留 EXPIRED/FAILED 轨迹。
+
+## 15.7 HANDOFF 副作用恢复机制
+
+1. HANDOFF outcome 且开关开启时，finish 事务插入唯一 idempotency_key=handoff:{run_id} 的 PENDING outbox。
+2. 现有单实例 worker 维护阶段增加 outbox poller；按 available_at 领取，短事务锁行（PostgreSQL 使用 FOR UPDATE SKIP LOCKED；SQLite 测试用条件 UPDATE），置 PROCESSING、locked_until、attempts+1 后提交。
+3. 独立短事务调用 HandoffService.apply_agent_handoff(idempotency_key, conversation_id, turn_id, reason, summary)。先按 idempotency_key 查已有成功结果；没有时在同一事务创建/复用 Ticket、设置 conversation.handoff_at、写 handoff_notice Message，并把 outbox 置 SUCCEEDED、回填 ticket_id。
+4. Ticket/Conversation/Message/outbox SUCCEEDED 在同一 DB 事务提交。外部飞书 API 不在事务内；通知先落为 Message.PENDING，由现有 DeliveryService 投递。
+5. 事务提交前崩溃则回滚，PROCESSING 租约到期后重试；提交成功但 worker 未收到确认，重试看到 SUCCEEDED 后跳过，不重复建单或通知。
+6. 达最大尝试次数置 FAILED 并保留 last_error；人工重放复用原 idempotency_key，不插入第二条 effect。
+7. finish 后、outbox 成功前只能说“建议转人工/正在安排人工跟进”；outbox SUCCEEDED 后才说“已转人工跟进”。MVP handoff_enabled=false 时不创建 outbox/Ticket，只表达建议。
+8. 当前 HandoffService.escalate 会直接建单并 enqueue 通知；需拆出幂等 apply_agent_handoff。手动网页 handoff 入口保持独立语义。
+
+## 15.8 Fake Tool Adapter 契约测试
+
+~~~python
+class ToolAdapter(Protocol):
+    spec: ToolSpec
+
+    async def execute(self, tool_input: BaseModel, context: ToolContext) -> ToolResult:
+        ...
+
+
+class FakeSearchKnowledgeAdapter:
+    spec = ToolSpec(
+        name="search_knowledge",
+        version="1",
+        input_schema_ref="SearchKnowledgeInput",
+        output_schema_ref="SearchKnowledgeOutput",
+        required_permissions=["knowledge:read"],
+        resource_policy_id="kb_read_v1",
+        risk_level=ToolRiskLevel.LOW,
+        authority_scope=["knowledge_base"],
+        principal_mode="delegated_user",
+        allowed_hosts=[],
+        enabled=True,
+    )
+
+    async def execute(self, tool_input, context) -> ToolResult:
+        # 测试按 query/filter 返回固定 Evidence，不访问网络或真实 KB。
+        ...
+~~~
+
+每项独立 pytest 用例：
+
+| 编号 | 场景 | 断言 |
+|---|---|---|
+| FT-01 | 合法命中 | OK；Evidence 完整；tool_call_id/run_id 关联正确 |
+| FT-02 | 合法无命中 | EMPTY、items=[]；不能推导特征不存在 |
+| FT-03 | 输入 schema 非法 | INVALID_INPUT；fake handler 未执行 |
+| FT-04 | 缺 required_permissions | DENIED；handler 调用次数为 0 |
+| FT-05 | resource_policy 拒绝 | DENIED；模型不能绕过 policy |
+| FT-06 | ToolSpec disabled | Registry 拒绝调用；handler 调用次数为 0 |
+| FT-07 | MEDIUM/HIGH 风险 | MVP 注册门禁拒绝启用 |
+| FT-08 | scope 越权 | 拒绝越界 filter/resource，不扩大 scope |
+| FT-09 | 下游超时 | TIMEOUT；retryable 按固定错误映射 |
+| FT-10 | 响应超限 | RESPONSE_TOO_LARGE；不能伪装完整 Coverage |
+| FT-11 | HTTP 状态映射 | 401/403→DENIED；404 仅 API 明确 not-found 才 EMPTY；429/5xx→FAILED；不确定 404 不可当 EMPTY |
+| FT-12 | cancellation 已触发 | 调用前拒绝；执行中停止后续处理 |
+| FT-13 | deadline 已过 | 不发请求，返回 TIMEOUT |
+| FT-14 | Evidence ID 重复 | 拒绝重复 evidence_id |
+| FT-15 | Coverage 不完整 | complete=false；不得支持 FEATURE_GAP/EXISTENCE |
+| FT-16 | RAG 支持 existence claim | Verifier 拒绝 RAG_CHUNK 作为存在性证据 |
+| FT-17 | 用户需求 claim | USER_REQUIREMENT 只能绑定 USER_INPUT |
+| FT-18 | ToolUsage 计量 | token/cost/duration 非负；缺失 usage 不伪造为 0 |
+| FT-19 | 同 attempt 重复执行 | 同 run_id 第二次 AgentRequest 被拒绝；事件重传复用 event_id |
+| FT-20 | Fake/Real 一致性 | 相同输入、权限、取消状态使用相同 ToolResult schema 和状态语义 |
+
+固定 fixtures：权威 CATALOG_RECORD、RAG_CHUNK、USER_INPUT、完整空结果、不完整结果、权限拒绝、超时、超限、下游失败。使用固定时钟和可控 cancellation token；禁止真实网络、sleep 和真实密钥。
+
+## 15.9 验收门禁
+
+1. Pydantic 正反向 schema tests 通过；覆盖 extra 拒绝、长度边界和交叉校验。
+2. Migration 在 PostgreSQL upgrade/downgrade/upgrade 成功；SQLite 临时库唯一约束测试成功。
+3. run_events event_id 幂等、client_seq 冲突、turn seq 并发分配测试通过。
+4. finish 覆盖成功、DEGRADED、CLARIFY、HANDOFF 建议、失败重试/耗尽、过期 lease、旧 lease_token、Turn 作废、重复 finish、DB rollback。
+5. 终态事件与 Run/Turn 同事务；提交后发布失败可重放，不重跑 Agent。
+6. dispatch marker 证明一个 run_id 最多一次 AgentRequest；重启不重发已标记 attempt。
+7. handoff_outbox 崩溃恢复、重复消费、提交后确认丢失、最大重试、开关关闭测试通过。
+8. Fake Adapter FT-01 至 FT-20 通过；真实 Adapter 复用同一 contract suite。
+9. Ruff 与完整 pytest 通过，并记录实际运行结果。
+
+## 15.10 本轮状态
+
+本节冻结 schema 字段、RunEvent 表、claim/citation 关系、handoff_outbox、finish 签名、EventSink ack、at-most-once 调度策略和 Fake Adapter 测试清单。本轮没有修改业务 Python、ORM、Alembic migration 或测试代码，也没有运行 Ruff、pytest 或 PostgreSQL migration。这是可进入实现的设计定稿，不代表代码或迁移已经完成。
