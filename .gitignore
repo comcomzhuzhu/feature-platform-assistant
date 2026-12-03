@@ -10,6 +10,7 @@ data/
 dist/
 # 本地运行日志
 logs/
+debug.log
 # IDE / 本地截图 / 工具临时工作区
 .idea/
 .screenshots/
