@@ -982,10 +982,10 @@ AgentRequest 字段：
 - AI-Service 在产生合法 AgentOutcome 后，只发送 `EXECUTION_FINISHED`，表示 Driver 已完成计算并提交结果候选；该事件不代表 Run 或 Turn 已完成。
 - AI-Service 执行失败时可发送非权威诊断事件 `EXECUTION_FAILED`；它不直接把 Run 标记为 FAILED。
 - 取消只通过 Session Service 的 Run/lease 状态表达；AI-Service 不发送可被解释为已持久化取消的权威终态事件。
-- Session Service 在 finish 事务成功提交后，依据事务最终状态追加 `RUN_COMPLETED` 或 `RUN_FAILED`；取消终态由负责取消状态变更的 Session Service 事务追加 `RUN_CANCELLED`。
-- 终态事件与对应 Run/Turn 状态更新必须处于同一个 Session Service 数据库事务中；事务回滚时，终态事件也不得存在。
+- Session Service 在 finish / 取消事务内，依据本次状态变更写入 `RUN_COMPLETED`、`RUN_FAILED` 或 `RUN_CANCELLED`；事务提交后才允许将这些事件发布给订阅者或纳入用户可见投影。
+- 终态事件记录与对应 Run/Turn 状态更新必须处于同一个 Session Service 数据库事务中；事务回滚时，终态事件也不得存在。提交后发布失败时，依靠已持久化事件重放，不重新执行 finish。
 
-第 13.7 节事件 payload 表作如下替换：
+第 4.3 节的 MVP 事件枚举及第 13.7 节事件 payload 表，均按本节定义替换；旧枚举中 AI-Service 直接生产 RUN_COMPLETED / RUN_FAILED / RUN_CANCELLED 的语义废止：
 
 | event_type | 必需 payload 字段 | 生产者与语义 |
 | --- | --- | --- |
