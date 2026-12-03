@@ -17,7 +17,7 @@
 
 | 文档 | 状态 | 内容 |
 | --- | --- | --- |
-| [20261203-agent-runtime-design.md](../discuss/20261203-agent-runtime-design.md) | 设计提案（尚未实现） | Agent Runtime 新结构：事件溯源 + 类型化相位机 + 证据/预算/决策三账本、意图与判定分离、工具契约、claim 级 grounding、错误/预算/可观测模型、框架取舍 |
+| [20261203-agent-runtime-design.md](../discuss/20261203-agent-runtime-design.md) | 历史设计提案（部分内容已被后续裁决取代） | 原始 Runtime 方案；与最终裁决或实施契约冲突的部分不作为实现依据，保留供追溯 |
 | [20261203-agent-runtime-final-decision.md](../discuss/20261203-agent-runtime-final-decision.md) | 最终设计基线（尚未实现） | 交叉核对后的最终裁决：分层意图、Workflow Router、状态机可达性、事件所有权、RAG/HTTP 工具边界、证据判定与 MVP 落地顺序 |
 | [20261203-agent-runtime-implementation-contract.md](../discuss/20261203-agent-runtime-implementation-contract.md) | 实施契约（设计稿，尚未实现；开发依据） | 收敛两位评委意见：Intent/Tool/Coverage/AgentResult 契约、EventSink 与事件表、Claim/Evidence 落库、finish 映射、MVP 能力边界和实施门禁 |
 | [20261203-agent-runtime-final-review.md](../discuss/20261203-agent-runtime-final-review.md) | 设计评审反馈（尚未实施） | 对最终版的交叉评审：可行性与实施边界判断、与仓库现状/前序设计的冲突、事件持久化/claim 落库/工具契约/单一 KB 的 P0–P2 修正项 |
