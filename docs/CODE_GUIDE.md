@@ -14,6 +14,7 @@
 | [CODE_GUIDE.md](CODE_GUIDE.md) | 现行 | 本索引 |
 
 ## 2. 设计与调研（现行依据）
+| [20261203-agent-routing-research.md](../discuss/20261203-agent-routing-research.md) | 外部机制调研与设计修订 | LangBot、Dify、FastGPT、Chatwoot AI Agents、OpenAI Agents SDK、LangGraph 的意图路由、Agent Loop、工具和状态隔离机制；含核验声明与本项目建议 |
 | [20261203-ai-service-boundary-design.md](../discuss/20261203-ai-service-boundary-design.md) | 设计提案（尚未实现） | 基于当前会话 / Run Worker 代码的 AI-Service 边界、delegation JWT、内部执行协议、SSE Proxy 与 MVP 任务 |
 
 | 文档 | 状态 | 内容 |
