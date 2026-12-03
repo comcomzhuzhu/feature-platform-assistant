@@ -14,11 +14,12 @@
 | [CODE_GUIDE.md](CODE_GUIDE.md) | 现行 | 本索引 |
 
 ## 2. 设计与调研（现行依据）
-| [20261203-agent-routing-research.md](../discuss/20261203-agent-routing-research.md) | 外部机制调研与设计修订 | LangBot、Dify、FastGPT、Chatwoot AI Agents、OpenAI Agents SDK、LangGraph 的意图路由、Agent Loop、工具和状态隔离机制；含核验声明与本项目建议 |
-| [20261203-ai-service-boundary-design.md](../discuss/20261203-ai-service-boundary-design.md) | 设计提案（尚未实现） | 基于当前会话 / Run Worker 代码的 AI-Service 边界、delegation JWT、内部执行协议、SSE Proxy 与 MVP 任务 |
 
 | 文档 | 状态 | 内容 |
 | --- | --- | --- |
+| [20261203-agent-runtime-design.md](../discuss/20261203-agent-runtime-design.md) | 设计提案（尚未实现） | Agent Runtime 新结构：事件溯源 + 类型化相位机 + 证据/预算/决策三账本、意图与判定分离、工具契约、claim 级 grounding、错误/预算/可观测模型、框架取舍 |
+| [20261203-agent-routing-research.md](../discuss/20261203-agent-routing-research.md) | 外部机制调研与设计修订 | LangBot、Dify、FastGPT、Chatwoot AI Agents、OpenAI Agents SDK、LangGraph 的意图路由、Agent Loop、工具和状态隔离机制；含核验声明与本项目建议 |
+| [20261203-ai-service-boundary-design.md](../discuss/20261203-ai-service-boundary-design.md) | 设计提案（尚未实现） | 基于当前会话 / Run Worker 代码的 AI-Service 边界、delegation JWT、内部执行协议、SSE Proxy 与 MVP 任务 |
 | [20261126-vendor-ai-research.md](../discuss/20261126-vendor-ai-research.md) | 设计依据 | 厂商公开实践调研、轻量方案复核、失效顺序、最小改进 |
 | [20261126-csat-handoff-timeout-research.md](../discuss/20261126-csat-handoff-timeout-research.md) | 设计依据 | Chatwoot / Zammad / FreeScout 源码调研：CSAT 时机、两段式超时、confirmed/assumed 口径与落地设计 |
 | [20261126-channel-iteration-design.md](../discuss/20261126-channel-iteration-design.md) | 设计依据 | 渠道方案：飞书工单群 AI 先答、网页聊天窗、群聊交互协议、工单分类 |
