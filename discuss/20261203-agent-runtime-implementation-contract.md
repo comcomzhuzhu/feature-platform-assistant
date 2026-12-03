@@ -1444,6 +1444,18 @@ class AgentEvent(ContractModel):
     payload: dict[str, Any] = Field(default_factory=dict)
 
 
+class RunEvent(ContractModel):
+    event_id: str
+    turn_id: str
+    run_id: str
+    attempt_no: int = Field(ge=1)
+    client_seq: int = Field(ge=1)
+    seq: int = Field(ge=1)
+    event_type: str = Field(min_length=1, max_length=40)
+    payload: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime
+
+
 class EventAck(ContractModel):
     event_id: str
     accepted: bool
