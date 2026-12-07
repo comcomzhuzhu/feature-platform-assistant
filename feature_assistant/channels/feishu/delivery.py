@@ -12,11 +12,11 @@ import logging
 from dataclasses import dataclass
 from datetime import timedelta
 
-from sqlalchemy import case, func, or_, select, update
+from sqlalchemy import case, false, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import selectinload
 
-from feature_assistant.channels.feishu.cards import answer_card
+from feature_assistant.channels.feishu.cards import answer_card, feature_clarification_card
 from feature_assistant.channels.feishu.client import ChannelSender
 from feature_assistant.channels.feishu.events import build_feishu_client
 from feature_assistant.common import metrics
@@ -81,7 +81,7 @@ class DeliveryService:
                 .execution_options(synchronize_session=False)
             )
             if recovered.rowcount:
-                metrics.incr("delivery_failed")
+                metrics.incr("delivery_failed", channel="feishu")
                 logger.warning(
                     "回收发送中崩溃的消息：count=%s", recovered.rowcount
                 )
@@ -122,7 +122,7 @@ class DeliveryService:
                 ):
                     message.status = MessageStatus.CANCELLED.value
                     message.next_delivery_at = None
-                    metrics.incr("delivery_cancelled")
+                    metrics.incr("delivery_cancelled", channel="feishu")
                     continue
 
                 grabbed = await session.execute(
@@ -196,14 +196,28 @@ class DeliveryService:
         run = await self._load_run(message)
         inputs = await self._load_input_messages(message.turn_id)
         if run is not None:
-            # AI 回答统一用卡片：摘要 + 正文 + 引用 + 反馈按钮。
-            card = answer_card(
-                answer=message.content,
-                summary=self._render_input_summary(inputs),
-                citations=self._render_citations(run),
-                message_id=message.id,
-                conversation_id=message.conversation_id,
-            )
+            diagnostics = run.diagnostics or {}
+            candidates = diagnostics.get("candidates") or []
+            if (
+                run.outcome_type == "CLARIFY"
+                and diagnostics.get("selection_required")
+                and candidates
+                and message.turn_id
+            ):
+                card = feature_clarification_card(
+                    conversation_id=message.conversation_id,
+                    source_turn_id=message.turn_id,
+                    candidates=candidates,
+                )
+            else:
+                # 普通 AI 回答：摘要 + 正文 + 引用 + 反馈按钮。
+                card = answer_card(
+                    answer=message.content,
+                    summary=self._render_input_summary(inputs),
+                    citations=self._render_citations(run),
+                    message_id=message.id,
+                    conversation_id=message.conversation_id,
+                )
             return await self._sender.reply_card(
                 message_id=target_id or "", card=card
             )
@@ -253,11 +267,26 @@ class DeliveryService:
 
             target_id = message.reply_external_message_id
             if target_id is None and message.turn_id is not None:
-                owner = await session.scalar(
-                    select(Conversation.owner_user_id).where(
-                        Conversation.id == message.conversation_id
-                    )
+                conversation = await session.get(
+                    Conversation, message.conversation_id
                 )
+                owner_union_id = (
+                    conversation.owner_union_id if conversation is not None else None
+                )
+                owner_open_id = (
+                    conversation.owner_user_id if conversation is not None else None
+                )
+                # 只对已知发起人身份生成比较条件：值为 NULL 时 ``== None`` 会
+                # 编译成 ``IS NULL``，历史消息（列全为 NULL）会被全部排到
+                # 「发起人」位，使优先排序在老会话上失效。
+                owner_conditions = []
+                if owner_open_id:
+                    owner_conditions.append(Message.sender_ref == owner_open_id)
+                if owner_union_id:
+                    owner_conditions.append(
+                        Message.sender_union_id == owner_union_id
+                    )
+                owner_match = or_(*owner_conditions) if owner_conditions else false()
                 target = await session.scalar(
                     select(Message)
                     .where(
@@ -267,7 +296,7 @@ class DeliveryService:
                     )
                     # 多人线程优先 reply 发起人的最后一条；没有则回退全局最后一条。
                     .order_by(
-                        case((Message.sender_ref == owner, 0), else_=1),
+                        case((owner_match, 0), else_=1),
                         func.coalesce(Message.event_time, Message.created_at).desc(),
                         Message.created_at.desc(),
                     )
@@ -287,7 +316,7 @@ class DeliveryService:
             stored.status = MessageStatus.CANCELLED.value
             stored.next_delivery_at = None
             await session.commit()
-        metrics.incr("delivery_cancelled")
+        metrics.incr("delivery_cancelled", channel="feishu")
 
     async def _mark_sent(self, message: Message, sent_id: str | None) -> None:
         async with self._session_factory() as session:
@@ -309,7 +338,7 @@ class DeliveryService:
                 if conversation is not None:
                     conversation.handoff_ref = f"{stored.delivery_chat_id}:{sent_id}"
             await session.commit()
-        metrics.incr("delivery_sent")
+        metrics.incr("delivery_sent", channel="feishu")
         logger.info(
             "飞书消息已投递：message=%s reply_to=%s sent_id=%s",
             message.id,
@@ -333,7 +362,7 @@ class DeliveryService:
             else:
                 stored.next_delivery_at = None
             await session.commit()
-        metrics.incr("delivery_failed")
+        metrics.incr("delivery_failed", channel="feishu")
         logger.warning("飞书消息投递失败：message=%s error=%s", message.id, error)
 
     @staticmethod

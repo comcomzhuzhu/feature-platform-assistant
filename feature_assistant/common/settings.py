@@ -17,6 +17,9 @@ ENV_FILE = BASE_DIR / ".env"
 
 class Settings(BaseSettings):
     app_name: str = "dewu 特征平台助手"
+    app_env: Literal["dev", "test", "production"] = "dev"
+    # 关键链路日志级别；生产排障可临时改为 DEBUG，恢复 INFO 后重建容器。
+    log_level: str = "INFO"
     api_host: str = "127.0.0.1"
     api_port: int = 8000
 
@@ -34,8 +37,13 @@ class Settings(BaseSettings):
     )
 
     # 本地开发身份来源；生产替换为 SSO / JWT 校验，见 services/auth.py。
-    auth_mode: Literal["dev_header", "disabled"] = "dev_header"
+    auth_mode: Literal["dev_header", "disabled", "jwt"] = "dev_header"
     dev_user_id: str = "dev-user"
+    # JWT（HS256）身份令牌：本地联调可开启签发，生产应由 SSO 签发。
+    jwt_secret: str = ""
+    jwt_algorithm: Literal["HS256"] = "HS256"
+    jwt_expire_seconds: int = 3600
+    jwt_issue_enabled: bool = False
 
     worker_enabled: bool = True
     worker_poll_interval_seconds: float = 1.0
@@ -44,6 +52,38 @@ class Settings(BaseSettings):
     retry_delay_seconds: int = 2
     # 群聊静默合并窗口：窗口内同一线程的碎片消息合并为一轮；<=0 时立即提交。
     group_collect_seconds: int = 30
+
+    # Agent Runtime：默认关闭，模型结构化输出门禁与真实 RAG 就绪后再开启。
+    # 服务间鉴权：AI-Service 与 Session Service 共用同一 Bearer token。
+    internal_service_token: str = ""
+    # 特征候选按钮/ Web 选择的短时 HMAC token；复用 internal token 派生独立用途密钥。
+    feature_selection_ttl_seconds: int = 600
+    ai_service_url: str = "http://ai-service:8100"
+    ai_service_connect_timeout_seconds: float = 3.0
+    ai_service_request_timeout_seconds: float = 30.0
+    # HANDOFF 自动副作用默认关闭：只保存建议，不创建工单/outbox。
+    agent_handoff_enabled: bool = False
+    agent_run_budget_seconds: float = 20.0
+    agent_max_model_calls: int = 2
+    agent_max_tool_calls: int = 4
+    agent_max_repairs: int = 1
+    # search_knowledge 工具在真实 RAG 接入前保持 disabled。
+    agent_search_knowledge_enabled: bool = False
+    # MVP 内部员工默认具备知识读取权限；接入 SSO/ACL 后由真实权限覆盖。
+    agent_default_permission_codes: list[str] = ["knowledge:read"]
+    # 传入 AI-Service 的来源范围；空列表表示不限制。
+    agent_allowed_source_types: list[str] = [
+        "FEISHU_DOC",
+        "TICKET",
+        "CODE",
+        "SQL",
+        "MANUAL",
+    ]
+    # 业务域/资源范围；空列表表示不限制，非空时检索侧 fail closed。
+    agent_feature_domains: list[str] = []
+    agent_resource_ids: list[str] = []
+    handoff_outbox_max_attempts: int = 5
+    handoff_outbox_lease_seconds: int = 60
 
     @property
     def effective_run_lease_seconds(self) -> int:
@@ -76,8 +116,6 @@ class Settings(BaseSettings):
     feishu_platform_callback_secret: str | None = None
     feishu_platform_callback_max_skew_seconds: int = 300
     feishu_platform_callback_nonce_ttl_seconds: int = 600
-    # 值班同学 open_id；本阶段仅登记，角色区分留到后续。
-    feishu_ticket_group_oncall_open_ids: list[str] = Field(default_factory=list)
     # 网页建群名称前缀（P2 使用）；本阶段只登记配置。
     feishu_ticket_group_name_prefix: str = "工单-"
     # 工单群空闲「是否解决」单卡：每工单一次，点击才关单。
@@ -118,3 +156,38 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+def _is_missing_or_placeholder(value: str | None) -> bool:
+    """空值或生产模板占位值（至少 CHANGE_ME_*）视为未配置。"""
+    if value is None or not value.strip():
+        return True
+    return "CHANGE_ME" in value.upper()
+
+
+def validate_production_settings(settings: Settings) -> None:
+    """生产启动 fail-closed 校验；非生产环境直接返回。
+
+    Raises:
+        RuntimeError: 必填密钥为空/占位，或生产误开 JWT 签发。
+    """
+    if settings.app_env != "production":
+        return
+    if _is_missing_or_placeholder(settings.internal_service_token):
+        raise RuntimeError(
+            "生产环境必须配置真实的 INTERNAL_SERVICE_TOKEN（不能为空或 CHANGE_ME 占位值）"
+        )
+    if settings.auth_mode == "jwt":
+        if _is_missing_or_placeholder(settings.jwt_secret):
+            raise RuntimeError(
+                "生产环境 AUTH_MODE=jwt 必须配置真实的 JWT_SECRET"
+                "（不能为空或 CHANGE_ME 占位值）"
+            )
+        if settings.jwt_issue_enabled:
+            raise RuntimeError(
+                "生产环境必须设置 JWT_ISSUE_ENABLED=false，禁止匿名签发身份令牌"
+            )
+    if _is_missing_or_placeholder(settings.database_url):
+        raise RuntimeError(
+            "生产环境 DATABASE_URL 不能为空或包含 CHANGE_ME 占位值"
+        )

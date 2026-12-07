@@ -18,6 +18,7 @@ def _event(
     chat_id: str = "chat_1",
     root_id: str | None = None,
     sender_ref: str = "ou_a",
+    sender_union_id: str | None = None,
 ) -> dict:
     mentions = (
         [{"key": "@_user_1", "id": {"open_id": "ou_bot"}, "name": "小助手"}]
@@ -27,7 +28,13 @@ def _event(
     return {
         "header": {"event_type": "im.message.receive_v1", "token": "test-token"},
         "event": {
-            "sender": {"sender_type": "user", "sender_id": {"open_id": sender_ref}},
+            "sender": {
+                "sender_type": "user",
+                "sender_id": {
+                    "open_id": sender_ref,
+                    **({"union_id": sender_union_id} if sender_union_id else {}),
+                },
+            },
             "message": {
                 "message_id": message_id,
                 "chat_id": chat_id,
@@ -109,6 +116,90 @@ async def test_unmentioned_non_owner_message_ignored(
     assert await _count(Conversation) == 1
     assert await _count(Turn) == 0
     assert await _count(Message) == 0
+
+
+async def test_unmentioned_owner_matches_union_across_apps(
+    client: AsyncClient, bind_group
+) -> None:
+    """bot1 回调 open_id 与 bot2 事件 open_id 不同，union_id 相同仍免 @。"""
+    await bind_group("chat_union", "ou_bot1_owner", union_id="on_owner")
+    response = await client.post(
+        "/api/v1/channels/feishu/events",
+        json=_event(
+            "om_union_owner",
+            "跨应用发起人的追问",
+            mentioned=False,
+            chat_id="chat_union",
+            sender_ref="ou_bot2_owner",
+            sender_union_id="on_owner",
+        ),
+    )
+    assert response.status_code == 200
+
+    async with SessionFactory() as session:
+        turn = await session.scalar(select(Turn))
+        message = await session.scalar(select(Message))
+    assert turn is not None and turn.status == "COLLECTING"
+    assert message is not None
+    assert message.sender_ref == "ou_bot2_owner"
+    assert message.sender_union_id == "on_owner"
+
+
+async def test_unmentioned_other_union_is_ignored_even_if_open_id_matches(
+    client: AsyncClient, bind_group
+) -> None:
+    await bind_group("chat_union_diff", "ou_a", union_id="on_owner")
+    await client.post(
+        "/api/v1/channels/feishu/events",
+        json=_event(
+            "om_union_other",
+            "不是发起人",
+            mentioned=False,
+            chat_id="chat_union_diff",
+            # 即使 open_id 偶然相同，只要两侧 union 均存在，就以 union 为准。
+            sender_ref="ou_a",
+            sender_union_id="on_other",
+        ),
+    )
+    assert await _count(Turn) == 0
+    assert await _count(Message) == 0
+
+
+async def test_oncall_union_is_recorded_but_does_not_get_free_pass(
+    client: AsyncClient, bind_group
+) -> None:
+    await bind_group(
+        "chat_oncall",
+        "ou_owner",
+        union_id="on_owner",
+        oncall_union_ids=["on_oncall"],
+    )
+    await client.post(
+        "/api/v1/channels/feishu/events",
+        json=_event(
+            "om_oncall_plain",
+            "值班同学普通讨论",
+            mentioned=False,
+            chat_id="chat_oncall",
+            sender_ref="ou_oncall",
+            sender_union_id="on_oncall",
+        ),
+    )
+    assert await _count(Turn) == 0
+
+    response = await client.post(
+        "/api/v1/channels/feishu/events",
+        json=_event(
+            "om_oncall_mention",
+            "@_user_1 值班同学提问",
+            mentioned=True,
+            chat_id="chat_oncall",
+            sender_ref="ou_oncall",
+            sender_union_id="on_oncall",
+        ),
+    )
+    assert response.status_code == 200
+    assert await _count(Turn) == 1
 
 
 async def test_pending_group_message_ignored_until_bound(

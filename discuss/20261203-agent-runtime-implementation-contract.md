@@ -223,7 +223,7 @@ AnswerClaim：
 | 字段 | 说明 |
 | --- | --- |
 | `run_id`、`attempt_no` | 对应上游执行尝试 |
-| `reply_type` | ReplyType |
+| `outcome_type` | ReplyType |
 | `answer` | 用户可见回答；HANDOFF 等可为空 |
 | `claims` | AnswerClaim 列表 |
 | `evidence` | 本次执行使用的 Evidence 快照 |
@@ -326,7 +326,7 @@ Evidence 的运行时完整快照可以随 AgentResult 传输；最终落库只�
 
 校验步骤：
 
-1. 校验 AgentResult schema 与 reply_type；
+1. 校验 AgentResult schema 与 outcome_type；
 2. 校验每个 FACT claim 至少有一个 evidence_id；
 3. 校验 evidence_id 均存在于本次执行 Evidence Ledger；
 4. 校验引用来源可见性、版本和 URL 等字段；
@@ -377,10 +377,10 @@ Session Service 的 finish 契约必须从当前的成功/失败二分法扩展�
 | ReplyType | 结果持久化 | 用户可见行为 | 工单/副作用 |
 | --- | --- | --- | --- |
 | ANSWER | assistant message + claims + citations + run terminal state，同一 finish 事务 | 正常回答与引用 | 无 |
-| CLARIFY | assistant message + reply_type=CLARIFY + run terminal state | 只问一个最关键问题；等待用户新 Turn | 无 |
+| CLARIFY | assistant message + outcome_type=CLARIFY + run terminal state | 只问一个最关键问题；等待用户新 Turn | 无 |
 | HANDOFF | 记录结构化 handoff reason 和终态；若既有工单流程要求则调用对应 Session Service 服务 | 告知已转人工/需要人工处理；不得声称尚未发生的转派已成功 | 仅 Session Service 执行；按 run_id 幂等 |
 | DEGRADED | 记录错误码、依赖状态、可安全展示的部分结果和终态 | 明确说明暂时无法核实/部分能力不可用 | 不自动建单、不伪装成成功 |
-| DECLINE | assistant message + reply_type=DECLINE + run terminal state | 说明不支持的范围 | 无 |
+| DECLINE | assistant message + outcome_type=DECLINE + run terminal state | 说明不支持的范围 | 无 |
 
 MVP 暂不允许 FEATURE_GAP / FEATURE_CHANGE 进入 finish。未来启用后必须增加独立映射，并要求权威目录证据。若引入用户确认建单，确认动作属于后续独立 Turn / 命令，不在生成回答的 finish 事务中隐式执行。
 
@@ -574,7 +574,7 @@ AgentOutcome 字段冻结：
 
 | 字段 | 类型 | 约束 |
 | --- | --- | --- |
-| `reply_type` | ANSWER / CLARIFY / HANDOFF / DEGRADED / DECLINE | 必填 |
+| `outcome_type` | ANSWER / CLARIFY / HANDOFF / DEGRADED / DECLINE | 必填 |
 | `display_text` | string | 必填且非空；HANDOFF 也必须有用户可见说明 |
 | `claims` | list[AnswerClaim] | 可空；事实性回答必须有 FACT claims |
 | `evidence` | list[Evidence] | 可空 |
@@ -587,7 +587,7 @@ AgentOutcome 字段冻结：
 
 结果分类与当前状态机映射：
 
-| AgentOutcome.reply_type | Run.status | Turn.status | assistant message | 自动重试 |
+| AgentOutcome.outcome_type | Run.status | Turn.status | assistant message | 自动重试 |
 | --- | --- | --- | --- | --- |
 | ANSWER | SUCCEEDED | COMPLETED | 保存 display_text | 否 |
 | CLARIFY | SUCCEEDED | COMPLETED | 保存一个最关键澄清问题 | 否；用户新消息形成后续 Turn |
@@ -605,11 +605,11 @@ AgentOutcome 字段冻结：
 
 数据库落点冻结：
 
-- `runs.reply_type`：nullable String(20)，记录该 attempt 的结果类型；
+- `runs.outcome_type`：nullable String(20)，记录该 attempt 的结果类型；
 - `runs.handoff_reason`：nullable Text；
 - `runs.diagnostics`：nullable JSON；
 - `runs.answer_message_id` 继续关联最终 assistant message；
-- 不新增 `messages.reply_type`；结果类别属于执行记录，不是消息内容类型；
+- 不新增 `messages.outcome_type`；结果类别属于执行记录，不是消息内容类型；
 - 不新增 `TurnStatus.WAITING_USER` 或 `RunStatus.DEGRADED/HANDOFF`。
 
 `RunService.finish` 的领域签名升级为接收 `AgentOutcome | None` 和 `error`（两者必须且只能有一个有效）：Outcome 存在时按上表结算；Outcome 不存在时执行现有失败/重试策略。finish 在一个数据库事务内写 assistant message、citations、claims、claim-citation 关系、Run 结果字段和 Run/Turn 状态。事务失败整体回滚。
@@ -820,7 +820,7 @@ HTTP 状态码与 ToolStatus 映射：
 | EVIDENCE_ADDED | `evidence_id`, `evidence_kind`, `source_type`, `source_id`, `source_version` |
 | CLAIM_VERIFIED | `claim_id`, `claim_kind`, `result`, `evidence_ids`, `reason_code` |
 | BUDGET_UPDATED | `elapsed_ms`, `remaining_ms`, `model_calls`, `tool_calls`, `tokens_used` |
-| RUN_COMPLETED | `reply_type`, `answer_message_pending` |
+| RUN_COMPLETED | `outcome_type`, `answer_message_pending` |
 | RUN_FAILED | `error_code`, `retryable` |
 | RUN_CANCELLED | `reason_code` |
 
@@ -890,7 +890,7 @@ Outcome terminal branch 不作为 Phase，统一由 DECIDE / VERIFY 产出 Agent
 进入 Runtime P1 编码前，必须提交并评审以下 schema / migration 设计产物：
 
 1. Pydantic：IntentResult、AgentOutcome、AnswerDraft、AnswerClaim、Evidence、ToolSpec、ToolContext、SearchKnowledgeInput/Output、QueryFeatureInput/Output、Coverage、RunEvent、EventAck。
-2. DB migration：runs 增加 reply_type/handoff_reason/diagnostics；citations 增加 evidence_kind/visibility/trust/observed_at/tool_call_id；新增 answer_claims/claim_citations/run_events。
+2. DB migration：runs 增加 outcome_type/handoff_reason/diagnostics；citations 增加 evidence_kind/visibility/trust/observed_at/tool_call_id；新增 answer_claims/claim_citations/run_events。
 3. RunEvent 约束：turn_id 作为 execution 聚合键；run_id 指向 attempt；seq 按 turn_id 分配。
 4. finish：Outcome 与 error 二选一；Outcome 事务内保存回答、claims、citations 和状态。
 5. EventSink：await durable ack、同 event_id 幂等重试、有界背压、持久化失败停止执行。
@@ -911,7 +911,7 @@ Outcome terminal branch 不作为 Phase，统一由 DECIDE / VERIFY 产出 Agent
 | --- | --- | --- |
 | P0-1 AgentRequest 未定义 | **本轮补齐** | §14.2 |
 | P0-2 同一 attempt HTTP 重试与 client_seq 冲突 | **本轮补齐；选择一 attempt 一次执行** | §14.3 |
-| P0-3 ReplyType 到 Run/Turn 状态及存储映射 | **已解决，不重复定义** | §13.2 已冻结 reply_type 落在 runs、五类 outcome 均 SUCCEEDED/COMPLETED、DEGRADED 不触发 Run 级重试 |
+| P0-3 ReplyType 到 Run/Turn 状态及存储映射 | **已解决，不重复定义** | §13.2 已冻结 outcome_type 落在 runs、五类 outcome 均 SUCCEEDED/COMPLETED、DEGRADED 不触发 Run 级重试 |
 | P0-4 RUN_COMPLETED 与 finish 事务顺序矛盾 | **本轮修正** | §14.4 |
 | P0-5 HANDOFF 副作用可能进入 finish 事务 | **本轮补齐事务边界** | §14.5 |
 | P0-6 ToolSpec 缺权限元数据 | **本轮补齐** | §14.6 |
@@ -989,9 +989,9 @@ AgentRequest 字段：
 
 | event_type | 必需 payload 字段 | 生产者与语义 |
 | --- | --- | --- |
-| `EXECUTION_FINISHED` | `reply_type`, `outcome_digest` | AI-Service；仅表示已产生候选结果，不宣称 Run 已完成 |
+| `EXECUTION_FINISHED` | `outcome_type`, `outcome_digest` | AI-Service；仅表示已产生候选结果，不宣称 Run 已完成 |
 | `EXECUTION_FAILED` | `error_code`, `retryable` | AI-Service；诊断事件，不改变 Session 状态 |
-| `RUN_COMPLETED` | `reply_type`, `answer_message_id` | Session Service；finish 事务提交后的权威终态事件 |
+| `RUN_COMPLETED` | `outcome_type`, `answer_message_id` | Session Service；finish 事务提交后的权威终态事件 |
 | `RUN_FAILED` | `error_code`, `attempt_no`, `will_retry` | Session Service；失败/重试状态提交后的权威事件 |
 | `RUN_CANCELLED` | `reason_code`, `attempt_no` | Session Service；取消状态提交后的权威事件 |
 
@@ -1004,7 +1004,7 @@ AgentRequest 字段：
 事务顺序冻结为：
 
 1. Session Service 开启短数据库事务。
-2. 写入 assistant message、reply_type、handoff_reason、diagnostics、claims、citations、claim_citations。
+2. 写入 assistant message、outcome_type、handoff_reason、diagnostics、claims、citations、claim_citations。
 3. 更新 Run 与 Turn 的结果状态；HANDOFF 在此阶段仍只是已保存的升级建议，Run/Turn 状态按 §13.2 正常完成。
 4. 在同一事务中写入 finish 后待执行的副作用意图记录（仅当系统需要自动执行 handoff；该记录由 Session Service 自己的可靠任务机制承载，不由 AI-Service 创建 outbox）。
 5. 提交事务，并在提交后才执行 HandoffService/工单流程。
@@ -1124,6 +1124,8 @@ Qoder 七项 P0 的契约语义已按 §14.1 闭合。进入 P1 Runtime 编码�
 | 日期 | 内容 |
 | --- | --- |
 | 2026-12-03 | 吸收 Qoder 第三轮评审：补齐 AgentRequest、单 attempt 单次执行语义、终态事件生产者与事务顺序、HANDOFF 事务外副作用、ToolSpec 权限风险元数据；补齐 P1 追踪、seq 分配、Claim 表约束、ToolResult usage/cost 与消息模板规则。 |
+| 2026-12-03 | 成功类型字段已统一为 `outcome_type`：`AgentOutcome.outcome_type` 与 `runs.outcome_type` 同名，原 `reply_type` 写法废止；`ReplyType` 枚举名保留。 |
+| 2026-12-03 | A0 补齐 §15.11：固定跨服务端点、NDJSON 帧与逐条 ack、服务间 Bearer 鉴权、超时/故障映射、租约取消通道、契约真源与导入边界、旧链路删除范围及对应验收条款。 |
 
 
 
@@ -1281,6 +1283,8 @@ class Evidence(ContractModel):
     title: str = Field(min_length=1, max_length=255)
     snippet: str | None = Field(default=None, max_length=12000)
     url: str | None = Field(default=None, max_length=1024)
+    source_type: str | None = Field(default=None, max_length=30)
+    visibility: Literal["PUBLIC", "INTERNAL", "RESTRICTED"] = "INTERNAL"
     observed_at: datetime
     tool_call_id: str | None = Field(default=None, max_length=64)
     trust: Literal["authoritative", "trusted", "unverified"]
@@ -1348,7 +1352,7 @@ class ReplyType(StrEnum):
 
 
 class AgentOutcome(ContractModel):
-    reply_type: ReplyType
+    outcome_type: ReplyType
     intent: IntentResult
     draft: AnswerDraft | None = None
     evidence: list[Evidence] = Field(default_factory=list, max_length=100)
@@ -1358,9 +1362,9 @@ class AgentOutcome(ContractModel):
     @model_validator(mode="after")
     def check_shape(self):
         factual = (ReplyType.ANSWER, ReplyType.FEATURE_GAP, ReplyType.FEATURE_CHANGE)
-        if self.reply_type in factual and self.draft is None:
+        if self.outcome_type in factual and self.draft is None:
             raise ValueError("事实型结果必须提供 AnswerDraft")
-        if self.reply_type == ReplyType.HANDOFF and not self.handoff_reason:
+        if self.outcome_type == ReplyType.HANDOFF and not self.handoff_reason:
             raise ValueError("HANDOFF 必须说明原因")
         return self
 
@@ -1474,6 +1478,12 @@ class EventAck(ContractModel):
 - AnswerClaim.evidence_ids 必须全部存在于同一 AgentOutcome.evidence；USER_REQUIREMENT 只能绑定 USER_INPUT；EXISTENCE 只允许权威 CATALOG_RECORD 或权威 HTTP_RECORD 且 Coverage.complete=true；RAG_CHUNK 不能证明存在或不存在。
 - HANDOFF 是建议；只有 Session Service 完成 outbox 副作用后才能向用户声称“已转人工”。
 - MVP 只允许 enabled=true、risk_level=LOW、只读工具；MEDIUM/HIGH 不得启用。
+- Evidence 的来源元数据以本节为准：`source_type` 与 `visibility` 是 §15.2 的最终字段；事实型 claim 引用的 Evidence 必须提供非空 `source_version`，且 `visibility=RESTRICTED` 不得进入最终回答。Session Service 落库时按 `source_type/visibility/source_version/evidence_kind/trust` 原样写入 `citations`，不得用 `UNVERSIONED` 或固定 `INTERNAL` 填充。
+- 字段消歧（取代早期条款）：§4.4 的 `schema_version` 不单独新增，统一由 `Evidence.source_version` 承载；§13.4 的 `claim_type` 不落库，由 `AnswerClaim.kind`（ClaimKind）与 claim 文本表达；§14.7.4 要求的 `answer_claims.message_id` 外键不新增，改由 `answer_claims.run_id` + finish 事务内的 assistant message 保证同 run 绑定（表结构以 §15.3.C 为准）。
+- 检索范围过滤：`RequestScope.allowed_source_types`、`feature_domains`、`resource_ids` 为空表示不限制；非空时 Driver 注入检索 filters，Adapter 必须丢弃缺少或不匹配对应元数据的命中（fail closed）。`as_of` 仅透传给检索 provider，命中侧不强制。
+- 渲染安全：ANSWER 只输出已验证 claims；`AnswerDraft.closing` 仅接受服务端白名单固定文案，其余忽略。CLARIFY 只输出结构化澄清问题。DEGRADED/DECLINE/HANDOFF 使用服务端固定模板，忽略 `diagnostics.message`。模型文本中的 `[S#]` 与 URL 必须被移除，引用标记只由 renderer 生成。
+- 来源类型：`Evidence.source_type` 必须是既有 `KnowledgeSourceType` 且不超过 `citations.source_type` 列宽（20）；非法值按不可重试证据校验失败处理，不得写入 DB 后再回滚。缺省 `source_type` 仍按 `EvidenceKind` 映射。
+- 共享校验/渲染：纯数据、无 IO 的 claim 校验与渲染统一放在 `ai_service/contracts/claims.py`；AI-Service 执行侧与 Session 结算侧共同依赖，禁止复制两份规则。
 
 ## 15.3 数据库 Migration 定稿
 
@@ -1620,6 +1630,7 @@ class EventSink(Protocol):
 5. 事务提交前崩溃则回滚，PROCESSING 租约到期后重试；提交成功但 worker 未收到确认，重试看到 SUCCEEDED 后跳过，不重复建单或通知。
 6. 达最大尝试次数置 FAILED 并保留 last_error；人工重放复用原 idempotency_key，不插入第二条 effect。
 7. finish 后、outbox 成功前只能说“建议转人工/正在安排人工跟进”；outbox SUCCEEDED 后才说“已转人工跟进”。MVP handoff_enabled=false 时不创建 outbox/Ticket，只表达建议。
+8. outbox 所有权 fencing：每次领取以 `status=PROCESSING + attempts=<本次领取值>` 作为版本；成功写入 SUCCEEDED 与失败回写 PENDING/FAILED 都必须带同一条件，rowcount != 1 时放弃 outbox 更新并记录 warning。副作用可能已写入 Ticket/Conversation/Message 时不得回滚或删除业务数据，重复执行依赖 `handoff:{run_id}` 与活跃工单复用保证幂等。
 8. 当前 HandoffService.escalate 会直接建单并 enqueue 通知；需拆出幂等 apply_agent_handoff。手动网页 handoff 入口保持独立语义。
 
 ## 15.8 Fake Tool Adapter 契约测试
@@ -1694,3 +1705,95 @@ class FakeSearchKnowledgeAdapter:
 ## 15.10 本轮状态
 
 本节冻结 schema 字段、RunEvent 表、claim/citation 关系、handoff_outbox、finish 签名、EventSink ack、at-most-once 调度策略和 Fake Adapter 测试清单。本轮没有修改业务 Python、ORM、Alembic migration 或测试代码，也没有运行 Ruff、pytest 或 PostgreSQL migration。这是可进入实现的设计定稿，不代表代码或迁移已经完成。
+
+## 15.11 跨服务接入协议补丁（A0）
+
+本节补齐 §4.5、§8.3、§13.7、§14.3、§15.1、§15.5、§15.6 未冻结的跨服务细节；与既有条款冲突时以本节为准。所有成功类型字段统一使用 `outcome_type`。
+
+### 15.11.1 服务方向与固定端点
+
+1. Session Worker 是调用方，AI-Service 是被调用方；AI-Service 不反向调用 Session Worker 执行业务。
+2. AI-Service 固定入口：`POST /v1/agent/execute`，请求体为 `AgentRequest` JSON，响应体为 `AgentExecutionResult` JSON。
+3. `AgentExecutionResult` 字段：`outcome: AgentOutcome | null`、`failure: ExecutionFailure | null`；两者必须恰好一个非空，`extra="forbid"`。
+4. Session Service 固定内部入口：
+   - `POST /internal/v1/agent/events`：接收 AI-Service 的 NDJSON 事件批次并返回 NDJSON ack；
+   - `GET /internal/v1/agent/runs/{run_id}/lease`：返回该 Run 当前是否仍有效；
+   - 两个服务均提供 `GET /healthz`，不得要求数据库或模型凭据即可返回存活状态。
+5. AI-Service 不建 Run/Turn/RunEvent 表，不读写 Session Service 数据库，不创建工单或渠道消息。
+
+### 15.11.2 NDJSON 事件帧与 ack
+
+1. 事件请求编码固定为 `application/x-ndjson`：每行一个紧凑 JSON `AgentEvent`，单行不超过 64 KiB，单批不超过 100 条，单批总字节不超过 `100 × (64 KiB + 1)`；空行忽略。Session Service 必须先检查 Content-Length，chunked 请求按块累计，超限返回 `400 EVENT_INVALID`。
+2. Session Service 按行顺序处理：每行一个短事务调用 `RunEventService.append`，`COMMIT` 成功后才写对应 ack；不得先写 ack 后落库。
+3. 成功响应为 `200 application/x-ndjson`：每行一个 `EventAck`，行数与输入事件行数一致且顺序一致。
+4. 同 `event_id` 且身份字段和 payload 一致：返回 `accepted=true`、`duplicate=true` 和原 `seq`，不递增 seq。
+5. 同 `event_id` 不同 payload，或同 `run_id/client_seq` 对应不同 `event_id`：立即停止本批处理，返回 `409`，body 为 `{"error_code":"EVENT_CONFLICT","event_id":"...","acks":[...]}`；`acks` 只包含此前已提交的 ack。
+6. 非法 JSON、缺少字段或超过单行/单批上限：停止本批处理，返回 `400`，body 为 `{"error_code":"EVENT_INVALID","line":N,"acks":[...]}`。
+7. 数据库失败：停止本批处理，返回 `503`，body 为 `{"error_code":"EVENT_STORE_UNAVAILABLE","acks":[...]}`；不得返回 `accepted=true`。
+8. 断线、超时或响应不确定：AI-Service 必须复用同一 `event_id`、`client_seq` 和 payload 重试；不得重新生成事件。每批最多重试 2 次（总计 3 次尝试），仍失败则抛 `EventSinkFailure` 并停止 Driver，不再调用工具或模型。
+9. `emit_many` 不具备跨事件原子性；AI-Service 只从首个未 ack 的事件开始重试，已 ack 事件不得重发。
+
+### 15.11.3 服务间鉴权
+
+1. 所有 `/internal/v1/**` 与 `/v1/agent/**` 请求必须携带 `Authorization: Bearer <INTERNAL_SERVICE_TOKEN>`。
+2. 两个服务使用同一环境变量 `INTERNAL_SERVICE_TOKEN`；使用常量时间比较；缺失或不匹配返回 `401 {"error_code":"UNAUTHORIZED"}`。
+3. 非测试环境启动时 token 为空必须拒绝启动；测试环境允许显式注入固定 token，但不得把 token 写入日志、事件 payload 或异常信息。
+4. 服务间鉴权只证明调用方是内部服务，不替代 `AgentRequest.principal/scope` 的用户授权上下文；AI-Service 不得自行扩大权限。
+
+### 15.11.4 超时、deadline 与故障映射
+
+1. Worker → AI-Service：连接超时 3 秒；读取超时取 `max(5, ceil(deadline_at - now) + 5)` 秒，且不超过 `AI_SERVICE_REQUEST_TIMEOUT_SECONDS`（默认 30 秒）。
+2. `execute` 返回 `200` 时，Worker 必须把 `outcome` 或 `failure` 交给 `finish_attempt`；恰好一个非空，否则按不可重试执行故障处理。
+3. `execute` 返回 `422`（请求非法）或 `401/403`（鉴权/权限）：按不可重试 `ExecutionFailure` 结算；不得重发同一 run。
+4. `execute` 返回 `409 ATTEMPT_ALREADY_EXECUTING`：Worker 记录指标后放弃本次 attempt，不重发；由租约机制收敛。
+5. `execute` 连接失败、超时、`5xx` 或响应无法解析：Worker 不得重发同一 `run_id`，不得伪造 outcome；保持 Run 为 RUNNING，等待租约到期后由 `expire_stale_runs` 创建新 attempt。
+6. AI-Service → Session 事件端点：连接超时 2 秒、读取超时 5 秒、总超时 10 秒；重试规则见 15.11.2 第 8 条。
+7. AI-Service → Session 租约端点：连接超时 1 秒、读取超时 2 秒；超时或不可用视为“无法确认有效”，按 15.11.5 停止执行。
+8. AI-Service 内部模型/工具调用仍受 `AgentRequest.deadline_at` 与 §8.2 预算约束；deadline 到期后不得启动新的模型或工具调用。
+
+### 15.11.5 取消与租约有效性通道
+
+1. `GET /internal/v1/agent/runs/{run_id}/lease` 响应字段：`run_id`、`turn_id`、`conversation_id`、`attempt_no`、`active`、`status`、`locked_until`；`active=true` 当且仅当 Run 状态为 RUNNING 且 `locked_until > now`。
+2. Run 不存在返回 `404 {"error_code":"RUN_NOT_FOUND"}`；鉴权失败按 15.11.3。
+3. AI-Service 必须在每个 Phase 转换前、每次模型调用前、每次工具调用前检查租约。
+4. `active=false`：停止后续模型/工具调用，不提交成功结果；事件通道可用时只发送非权威 `EXECUTION_FAILED`（`error_code=LEASE_INVALID`，`retryable=true`），不得发送 `RUN_CANCELLED`。
+5. 租约端点超时或不可用：停止后续调用并返回 `ExecutionFailure(code="LEASE_CHECK_UNAVAILABLE", retryable=true)`；不得把无法确认当成有效。
+6. 事件通道同时不可用时，AI-Service 直接停止并返回失败；Session Service 通过租约过期与 attempt 重建收敛。
+7. 在 15.11.5 通道实现前，不得在文档或 UI 宣称支持即时取消。
+8. AI-Service 在 `/v1/agent/execute` 入口先获取租约快照，核对 `run_id/turn_id/conversation_id/attempt_no` 与请求一致；不一致返回 `422 {"error_code":"REQUEST_IDENTITY_MISMATCH"}`，不进入 Driver。`active=false` 返回 `ExecutionFailure(code="LEASE_INVALID", retryable=true)` 并只发非权威 `EXECUTION_FAILED`；端点不可用返回 `LEASE_CHECK_UNAVAILABLE`。两类失败都不得调用模型或工具。
+
+### 15.11.6 契约真源与导入边界
+
+1. 唯一契约真源为 `ai_service/contracts/agent.py`，包含 `CONTRACT_VERSION = "2026-12-03"`；`feature_assistant/schemas/agent_runtime.py` 只允许导入并原样重导出同一批类，不得复制定义。
+2. 两侧必须通过同一 golden fixture 的序列化/反序列化测试，且 `model_json_schema()` 完全一致。
+3. `ai_service` 不得导入任何 `feature_assistant.*` 模块（原列出的 models/services/infrastructure.db/worker 是最低禁止集，导入检查按全前缀执行）。
+4. `feature_assistant.worker` 不得导入 `feature_assistant.agent.driver`、`ai_service.runtime` 或任何 AI-Service 执行实现；只允许依赖契约与 HTTP 客户端。
+5. 导入边界用测试静态检查，违反即失败。
+
+### 15.11.7 旧链路去留
+
+1. A7 完成后删除 `RunService.finish(run_id, AssistantReply, error)` 旧结算入口，唯一结算入口为 `finish_attempt`。
+2. 删除 Worker 的 AnswerService 执行分支与 `agent_runtime_enabled` 运行时开关；Worker 对所有 attempt 统一调用 AI-Service。
+3. 旧链路测试改为 Fake AI-Service（进程内 ASGI 或本地假 HTTP 服务），不得直接调用 `AgentDriver`、不得直接写 `run_events`。
+4. 手动网页 HANDOFF、飞书渠道、Delivery、Reminder 等既有语义不变；仅替换 Agent 执行与结算入口。
+
+### 15.11.8 本节验收条款
+
+1. `execute`：合法请求、`422`、`401`、重复并发 `run_id` 的 `409`、deadline 到期、outcome/failure 恰好一个非空。
+2. 事件端点：ack 顺序与 commit 顺序一致、同 event_id 幂等、payload 冲突 `409`、非法行 `400`、DB 失败 `503` 且无 accepted、单批上限。
+3. EventSink 客户端：同 event_id 有界重试、重试耗尽抛 `EventSinkFailure`、断线/超时不产生新 event_id。
+4. Worker：marker 证明同 run 最多一次请求；超时/5xx 不重发；`4xx` 走不可重试结算；Worker 源码无 `AgentDriver`/`RunEventService` 导入。
+5. 租约：`active=false` 停止新调用且不发送 `RUN_CANCELLED`；租约端点不可用按失败收敛。
+6. 契约：双端 schema 一致、golden fixture 通过、导入边界测试通过。
+7. 全量 `ruff check feature_assistant tests` 与 `pytest` 通过。
+8. execute 归属预校验：租约快照的 `run_id/turn_id/conversation_id/attempt_no` 与请求不一致返回 `422 REQUEST_IDENTITY_MISMATCH`；`active=false` 返回 `LEASE_INVALID`；租约端点不可用返回 `LEASE_CHECK_UNAVAILABLE`；三种情况均不进入 Driver。
+
+### 15.11.9 修订记录
+
+| 日期 | 内容 |
+| --- | --- |
+| 2026-12-04 | 按独立评审闭合实现缺口：§15.2 Evidence 补 `source_type/visibility`；§15.2.1 增加证据版本/可见性门禁与 `message_id/claim_type/schema_version` 消歧；§15.11.6.3 导入边界收紧为任何 `feature_assistant.*`；AI-Service 自有 settings/utils/retrieval，不再依赖 Session 包。 |
+| 2026-12-04 | 闭合评审 P1-4：租约响应增加 `turn_id/conversation_id/attempt_no`；execute 入口预校验执行归属，不一致 `422 REQUEST_IDENTITY_MISMATCH`，不匹配/不可用按 §15.11.5 收敛；客户端解析 4xx 的 `error_code` 并保留到失败结算。 |
+| 2026-12-04 | 检索范围过滤：RetrievalCitation 增可选 `domain/resource_id`；`RequestScope` 的来源/域/资源列表非空时 fail closed，空表示不限制；Session 通过 `AGENT_FEATURE_DOMAINS`/`AGENT_RESOURCE_IDS` 注入默认范围。 |
+| 2026-12-04 | 复审修复：ANSWER 忽略非白名单 closing；DEGRADED/DECLINE/HANDOFF 固定模板并移除模型文本中的 `[S#]`/URL；finish 前校验 `source_type` 枚举与列宽；outbox 以 attempts 做所有权 fencing；claim 校验/渲染迁移到 `ai_service/contracts/claims.py`；事件端点增加总字节上限与 payload 字段校验；生产启动拒绝占位密钥并禁止 JWT 匿名签发。 |
+

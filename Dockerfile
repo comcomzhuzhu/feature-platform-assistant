@@ -18,6 +18,7 @@ RUN python -m pip install --no-cache-dir --index-url "${PIP_INDEX_URL}" \
 COPY alembic.ini ./
 COPY migrations ./migrations
 COPY feature_assistant ./feature_assistant
+COPY ai_service ./ai_service
 COPY docker/entrypoint.sh ./docker/entrypoint.sh
 
 RUN useradd --create-home --uid 10001 appuser \
@@ -25,6 +26,6 @@ RUN useradd --create-home --uid 10001 appuser \
     && chown -R appuser:appuser /app
 
 USER appuser
-EXPOSE 8000
+EXPOSE 8000 8100
 
 ENTRYPOINT ["./docker/entrypoint.sh"]

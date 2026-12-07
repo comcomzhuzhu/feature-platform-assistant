@@ -1,0 +1,2 @@
+﻿特征名,特征ID,中文名,别名,特征含义,单位,数据类型,统计粒度,统计窗口,来源表,来源字段,加工逻辑,负责人,业务域,资源ID,状态,可信等级,可见范围,更新时间,资料版本,文档链接,数据来源标记
+user_click_cnt_1d,,用户近1天点击次数,"点击次数,用户点击量",用户点击次数（明细事件表口径）：基于客户端埋点明细统计用户近 1 天有效点击次数，包含未登录设备归并后的点击。,次,BIGINT,user_id,1d,dwd_app_event_di,user_id,直接基于客户端埋点明细，按 user_id 聚合近 1 天 action=click 的事件次数；含未登录设备，登录后按 user_id 归并。,owner_behavior,user_behavior,dwd_app_event_di,ACTIVE,trusted,INTERNAL,2026-12-01T00:00:00Z,v1,,SYNTHETIC-仅用于检索联调-非真实业务口径

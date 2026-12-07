@@ -14,6 +14,7 @@ from feature_assistant.schemas import AssistantReply
 from feature_assistant.services.answer_service import AnswerService
 from feature_assistant.services.run_service import RunService
 from feature_assistant.worker.run_worker import RunWorker
+from tests.fake_agent_service import FakeAgentServiceClient
 
 
 class _FailingChatModel:
@@ -30,9 +31,9 @@ class _FakeSender:
 
 
 def _failing_worker() -> RunWorker:
-    settings = get_settings()
+    settings = get_settings().model_copy(update={"agent_handoff_enabled": True})
     service = AnswerService(PlaceholderRetrieval(), _FailingChatModel())
-    return RunWorker(SessionFactory, service, settings)
+    return RunWorker(SessionFactory, settings, FakeAgentServiceClient(service))
 
 
 async def _get_turn(client: AsyncClient, turn_id: str) -> dict:
@@ -67,7 +68,8 @@ async def test_model_failure_escalates_web_conversation(client: AsyncClient, ask
     asked = await ask("user_age 的单位？")
     worker = _failing_worker()
 
-    # conftest: MAX_ATTEMPTS=2；第一次失败重试，第二次耗尽后转人工。
+    # conftest: MAX_ATTEMPTS=2；第一次失败重试，第二次耗尽写 outbox，第三次执行副作用。
+    assert await worker.run_once() is True
     assert await worker.run_once() is True
     assert await worker.run_once() is True
 
@@ -99,6 +101,7 @@ async def test_model_failure_notifies_group_without_duplicate_card(
     assert await close_due() == 1
 
     worker = _failing_worker()
+    assert await worker.run_once() is True
     assert await worker.run_once() is True
     assert await worker.run_once() is True
 

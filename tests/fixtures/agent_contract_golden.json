@@ -1,0 +1,108 @@
+{
+  "request": {
+    "request_id": "run_1",
+    "trace_id": "turn_1",
+    "turn_id": "turn_1",
+    "run_id": "run_1",
+    "attempt_no": 1,
+    "conversation_id": "conv_1",
+    "question": "user_gender 的定义？",
+    "history": [
+      {"role": "user", "content": "上一轮问题", "turn_id": "turn_0"},
+      {"role": "assistant", "content": "上一轮回答", "turn_id": "turn_0"}
+    ],
+    "inputs": ["[M1] 用户：user_gender 的定义？"],
+    "feature_selection": null,
+    "principal": {
+      "principal_id": "u1",
+      "principal_type": "user",
+      "tenant_id": null,
+      "permission_codes": ["knowledge:read"],
+      "delegation_ref": null,
+      "credential_ref": null
+    },
+    "scope": {
+      "feature_domains": ["user_profile"],
+      "resource_ids": [],
+      "allowed_source_types": ["FEISHU_DOC"],
+      "as_of": null
+    },
+    "locale": "zh-CN",
+    "deadline_at": "2026-12-03T10:00:20",
+    "cancellation_ref": "run:run_1"
+  },
+  "outcome": {
+    "outcome_type": "ANSWER",
+    "intent": {
+      "task_intent": "feature_consultation",
+      "feature_route": "existing",
+      "aspects": ["definition"],
+      "feature_ref": "user_gender",
+      "normalized_feature_ref": "user_gender",
+      "scope": null,
+      "as_of": null,
+      "confidence": 0.8,
+      "provenance": "rule",
+      "signals": [],
+      "needs_clarification": false,
+      "clarification_question": null
+    },
+    "draft": {
+      "claims": [
+        {
+          "claim_id": "c1",
+          "kind": "definition",
+          "text": "user_gender 表示用户性别。",
+          "evidence_ids": ["ev1"]
+        }
+      ],
+      "closing": null
+    },
+    "evidence": [
+      {
+        "evidence_id": "ev1",
+        "kind": "RAG_CHUNK",
+        "source_id": "doc_1",
+        "source_version": "v1",
+        "title": "特征文档",
+        "snippet": "user_gender 表示用户性别。",
+        "url": null,
+        "source_type": "FEISHU_DOC",
+        "visibility": "INTERNAL",
+        "observed_at": "2026-12-03T10:00:00",
+        "tool_call_id": "tc1",
+        "trust": "trusted"
+      }
+    ],
+    "handoff_reason": null,
+    "diagnostics": {}
+  },
+  "failure": {
+    "code": "MODEL_TIMEOUT",
+    "message": "model unavailable",
+    "retryable": true,
+    "diagnostics": {}
+  },
+  "event": {
+    "event_id": "evt_1",
+    "request_id": "run_1",
+    "trace_id": "turn_1",
+    "turn_id": "turn_1",
+    "run_id": "run_1",
+    "attempt_no": 1,
+    "client_seq": 1,
+    "event_type": "PHASE_CHANGED",
+    "occurred_at": "2026-12-03T10:00:01",
+    "payload": {"to_phase": "UNDERSTAND"}
+  },
+  "ack": {
+    "event_id": "evt_1",
+    "accepted": true,
+    "duplicate": false,
+    "turn_id": "turn_1",
+    "run_id": "run_1",
+    "client_seq": 1,
+    "seq": 1,
+    "persisted_at": "2026-12-03T10:00:01"
+  }
+}

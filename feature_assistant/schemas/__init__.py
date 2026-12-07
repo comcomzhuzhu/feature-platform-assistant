@@ -1,10 +1,11 @@
 """API 与领域结果的数据契约（全部使用 Pydantic 模型，不传裸 dict）。"""
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from feature_assistant.common.utils import as_naive_utc
 from feature_assistant.models.enums import (
     ChannelType,
     ConversationStatus,
@@ -18,6 +19,18 @@ from feature_assistant.models.enums import (
 
 class CurrentUser(BaseModel):
     user_id: str
+
+
+class AuthTokenRequest(BaseModel):
+    """本地 JWT 联调：以 user_id 换取身份令牌。"""
+
+    user_id: str = Field(min_length=1, max_length=128)
+
+
+class AuthTokenResponse(BaseModel):
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"
+    expires_in: int
 
 
 class Citation(BaseModel):
@@ -45,6 +58,15 @@ class AssistantReply(BaseModel):
     generated_by: Literal["placeholder", "model"] = "placeholder"
 
 
+class FeatureSelectionRequest(BaseModel):
+    """用户从真实候选中选择的稳定身份；token 由服务端短时签发。"""
+
+    feature_key: str = Field(min_length=1, max_length=512)
+    resource_id: str | None = Field(default=None, max_length=255)
+    status: Literal["ACTIVE", "DEPRECATED", "UNKNOWN"] | None = None
+    selection_token: str = Field(min_length=1, max_length=2048)
+
+
 class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
     conversation_id: str | None = Field(
@@ -63,10 +85,20 @@ class AskRequest(BaseModel):
     client_request_id: str | None = Field(
         default=None, description="Web 提交幂等键；飞书可复用 message_id"
     )
-    sender_ref: str | None = Field(default=None, description="飞书 open_id；web 为空")
+    sender_ref: str | None = Field(
+        default=None, max_length=64, description="飞书 open_id；web 为空"
+    )
+    sender_union_id: str | None = Field(
+        default=None,
+        max_length=64,
+        description="飞书 union_id；跨应用识别同一用户",
+    )
     sender_name: str | None = Field(default=None, description="发送者展示名")
     content_type: MessageContentType = MessageContentType.TEXT
     raw_payload: dict[str, Any] | None = Field(default=None, description="原始事件（审计）")
+    feature_selection: FeatureSelectionRequest | None = Field(
+        default=None, description="结构化特征候选选择；不能用展示名称替代"
+    )
 
     @model_validator(mode="after")
     def _check_external_ref(self) -> "AskRequest":
@@ -91,6 +123,7 @@ class MessageDetail(BaseModel):
     direction: str
     sender_type: str
     sender_ref: str | None
+    sender_union_id: str | None = None
     sender_name: str | None
     content_type: str
     content: str
@@ -114,6 +147,22 @@ class CitationDetail(BaseModel):
     score: float | None
 
 
+class FeatureCandidateDetail(BaseModel):
+    """Web 候选卡片数据；selection_token 只发给当前会话的已认证用户。"""
+
+    candidate_id: str
+    feature_key: str
+    resource_id: str | None = None
+    feature_id: str = ""
+    display_name: str = ""
+    feature_name: str = ""
+    domain: str | None = None
+    owner: str | None = None
+    status: Literal["ACTIVE", "DEPRECATED", "UNKNOWN"] = "UNKNOWN"
+    candidate_digest: str
+    selection_token: str
+
+
 class RunDetail(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -130,8 +179,39 @@ class RunDetail(BaseModel):
     model: str | None
     prompt_tokens: int | None
     completion_tokens: int | None
+    outcome_type: str | None = None
+    # 历史 run 的 diagnostics 可能为 NULL；由下方 validator 统一成 dict。
+    diagnostics: dict[str, Any] | None = None
     created_at: datetime
     citations: list[CitationDetail] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _expose_only_feature_candidates(self) -> "RunDetail":
+        """不向 Web 暴露其他 diagnostics 中的内部事件/检索细节。"""
+        if self.outcome_type != "CLARIFY":
+            self.diagnostics = {}
+            return self
+        diagnostics = self.diagnostics or {}
+        candidates = diagnostics.get("candidates") or []
+        safe_candidates = []
+        for item in candidates[:5]:
+            if not isinstance(item, dict) or not item.get("selection_token"):
+                continue
+            try:
+                safe_candidates.append(
+                    FeatureCandidateDetail.model_validate(item).model_dump(mode="json")
+                )
+            except Exception:
+                continue
+        self.diagnostics = {
+            "clarification_question": diagnostics.get(
+                "clarification_question", "请补充更具体的信息"
+            ),
+            "reason_code": diagnostics.get("reason_code"),
+            "selection_required": bool(diagnostics.get("selection_required")),
+            "candidates": safe_candidates,
+        }
+        return self
 
 
 class TurnInputMessage(BaseModel):
@@ -142,6 +222,7 @@ class TurnInputMessage(BaseModel):
     message_id: str
     position: int
     sender_ref: str | None
+    sender_union_id: str | None = None
     sender_name: str | None
     excerpt: str | None
 
@@ -181,6 +262,7 @@ class ConversationSummary(BaseModel):
     id: str
     channel: str
     owner_user_id: str
+    owner_union_id: str | None = None
     status: str
     title: str | None
     created_at: datetime
@@ -240,13 +322,31 @@ class BridgeMessageRequest(BaseModel):
 
 
 class TicketGroupBindRequest(BaseModel):
-    """特征平台机器人建群后的回调：只传定位信息，不传问题内容。"""
+    """特征平台机器人建群后的回调：只传定位与人员信息，不传问题内容。"""
 
     chat_id: str = Field(min_length=1, max_length=128)
+    # union_id 是跨应用匹配发起人的权威标识；open_id 仅保留审计/兼容用途。
+    initiator_union_id: str = Field(min_length=1, max_length=64)
     initiator_open_id: str = Field(min_length=1, max_length=64)
+    requester_name: str | None = Field(default=None, max_length=128)
+    oncall_union_ids: list[Annotated[str, Field(min_length=1, max_length=64)]] = Field(
+        default_factory=list, max_length=100
+    )
     group_name: str | None = Field(default=None, max_length=200)
+    group_created_at: datetime
     create_uuid: str | None = Field(default=None, max_length=128)
     event_id: str | None = Field(default=None, max_length=128)
+
+    @field_validator("group_created_at")
+    @classmethod
+    def _normalize_group_created_at(cls, value: datetime) -> datetime:
+        return as_naive_utc(value)
+
+    @field_validator("oncall_union_ids")
+    @classmethod
+    def _normalize_oncall_union_ids(cls, value: list[str]) -> list[str]:
+        """去除空白与重复项；值班名单只存储，不产生免 @ 权限。"""
+        return list(dict.fromkeys(item.strip() for item in value if item.strip()))
 
 
 class TicketGroupBindResponse(BaseModel):
@@ -254,6 +354,7 @@ class TicketGroupBindResponse(BaseModel):
     conversation_id: str
     bind_status: str
     owner_user_id: str
+    requester_union_id: str
 
 
 class TicketDetail(BaseModel):
@@ -261,11 +362,15 @@ class TicketDetail(BaseModel):
 
     id: str
     owner_user_id: str | None
+    requester_union_id: str | None = None
+    requester_name: str | None = None
+    oncall_union_ids: list[str] | None = None
     conversation_id: str | None
     turn_id: str | None
     message_id: str | None
     chat_id: str | None = None
     group_name: str | None = None
+    group_created_at: datetime | None = None
     bind_status: str = "PENDING"
     bind_source: str | None = None
     bound_at: datetime | None = None

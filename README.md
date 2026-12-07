@@ -1,7 +1,9 @@
 # dewu 特征平台助手
 
 > **当前状态**：骨架 + 数据模型 v2（6 表）+ 飞书工单群绑定（Phase 1–3）+ 回答投递 + 空闲单卡关单已完成；
-> 网页转人工/双向桥接与 CSAT 保留为 P2 旧链路；真实检索、网页前端未开始（2026-12-02）。
+> Agent Runtime 已拆为独立 AI-Service（契约 / Phase Driver / 跨服务事件 / claims / outbox / `finish_attempt`），并补齐导入边界、授权/来源范围与证据版本/可见性门禁；
+> 真实 HTTP RAG + OpenAI 兼容模型 + Windows 外部 RAG + PostgreSQL 的部署链路已在真实环境跑通，用户反馈飞书联调评测初步体验正常（2026-12-07）；
+> 知识覆盖、召回/回答正确率与复杂多轮/跨线程语义仍需用真实失败样本持续评测。网页转人工/双向桥接与 CSAT 保留为 P2 旧链路，网页前端未开始。
 > **唯一入口**：[设计文档](docs/DESIGN.md) ｜ [交接说明](docs/HANDOFF.md) ｜ [文档索引](docs/CODE_GUIDE.md) ｜ [协作规范](AGENTS.md) ｜ [历史变更](discuss/)
 
 ## 1. 项目定位
@@ -11,7 +13,7 @@
 | 业务对象 | 特征平台的使用咨询与工单处理：特征口径、特征查询、接入用法 |
 | 使用方 | 算法工程师、运营、产品 |
 | 服务形态 | 飞书工单群内 AI 先答（Phase 1）+ 网页聊天窗口（Phase 2），共享同一后端 |
-| 交付边界 | 问答会话、轮次、执行记录、引用、工单；不含前端、真实检索与 SSO |
+| 交付边界 | 问答会话、轮次、执行记录、引用、工单；不含前端、权威特征目录实时查询与 SSO |
 | 不承担 | 全量群消息意图识别、自建向量数据库、多智能体编排、分布式调度 |
 
 知识源规划：飞书文档、历史工单、人工答疑记录、平台代码、特征 SQL。
@@ -22,11 +24,12 @@
 | --- | --- |
 | 分层后端（routers / services / models / worker / infrastructure / channels） | 已完成 |
 | 数据模型 v2：conversations / messages / turns / runs / tickets / citations | 已完成（迁移 `52d84575eeb7`） |
+| Agent Runtime：独立 AI-Service + run_events / claims / outbox | 已实现（迁移 `e1a2b3c4d5f6`） |
 | 会话-轮次-run attempt 状态机、租约、退避重试 | 已完成 |
 | web latest-wins（会话行锁串行）、群聊跨用户不作废、同会话串行 | 已完成 |
 | 飞书事件回调：落库后 ACK、`message_id` 幂等（落库失败返回 500 由飞书重试） | 已完成 |
 | 工单群绑定：建群回调 / 群事件 / 首条消息按 `chat_id` 收敛；无绑定群不建会话 | 已完成 |
-| 群聊触发：owner 全收、其他人仅 @、群级 30 秒窗口 | 已完成 |
+| 群聊触发：requester 按 union_id 全收、值班及其他人仅 @、群级 30 秒窗口 | 已完成 |
 | 非文本消息：落库并回复「暂不支持」；群聊按飞书 `event_time` 合并 | 已完成 |
 | Turn 输入快照：回答前列出本轮覆盖的消息（多人标注、80 字摘要） | 已完成 |
 | 飞书生命周期：撤回过滤、转人工暂停、图片桥接、Typing 回执 | 已完成 |
@@ -40,16 +43,21 @@
 | 模型重试耗尽自动转人工（建工单 / 通知群 / 告知用户） | 已完成 |
 | 工单群空闲「是否解决」单卡（每工单一次，点击才关单） | 已完成 |
 | 工单群满意度 | 本阶段关闭（开关默认 false） |
-| 飞书交互卡片与 `card.action.trigger` 回调 | 已完成（需测试企业联调） |
-| 模型 provider：placeholder 与 OpenAI 兼容 | 已完成装配 |
-| Docker Compose + PostgreSQL 生产部署 | 已完成 |
-| 真实检索与知识源登记表 | 未开始 |
+| 飞书交互卡片与 `card.action.trigger` 回调 | 已实现；真实租户联调已跑通基础问答，按钮全场景仍需覆盖 |
+| 模型 provider：placeholder 与 OpenAI 兼容 | 已完成；真实 OpenAI 兼容模型已联调，placeholder 仅用于无生成验收 |
+| Docker Compose + PostgreSQL 生产部署 | 已完成；真实 Linux + Windows 外部 RAG 部署链路已跑通 |
+| 特征规范化、真实候选消歧、Web/飞书稳定选择 | 已实现；基础飞书问答已联调，真实候选选择与复杂歧义样本继续评测 |
+| 失败轨迹导出脱敏待标注评测 JSONL | 已实现只读 CLI；真实数据导出与人工标注未做 |
+| 真实检索与知识源登记表 | RAG 已接入真实 Milvus 集合；知识覆盖、召回质量与知识源登记表待补 |
 | 引用强制策略（无引用时拒答/转工单） | 待拍板 |
-| 飞书事件加密、流式更新 | 未开始 |
-| 网页聊天窗口、SSO/JWT | 未开始 |
-| 指标看板、评测集、审计 | 未开始 |
+| 飞书流式更新 | 未开始（事件加密已支持） |
+| 网页聊天窗口、SSO/JWT | JWT 已支持；完整 Web UI/SSO 对接未开始 |
+| 指标看板、完整评测平台、审计 | 未开始；已有诊断 API 与评测候选导出 |
 
-质量门禁：`ruff` 全绿，`pytest` 108 passed。
+质量门禁：`ruff` 全绿；2026-12-07 沙箱外完整 `pytest` 451 passed（见同日 `observed_at` 修复记录）。
+真实环境已完成基础飞书问答联调；“有没有用户分享特征 / 分享视频的”降级案例仍待按
+`merged_question → RAG 命中/过滤 → 模型 → claim 校验` 取证，详见
+[联调进展与待定位案例](discuss/20261207-feishu-e2e-retrieval-triage.md)。
 
 ## 3. 文档地图（按顺序阅读）
 
@@ -107,43 +115,68 @@ Copy-Item .env.example .env
 python -m alembic upgrade head
 
 python -m feature_assistant.main
+# 另一个终端启动独立 AI-Service
+python -m ai_service.main
 ```
 
-默认 `http://127.0.0.1:8000`；接口文档 `/docs`，健康检查 `/healthz`。
+默认 `http://127.0.0.1:8000`（Session Service）与 `http://127.0.0.1:8100`（AI-Service）；
+接口文档 `/docs`，健康检查 `/healthz`。两个进程必须配置相同的 `INTERNAL_SERVICE_TOKEN`。
 运行时统一 PostgreSQL（`asyncpg`）；`pytest` 使用临时 SQLite（仅测试，安装 `requirements-dev.txt` 即可），不连接 PostgreSQL。
 项目根目录启动 Python 时，已安装的 `qoder` 启动钩子会把 `TMP`、`TEMP` 和 `tempfile` 临时文件固定到 `qoder/tmp`；重建 `.venv` 后需重新运行 `python qoder\install_tempdir_hook.py`。
 
 ### 4.2 Docker 部署
 
-推荐直接使用 `dist/feature-assistant-deploy-20261129.zip`（已含锁定依赖、`deploy.sh` 与 `DEPLOY.md`）：
+推荐使用平铺版全链路包 `dist/feature-assistant-deploy-20261207.zip`（已含 app、AI-Service、
+RAG 最小源码、`deploy.sh` 与 `DEPLOY.md`）：
 
 ```bash
-unzip feature-assistant-deploy-20261129.zip
-cd feature-assistant-deploy-20261129
-cp .env.production.example .env.production   # 修改密码、飞书与模型配置
-bash deploy.sh                               # 构建 + 启动 + 校验 /healthz 版本
+unzip feature-assistant-deploy-20261207.zip
+cd feature-assistant-deploy-20261207
+cp .env.production.example .env.production   # 修改密码、内部 token、外部 RAG 地址
+bash deploy.sh                               # 默认 external：只构建 app/ai-service
 ```
 
-日常更新只需三步：
+日常更新只需三步；目录中已有 `.env.production` 时不会被 zip 覆盖，请显式继续使用它：
 
 ```bash
 cd /root
-unzip -o feature-assistant-deploy-20261129.zip
-cd feature-assistant-deploy-20261129 && bash deploy.sh
+unzip -o feature-assistant-deploy-20261207.zip
+cd feature-assistant-deploy-20261207
+export ENV_FILE=.env.production
+bash deploy.sh
 ```
 
-本仓库直接部署也可以：
+RAG 默认 `RAG_MODE=external`：Linux 侧只跑 app/ai-service/db，RAG 跑在 Windows GPU
+或其它外部服务，通过 `RAG_BASE_URL` + `RAG_RETRIEVAL_TOKEN` 连接，不构建 CPU torch。
+没有外部 RAG 时可设 `RAG_MODE=builtin`，由本包在 Linux 本机构建 CPU 版 `feature-rag`。
+本仓库直接部署 external 模式不需要 `knowledge_base/`；builtin 模式需要该目录。
 
 ```bash
 cp .env.production.example .env.production
 bash deploy.sh
 ```
 
+重新打包：`.\.venv\Scripts\python.exe deploy\build_deploy_zip.py`
+（开发机读取同级 `knowledge_base`，产物为 `dist/feature-assistant-deploy-20261207.zip`）。
+
+> external 模式需要 `RAG_BASE_URL`（如 `http://192.168.91.101:8009`）与
+> `RAG_RETRIEVAL_TOKEN`；Milvus、BGE-M3 模型与 CUDA torch 都在外部 RAG 主机上，
+> Linux 侧不再需要 `MILVUS_URL`/`BGE_MODEL_HOST_PATH`。
+> builtin 模式才需要这些键，并会构建 CPU torch。
+>
+> `deploy.sh`/`verify.sh` 自动识别 `.env.production`、`.env.product`、`.env.product.txt`，
+> 也可显式 `ENV_FILE=<文件名> bash deploy.sh`。关键链路可用 `LOG_LEVEL=INFO` 查看
+> `question_accepted`、`agent_start`、`rag_http`、`model_call`、`claim_validation`、
+> `degraded` 等日志；详见[部署包说明](deploy/DEPLOY.flat.md)。
+>
 > 0.2.3 起，飞书群必须先通过绑定回调（`FEISHU_PLATFORM_CALLBACK_SECRET`）绑定；
 > 未绑定群只登记 `PENDING` 工单，不创建会话、不回复。已有群升级前需补一次绑定回调。
+>
+> 生产启动会拒绝空值或 `CHANGE_ME_*` 占位密钥（`INTERNAL_SERVICE_TOKEN`、`JWT_SECRET`、`DATABASE_URL`），
+> 并要求 `JWT_ISSUE_ENABLED=false`；复制模板后先替换占位值，否则服务拒绝启动。
 
 版本：Python 3.13 / PostgreSQL 16 / Compose v2；依赖锁定在 `requirements.lock`。
-app 容器启动前自动执行 `alembic upgrade head`；只能单实例运行（worker 内嵌）。
+app 容器启动前自动执行 `alembic upgrade head`；AI-Service 以同一镜像的独立 `ai-service` 容器运行，不执行迁移、不连接数据库。app 的 worker 只能单实例运行。
 详见 [部署包说明](discuss/20261127-vm-docker-deployment.md) 与 [部署说明](discuss/20261126-docker-deploy.md)。
 
 ### 4.3 数据库迁移
@@ -154,6 +187,17 @@ python -m alembic revision --autogenerate -m "描述"          # 模型改动后
 ```
 
 `migrations/env.py` 读取 `settings.database_url`；`alembic.ini` 保持纯 ASCII。未迁移时启动会快速失败并提示。
+
+### 4.4 接入真实特征知识 RAG
+
+当前主链路是 AI-Service 的 Agent Runtime，不是旧 `AnswerService`。启用步骤：
+
+1. 在独立的 `knowledge_base` 项目配置 `FEATURE_CHUNKS_COLLECTION`（正式环境不要使用冒烟集合名）、BGE-M3、Milvus 和 `RAG_RETRIEVAL_TOKEN`，用 `feature_knowledge.import_data` 导入表格、代码/SQL 或工单；可先 `--dry-run` 检查列映射与失败行。**本轮新增 `feature_id/display_name/status/feature_key` 字段，必须使用新集合名重建并重导入；旧集合不能原地兼容新代码。**
+2. 启动 knowledge_base 查询服务（`:8009`），确认 `POST /retrieve` 可访问。
+3. 在本项目 `.env`/生产环境配置 `AGENT_SEARCH_KNOWLEDGE_ENABLED=true`、`RAG_BASE_URL`、`RAG_RETRIEVAL_TOKEN`。候选选择 token 复用 `INTERNAL_SERVICE_TOKEN` 派生，默认 10 分钟有效，可用 `FEATURE_SELECTION_TTL_SECONDS` 调整。
+4. 配置 `MODEL_PROVIDER=openai_compatible`、`MODEL_BASE_URL`、`MODEL_API_KEY`、`MODEL_NAME`，重启 AI-Service。模型只生成结构化 claims，最终引用由服务端校验和渲染。
+
+完整资料格式、列映射、错误码与限制见 [RAG 接入记录](discuss/20261204-feature-knowledge-rag.md) 和 `knowledge_base/docs/2026-12-04-feature-knowledge-rag.md`。已用独立冒烟集合和脱敏样例验证真实 BGE-M3/Milvus 检索及 qwen-flash + AgentDriver 生成；真实内部资料、Session/PostgreSQL/飞书端到端和 10 条样本质量评测仍待验收。无证据时会安全降级，不会断言特征不存在。
 
 ## 5. 目录结构
 
@@ -168,20 +212,27 @@ dewu-feature-platform-assistant/
 ├── discuss/                       # 历史变更与调研（append-only）
 │   ├── 2026112x-*.md              # 变更记录
 │   └── reference/                 # 外部资料
+├── ai_service/                    # 独立 AI-Service（Agent 执行、事件上报、租约检查）
+│   ├── main.py                    # uvicorn 入口（8100）
+│   ├── app.py                     # /v1/agent/execute、/healthz
+│   ├── contracts/agent.py         # 双端唯一契约真源
+│   ├── runtime/                   # Phase Driver、工具、Claim 校验
+│   ├── event_sink.py              # NDJSON EventSink + durable ack
+│   └── cancellation.py            # 租约有效性检查
 ├── feature_assistant/
 │   ├── main.py                    # 启动入口
 │   ├── app.py                     # FastAPI 装配、CORS、lifespan、worker
 │   ├── dependencies.py            # 依赖注入
-│   ├── schemas.py                 # Pydantic 数据契约
+│   ├── schemas/                   # Pydantic 数据契约（agent_runtime / diagnostics）
 │   ├── common/                    # 配置、错误、工具
-│   ├── models/                    # 7 张表（含 turn_messages）与枚举
-│   ├── routers/                   # health / chat / tickets / channels
-│   ├── services/                  # auth / conversation / run / answer / ticket
+│   ├── models/                    # 11 张表（含 turn_messages 与 Agent Runtime 表）与枚举
+│   ├── routers/                   # health / chat / tickets / channels / internal_agent
+│   ├── services/                  # auth / conversation / run / agent_client / ticket
 │   ├── channels/feishu/           # 事件解析、触发判定、客户端、投递
-│   ├── worker/                    # 轮询执行器
+│   ├── worker/                    # 轮询执行器（只调用 AI-Service）
 │   └── infrastructure/            # db / model_client / retrieval
 ├── migrations/                    # Alembic revisions
-├── tests/                         # 108 个用例
+├── tests/                         # 281 个用例
 ├── docker/entrypoint.sh           # 迁移 + 启动
 ├── Dockerfile
 ├── docker-compose.yml
@@ -196,13 +247,21 @@ dewu-feature-platform-assistant/
 
 ## 6. 接口
 
-默认从 `X-User-Id` 请求头读取身份，缺省 `dev-user`（`AUTH_MODE=dev_header`，**仅限本地**）。
+身份支持三种模式（`AUTH_MODE`）：
+
+- `jwt`（推荐）：`Authorization: Bearer <JWT>`，HS256 校验签名与过期时间，`sub` 作为 user_id；
+- `dev_header`：读取 `X-User-Id`，缺省 `dev-user`（**仅限本地**）；
+- `disabled`：固定使用 `DEV_USER_ID`。
+
+本地联调可先调用 `POST /api/v1/auth/token` 用 `user_id` 换 token（需 `JWT_ISSUE_ENABLED=true`）；生产应由 SSO 用同一 `JWT_SECRET` 签发，并保持签发端点关闭。
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/healthz` | 健康检查（含数据库连通性） |
+| POST | `/api/v1/auth/token` | 本地 JWT 签发：`{"user_id":"algo-a"}` → Bearer token |
 | GET | `/api/v1/metrics` | 进程内计数、时延与成功率快照（单实例、重启清零） |
-| GET | `/api/v1/chat/traces/{message_id}` | 按飞书/内部消息 id 追溯 turn → run |
+| GET | `/api/v1/chat/traces/{message_id}` | 按飞书/内部消息 id 追溯 turn → run（用户归属校验） |
+| GET | `/internal/v1/agent/diagnostics?run_id=...` 或 `?trace_id=...` | 内部排障：跨 attempt 事件、校验/repair、模型/RAG 摘要、claims/citations；需 `INTERNAL_SERVICE_TOKEN`，二选一参数 |
 | POST | `/api/v1/chat/messages` | 提交提问，返回 202 与 `turn_id` / `run_id` |
 | GET | `/api/v1/chat/conversations` | 当前用户的会话列表 |
 | GET | `/api/v1/chat/conversations/{id}` | 会话详情（轮次、运行记录、回答、引用） |
@@ -213,20 +272,53 @@ dewu-feature-platform-assistant/
 | POST | `/api/v1/chat/conversations/{id}/resolve` | 发起人确认解决，可一并提交满意度 |
 | POST | `/api/v1/chat/conversations/{id}/csat` | 提交满意度 1–5 分 |
 | POST | `/api/v1/channels/feishu/events` | 飞书事件回调（URL 校验、触发判定、卡片动作） |
-| POST | `/api/v1/internal/feishu/ticket-groups/bind` | 特征平台机器人建群回调，服务间 HMAC 签名绑定 `chat_id` + owner |
+| POST | `/api/v1/internal/feishu/ticket-groups/bind` | 特征平台机器人建群回调，HMAC 签名写入 `chat_id`、requester `union_id/open_id/name`、值班 `union_id` 与建群时间并绑定会话 |
 | GET | `/api/v1/tickets` | 当前用户的工单列表（只展示 BOUND） |
 | GET | `/api/v1/tickets/{id}` | 工单详情（只展示 BOUND） |
 
-`POST /api/v1/chat/messages` 支持 `channel`（`web` / `feishu_group` / `feishu_p2p`）、`external_ref`、`external_message_id`、`sender_ref`；飞书渠道缺少 `external_ref` 会被拒绝。
+`POST /api/v1/chat/messages` 支持 `channel`（`web` / `feishu_group` / `feishu_p2p`）、`external_ref`、`external_message_id`、`sender_ref`、`sender_union_id`（后两者不超过 64 字符，超长返回 400）；飞书渠道缺少 `external_ref` 会被拒绝。
+
+特征歧义澄清时，`GET /api/v1/chat/turns/{id}` 的 `runs[].diagnostics` 会返回 `selection_required=true` 和最多 5 个真实候选（含 `selection_token`）。Web 应把用户选择作为 `feature_selection` 提交：
+
+```json
+{
+  "conversation_id": "conv_xxx",
+  "question": "继续",
+  "feature_selection": {
+    "feature_key": "derived:profile:user_gender",
+    "resource_id": "table_a",
+    "status": "ACTIVE",
+    "selection_token": "候选返回的短时 token"
+  }
+}
+```
+
+服务端恢复原问题并校验 token/候选摘要；`question` 不会覆盖原问题，也不需要把展示名拼回文本。重复提交按 token 摘要幂等处理。飞书候选按钮走同一套校验与选择语义。
+
+失败轨迹导出（只读、PENDING 人工标注）：
 
 ```powershell
+.\.venv\Scripts\python.exe -m feature_assistant.cli.export_eval_candidates `
+  --output .\eval-candidates.jsonl --limit 100
+```
+
+可用 `--since/--until/--conversation-id` 筛选，`--no-text` 只导出元数据；文件已存在时拒绝覆盖。输出不是标准答案或完整评测平台，详见 [本轮变更记录](discuss/20261205-feature-disambiguation.md)。
+
+```powershell
+$token = (Invoke-RestMethod -Uri http://127.0.0.1:8000/api/v1/auth/token `
+  -Method Post -ContentType "application/json" `
+  -Body (@{ user_id = "algo-a" } | ConvertTo-Json)).access_token
+$headers = @{ Authorization = "Bearer $token" }
+
 $body = @{ question = "user_gender 这个特征的定义和单位是什么？" } | ConvertTo-Json
 $ask = Invoke-RestMethod -Uri http://127.0.0.1:8000/api/v1/chat/messages `
-  -Method Post -ContentType "application/json" -Headers @{ "X-User-Id" = "algo-a" } -Body $body
+  -Method Post -ContentType "application/json" -Headers $headers -Body $body
 
 Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v1/chat/turns/$($ask.turn_id)" `
-  -Headers @{ "X-User-Id" = "algo-a" }
+  -Headers $headers
 ```
+
+`AUTH_MODE=dev_header` 时改用 `X-User-Id` 请求头。
 
 ## 7. 数据模型与状态机
 
@@ -234,13 +326,17 @@ Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v1/chat/turns/$($ask.turn_id)"
 
 | 表 | 作用 |
 | --- | --- |
-| `conversations` | 会话：`channel` / `external_ref` / `owner_user_id` / ACTIVE-RESOLVED-CLOSED / 解决归属 / 转人工 / 提醒 / CSAT |
-| `messages` | 逐条消息：`external_message_id` 幂等、`event_time` 事件时间、入站/出站、投递状态、桥接目标 |
+| `conversations` | 会话：`channel` / `external_ref` / `owner_user_id` / `owner_union_id` / ACTIVE-RESOLVED-CLOSED / 解决归属 / 转人工 / 提醒 / CSAT |
+| `messages` | 逐条消息：`external_message_id` 幂等、`sender_union_id`、`event_time` 事件时间、入站/出站、投递状态、桥接目标 |
 | `turns` | 轮次：COLLECTING -> QUEUED -> RUNNING -> 终态；`merged_question` 快照 |
 | `turn_messages` | 轮次输入快照：本轮纳入的消息、顺序、发送者与 80 字摘要 |
 | `runs` | 执行 attempt：QUEUED / RUNNING / SUCCEEDED / FAILED / CANCELLED / EXPIRED |
-| `tickets` | 工单：OPEN / IN_PROGRESS / WAITING_USER / RESOLVED / CLOSED；`chat_id` / PENDING-BOUND / bind_source |
-| `citations` | 引用：关联 run，保留来源、文档版本与命中片段快照 |
+| `tickets` | 工单：OPEN / IN_PROGRESS / WAITING_USER / RESOLVED / CLOSED；`chat_id` / requester union_id+name / 值班 union_id 名单 / 建群时间 / PENDING-BOUND |
+| `citations` | 引用：关联 run，保留来源、文档版本与命中片段快照；Agent 证据类型/信任/观察时间 |
+| `run_events` | Agent 过程事件：turn 内 `seq` 单调、event_id 幂等；不是第二套状态机 |
+| `answer_claims` | 最终回答的结构化 claim：`(run_id, claim_id)` 与 `(run_id, position)` 唯一 |
+| `claim_citations` | claim 与 citation 多对多；与最终回答同属 finish 事务 |
+| `handoff_outbox` | HANDOFF 副作用 outbox：`handoff:{run_id}` 幂等，事务外执行转人工 |
 
 ```text
 Turn: COLLECTING -> QUEUED -> RUNNING -> COMPLETED
@@ -277,19 +373,19 @@ Message(出站): PENDING -> SENDING -> SENT / FAILED
 | 项 | 规则 |
 | --- | --- |
 | 生效范围 | 仅已绑定工单群（`Ticket.bind_status=BOUND`）；无绑定群只登记 PENDING |
-| 发起人 | owner 来自建群回调，不从消息推断；绑定后所有消息都接收 |
-| 其他人 | 只有 @机器人 才进入问答链路 |
+| 发起人 | requester 身份来自建群回调，不从群主/首条消息推断；优先按 `union_id` 匹配，ACTIVE 时所有普通消息都接收；历史记录缺 union 时回退 open_id |
+| 值班同学及其他人 | 值班 `union_id` 仅按工单记录，不免 @；只有 @机器人 才进入问答链路 |
 | 合并窗口 | 群级 session window，最后一条消息后 `GROUP_COLLECT_SECONDS`（默认 30 秒）无新消息即提交 |
 | 多人同窗 | `merged_question` 按 `[发送者] 内容` 逐行标注 |
 | 重开 | `/收集` 只恢复已有会话，不创建新会话 |
 | 关单 | 空闲「问题解决了吗」单卡每工单一次；点击「已解决」才关工单与会话；无文字关单命令 |
-| 卡片操作 | 仅 owner 可点「已解决 / 还没解决 / 有帮助 / 没帮助」（工单群满意度关闭） |
+| 卡片操作 | 仅 requester 可点「已解决 / 还没解决 / 有帮助 / 没帮助」；操作人优先按 `operator.union_id` 校验，历史会话回退 open_id（工单群满意度关闭） |
 | 撤回 | 订阅 `im.message.recalled_v1`；撤回消息不参与未封口 Turn 合并 |
 | 转人工 | 群聊 `handoff_at` 非空时 AI 暂停并提示；发送 `/收集` 恢复 |
 | 回执 | 收到消息异步加 `Typing` 表情；需表情回复权限，失败静默 |
 | 事件入口 | 默认 HTTP 回调（需公网 Request URL）；`FEISHU_LONG_CONNECTION_ENABLED=true` 改用 WebSocket 长连接，无需公网入口 |
-| 权限依赖 | 收 @ 消息、发消息、表情回复为常规权限；owner 免 @ 依赖敏感权限 `im:message.group_msg`；姓名依赖 `contact:user.base:readonly`；必须配置 `FEISHU_BOT_OPEN_ID`，否则 @ 不触发 |
-| 绑定回调 | `POST /api/v1/internal/feishu/ticket-groups/bind`；HMAC-SHA256 服务间签名，默认 300 秒偏差、600 秒 nonce 去重 |
+| 权限依赖 | `im:message.group_msg` 已具备并实测可用，用于 requester 免 @ 与全群消息判定；发消息、表情回复、姓名读取沿用现有权限；必须配置 `FEISHU_BOT_OPEN_ID`，否则 @ 不触发 |
+| 绑定回调 | `POST /api/v1/internal/feishu/ticket-groups/bind`；必填 `chat_id`、`initiator_union_id`、`initiator_open_id`、`group_created_at`，另可传 `requester_name`、`oncall_union_ids`；HMAC-SHA256 服务间签名，默认 300 秒偏差、600 秒 nonce 去重；重复回调只补空值，不覆盖已绑定的群名/摘要/姓名/值班名单/建群时间，冲突保留原发起人 |
 
 注意：机器人只应被拉入工单群；没有绑定回调的群只登记 PENDING 工单，不创建会话、不进入 AI。
 
@@ -299,21 +395,21 @@ Message(出站): PENDING -> SENDING -> SENT / FAILED
 
 ```powershell
 python -m pip install -r requirements-dev.txt
-python -m ruff check feature_assistant tests
+python -m ruff check feature_assistant ai_service tests
 python -m pytest
 ```
 
-测试使用临时 SQLite（仅测试，运行时统一 PostgreSQL）+ 真实 Alembic 迁移建表，不污染运行库。108 个用例覆盖消息幂等、并发重复投递、COLLECTING 合并与原子封口、Turn 输入快照与回复摘要、折叠卡片、引用消息编号、发起人优先 reply、事件时间排序、撤回过滤、转人工暂停与恢复、图片桥接、回执/失败提示/反馈按钮、指标与 trace、会话串行、run attempt 重试、租约回收、有效租约覆盖模型超时、租约耗尽自动转人工、web 作废与并发 latest-wins、结算条件抢占、引用校验、`[S#]` 来源筛选、工单状态机、资源归属、飞书触发与投递、投递 `SENDING` 抢占与崩溃回收、事件同步落库与失败 500、HTTP 加密事件验签解密、作废回答不投递、上下文继承、非文本消息提示、CLOSED 提示、会话生命周期、转人工与双向桥接、失败自动转人工、两段式超时、满意度与卡片权限、长连接事件还原与开关、Alembic 版本校验、项目临时目录固定、迁移一致性。
+测试使用临时 SQLite（仅测试，运行时统一 PostgreSQL）+ 真实 Alembic 迁移建表，不污染运行库。281 个用例覆盖消息幂等、并发重复投递、COLLECTING 合并与原子封口、Turn 输入快照与回复摘要、折叠卡片、引用消息编号、发起人优先 reply、事件时间排序、撤回过滤、转人工暂停与恢复、图片桥接、回执/失败提示/反馈按钮、指标与 trace、会话串行、run attempt 重试、租约回收、有效租约覆盖模型超时、租约耗尽自动转人工、web 作废与并发 latest-wins、结算条件抢占、引用校验、`[S#]` 来源筛选、工单状态机、资源归属、飞书触发与投递、投递 `SENDING` 抢占与崩溃回收、事件同步落库与失败 500、HTTP 加密事件验签解密、作废回答不投递、上下文继承、非文本消息提示、CLOSED 提示、会话生命周期、转人工与双向桥接、失败自动转人工、两段式超时、满意度与卡片权限、长连接事件还原与开关、Alembic 版本校验、项目临时目录固定、迁移一致性、Agent Runtime 契约/Phase/工具授权/Claim 矩阵/事件幂等/`finish_attempt`/HANDOFF outbox。
 
 ## 10. 后续替换点
 
 1. **检索**：[retrieval.py](feature_assistant/infrastructure/retrieval.py) 的 `PlaceholderRetrieval` -> 飞书文档 / 历史工单 / 代码 / SQL 混合检索，每条命中带 `doc_version`。
 2. **模型**：[model_client.py](feature_assistant/infrastructure/model_client.py) 已提供 `OpenAICompatibleChatModel`，配置 `MODEL_PROVIDER=openai_compatible` 即可。
 3. **装配**：[answer_service.py](feature_assistant/services/answer_service.py) 的 `build_answer_service` 按 provider 选择实现。
-4. **身份**：[auth.py](feature_assistant/services/auth.py) 的 `resolve_current_user` -> SSO / JWT / 网关透传。
+4. **身份**：[auth.py](feature_assistant/services/auth.py) 已支持 JWT（HS256）encode/decode 与 dev_header；SSO、角色与资源 ACL 待接入。
 5. **飞书**：流式更新与测试企业联调（HTTP 加密事件已支持，AI 回答已使用卡片）。
 6. **知识源与轨迹**：`knowledge_sources` / `knowledge_documents` / `run_steps` 按需迁移新增。
-7. **执行器**：轮询 worker -> 消息队列；复用 `RunService.claim_next` / `finish`。
+7. **执行器**：轮询 worker -> 消息队列；复用 `RunService.claim_next`；Agent 路径用 `finish_attempt`，旧路径保留 `finish`。
 
 ## 11. 已知限制
 

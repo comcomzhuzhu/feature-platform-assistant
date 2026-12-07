@@ -1,0 +1,179 @@
+{
+  "base_url": "http://127.0.0.1:8009",
+  "dataset": "all",
+  "version_lock": {
+    "layer": "L1_retrieval",
+    "collection": "kb_feature_chunks_evidence_20261205",
+    "source_version": "dataset-20261205",
+    "model": "not_applicable",
+    "prompt_version": "not_applicable",
+    "contract_version": "not_applicable",
+    "missing": [],
+    "reproducible": true
+  },
+  "cases": [
+    {
+      "id": "R01",
+      "scenario": "唯一英文特征名精确命中",
+      "status": "ERROR",
+      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+    },
+    {
+      "id": "R02",
+      "scenario": "中文别名精确命中",
+      "status": "ERROR",
+      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+    },
+    {
+      "id": "R03",
+      "scenario": "三段限定名规范化（观察项）",
+      "status": "ERROR",
+      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+    },
+    {
+      "id": "R04",
+      "scenario": "同名跨资源歧义",
+      "status": "ERROR",
+      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+    },
+    {
+      "id": "R05",
+      "scenario": "选择后的 key+resource 硬过滤",
+      "status": "ERROR",
+      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+    },
+    {
+      "id": "R06",
+      "scenario": "同名跨域歧义",
+      "status": "ERROR",
+      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+    },
+    {
+      "id": "R07",
+      "scenario": "[对抗集合] 同身份 ACTIVE+DEPRECATED 状态冲突",
+      "status": "ERROR",
+      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+    },
+    {
+      "id": "R08",
+      "scenario": "唯一 DEPRECATED 候选",
+      "status": "ERROR",
+      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+    },
+    {
+      "id": "R09",
+      "scenario": "UNKNOWN + unverified 资料",
+      "status": "ERROR",
+      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+    },
+    {
+      "id": "R10",
+      "scenario": "[对抗集合] as_of 更新时间过滤",
+      "status": "ERROR",
+      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+    },
+    {
+      "id": "R11",
+      "scenario": "resource scope 强制收窄",
+      "status": "ERROR",
+      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+    },
+    {
+      "id": "R12",
+      "scenario": "domain scope 过滤",
+      "status": "ERROR",
+      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+    },
+    {
+      "id": "R13",
+      "scenario": "source_type 不匹配返回空",
+      "status": "ERROR",
+      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+    },
+    {
+      "id": "R14",
+      "scenario": "不存在的 resource 必须空结果",
+      "status": "ERROR",
+      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+    },
+    {
+      "id": "R15",
+      "scenario": "top_k 只截断 hits，不提前截断候选聚合",
+      "status": "ERROR",
+      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+    },
+    {
+      "id": "R16",
+      "scenario": "中文别名同时命中两个资源",
+      "status": "ERROR",
+      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+    },
+    {
+      "id": "R17",
+      "scenario": "真实公开数据字典锚点",
+      "status": "ERROR",
+      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+    },
+    {
+      "id": "R18",
+      "scenario": "待确认风险标签",
+      "status": "ERROR",
+      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+    },
+    {
+      "id": "R19",
+      "scenario": "feature_id 精确过滤",
+      "status": "ERROR",
+      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+    },
+    {
+      "id": "R20",
+      "scenario": "[对抗集合] key 过滤不做 status 过滤",
+      "status": "ERROR",
+      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+    },
+    {
+      "id": "R21",
+      "scenario": "序列特征精确命中：content_click_list",
+      "status": "ERROR",
+      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+    },
+    {
+      "id": "R22",
+      "scenario": "序列特征精确命中：like_list",
+      "status": "ERROR",
+      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+    },
+    {
+      "id": "R23",
+      "scenario": "中文别名召回点击序列",
+      "status": "ERROR",
+      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+    },
+    {
+      "id": "R24",
+      "scenario": "list 与 cnt 都可被语义召回，但身份不同",
+      "status": "ERROR",
+      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+    },
+    {
+      "id": "R25",
+      "scenario": "feature_id 精确过滤只返回 list",
+      "status": "ERROR",
+      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+    },
+    {
+      "id": "R26",
+      "scenario": "其余序列特征可召回：曝光/搜索/支付",
+      "status": "ERROR",
+      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+    }
+  ],
+  "summary": {
+    "total": 26,
+    "failed": 0,
+    "errored": 26,
+    "passed": 0,
+    "observed": 0
+  }
+}

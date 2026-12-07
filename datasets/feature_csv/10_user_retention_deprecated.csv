@@ -1,0 +1,2 @@
+﻿特征名,特征ID,中文名,别名,特征含义,单位,数据类型,统计粒度,统计窗口,来源表,来源字段,加工逻辑,负责人,业务域,资源ID,状态,可信等级,可见范围,更新时间,资料版本,文档链接,数据来源标记
+user_retention_7d,F_USER_RETENTION_7D,7日留存率（旧登录口径）,"七日留存,旧留存率",7 日留存率（旧口径，已废弃）：新增用户在第 7 天仍有登录行为的比例；旧口径把启动视为登录，2026-10 后已被基于有效行为的新留存定义替代，本资料仅用于历史对账。,比例,DOUBLE,新增用户批次,7d,dws_user_retention_7d,retained_user_cnt / new_user_cnt,第 7 天有启动的新增用户数 / 当日新增用户数；2026-09-30 停止更新。,owner_growth,user_profile,dws_user_retention_7d,DEPRECATED,trusted,INTERNAL,2026-09-30T00:00:00Z,v1-历史对账版,,SYNTHETIC-仅用于检索联调-非真实业务口径

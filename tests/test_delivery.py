@@ -1,6 +1,7 @@
 """出站投递：成功置 SENT、失败重试与退避。"""
 
 import json
+from datetime import timedelta
 
 from httpx import AsyncClient
 
@@ -9,8 +10,9 @@ from feature_assistant.channels.feishu.delivery import (
     build_delivery_service,
 )
 from feature_assistant.common.settings import get_settings
+from feature_assistant.common.utils import utcnow
 from feature_assistant.infrastructure.db import SessionFactory
-from feature_assistant.models.models import Message
+from feature_assistant.models.models import Conversation, Message, Turn
 from feature_assistant.worker.run_worker import RunWorker
 
 
@@ -61,7 +63,8 @@ async def test_delivery_marks_message_sent(
     assert sender.cards
     message_id, card = sender.cards[0]
     assert message_id == "om_deliver_1"
-    assert "【占位回答】" in json.dumps(card, ensure_ascii=False)
+    assert "当前资料未能核实这个问题" in json.dumps(card, ensure_ascii=False)
+    assert "【占位回答】" not in json.dumps(card, ensure_ascii=False)
 
 
 async def test_delivery_failure_schedules_retry(
@@ -91,3 +94,79 @@ async def test_delivery_failure_schedules_retry(
 
 def test_build_delivery_service_requires_feishu_credentials() -> None:
     assert build_delivery_service(get_settings()) is None
+
+
+async def test_reply_target_prefers_initiator_when_owner_union_is_null() -> None:
+    """历史会话 owner_union_id 为 NULL 时不能把所有消息都当成发起人。"""
+    now = utcnow()
+    async with SessionFactory() as session:
+        conversation = Conversation(
+            id="conv_null_union",
+            channel="feishu_group",
+            external_ref="chat_null_union",
+            owner_user_id="ou_owner",
+            owner_union_id=None,
+            status="ACTIVE",
+            created_at=now,
+            last_active_at=now,
+        )
+        turn = Turn(
+            id="turn_null_union",
+            conversation_id=conversation.id,
+            status="COMPLETED",
+            merged_question="问题",
+            created_at=now,
+        )
+        session.add_all([conversation, turn])
+        await session.flush()
+        session.add_all(
+            [
+                Message(
+                    id="msg_owner_in",
+                    conversation_id=conversation.id,
+                    turn_id=turn.id,
+                    direction="INBOUND",
+                    sender_type="USER",
+                    sender_ref="ou_owner",
+                    sender_union_id=None,
+                    external_message_id="om_owner",
+                    content_type="TEXT",
+                    content="发起人消息",
+                    status="RECEIVED",
+                    created_at=now,
+                ),
+                Message(
+                    id="msg_other_in",
+                    conversation_id=conversation.id,
+                    turn_id=turn.id,
+                    direction="INBOUND",
+                    sender_type="USER",
+                    sender_ref="ou_other",
+                    sender_union_id=None,
+                    external_message_id="om_other",
+                    content_type="TEXT",
+                    content="其他成员消息",
+                    status="RECEIVED",
+                    created_at=now + timedelta(seconds=5),
+                ),
+                Message(
+                    id="msg_out",
+                    conversation_id=conversation.id,
+                    turn_id=turn.id,
+                    direction="OUTBOUND",
+                    sender_type="BOT",
+                    sender_ref="bot",
+                    content_type="CARD",
+                    content=json.dumps({"card": True}),
+                    status="PENDING",
+                    created_at=now + timedelta(seconds=10),
+                ),
+            ]
+        )
+        await session.commit()
+
+    sender = _FakeSender()
+    delivery = DeliveryService(SessionFactory, sender, get_settings())
+    assert await delivery.deliver_pending() == 1
+    # 发起人消息更早，但必须优先于更晚的其他成员消息。
+    assert sender.cards[0][0] == "om_owner"

@@ -20,11 +20,12 @@ from feature_assistant.common.settings import get_settings
 from feature_assistant.common.utils import utcnow
 from feature_assistant.infrastructure.db import SessionFactory
 from feature_assistant.infrastructure.retrieval import PlaceholderRetrieval
-from feature_assistant.models.models import Conversation, Message, Turn
+from feature_assistant.models.models import Conversation, Message, Ticket, Turn
 from feature_assistant.schemas import AssistantReply
 from feature_assistant.services.answer_service import AnswerService
 from feature_assistant.services.run_service import RunService
 from feature_assistant.worker.run_worker import RunWorker
+from tests.fake_agent_service import FakeAgentServiceClient
 
 
 class _FailingChatModel:
@@ -47,7 +48,7 @@ class _CardSender:
 def _failing_worker() -> RunWorker:
     settings = get_settings()
     service = AnswerService(PlaceholderRetrieval(), _FailingChatModel())
-    return RunWorker(SessionFactory, service, settings)
+    return RunWorker(SessionFactory, settings, FakeAgentServiceClient(service))
 
 
 def _event(
@@ -96,8 +97,9 @@ def _card_event(
     action: str,
     conversation_id: str,
     *,
-    message_id: str,
+    message_id: str | None = None,
     operator: str = "algo-a",
+    operator_union_id: str | None = None,
     **extra,
 ) -> dict:
     value = {
@@ -109,7 +111,14 @@ def _card_event(
     return {
         "header": {"event_type": "card.action.trigger", "token": "test-token"},
         "event": {
-            "operator": {"open_id": operator},
+            "operator": {
+                "open_id": operator,
+                **(
+                    {"union_id": operator_union_id}
+                    if operator_union_id is not None
+                    else {}
+                ),
+            },
             "action": {"value": value},
         },
     }
@@ -313,6 +322,50 @@ async def test_group_ai_paused_after_handoff(
     assert len(turns) == 2
 
 
+async def test_ticket_group_card_resolve_uses_union_identity(
+    client: AsyncClient, bind_group
+) -> None:
+    await bind_group("chat_card_union", "ou_bot1_owner", union_id="on_owner")
+    async with SessionFactory() as session:
+        conversation = await session.scalar(
+            select(Conversation).where(Conversation.external_ref == "chat_card_union")
+        )
+        assert conversation is not None
+        conversation_id = conversation.id
+
+    denied = await _post(
+        client,
+        _card_event(
+            "resolve_confirm",
+            conversation_id,
+            operator="ou_bot2_owner",
+            operator_union_id="on_other",
+        ),
+    )
+    assert denied.status_code == 200
+    async with SessionFactory() as session:
+        conversation = await session.get(Conversation, conversation_id)
+        assert conversation is not None and conversation.status == "ACTIVE"
+
+    allowed = await _post(
+        client,
+        _card_event(
+            "resolve_confirm",
+            conversation_id,
+            operator="ou_bot2_owner",
+            operator_union_id="on_owner",
+        ),
+    )
+    assert allowed.status_code == 200
+    async with SessionFactory() as session:
+        conversation = await session.get(Conversation, conversation_id)
+        ticket = await session.scalar(
+            select(Ticket).where(Ticket.conversation_id == conversation_id)
+        )
+    assert conversation is not None and conversation.status == "CLOSED"
+    assert ticket is not None and ticket.status == "RESOLVED"
+
+
 async def test_claim_orders_by_first_message_time(
     client: AsyncClient, bind_group, close_due, claim
 ) -> None:
@@ -435,7 +488,10 @@ async def test_csat_submit_updates_card_in_place(
 
 async def test_metrics_endpoint(client: AsyncClient) -> None:
     metrics.reset()
-    response = await client.get("/api/v1/metrics")
+    assert (await client.get("/api/v1/metrics")).status_code == 401
+
+    headers = {"Authorization": "Bearer test-internal-token"}
+    response = await client.get("/api/v1/metrics", headers=headers)
     assert response.status_code == 200
     payload = response.json()
     assert {"counters", "timings", "ratios"} <= set(payload)
@@ -443,8 +499,14 @@ async def test_metrics_endpoint(client: AsyncClient) -> None:
     assert (
         await _post(client, _event("om_metric_1", "@_user_1 hi", root_id="root_metric"))
     ).status_code == 200
-    counters = (await client.get("/api/v1/metrics")).json()["counters"]
-    assert counters.get("events_received", 0) >= 1
+    counters = (await client.get("/api/v1/metrics", headers=headers)).json()["counters"]
+    received = [
+        item["value"]
+        for item in counters
+        if item["name"] == "events_received"
+        and item["labels"] == {"channel": "feishu"}
+    ]
+    assert received and received[0] >= 1
 
 
 async def test_multi_sender_reply_prefers_owner_last(

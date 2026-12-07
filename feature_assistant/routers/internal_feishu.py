@@ -102,6 +102,10 @@ async def bind_ticket_group_endpoint(
     ticket = await TicketGroupService(session, settings).bind_ticket_group(
         payload.chat_id,
         payload.initiator_open_id,
+        requester_union_id=payload.initiator_union_id,
+        requester_name=payload.requester_name,
+        oncall_union_ids=payload.oncall_union_ids,
+        group_created_at=payload.group_created_at,
         source=TicketBindSource.CALLBACK,
         group_name=payload.group_name,
     )
@@ -120,4 +124,5 @@ async def bind_ticket_group_endpoint(
         conversation_id=ticket.conversation_id,
         bind_status=ticket.bind_status,
         owner_user_id=ticket.owner_user_id or payload.initiator_open_id,
+        requester_union_id=ticket.requester_union_id or payload.initiator_union_id,
     )

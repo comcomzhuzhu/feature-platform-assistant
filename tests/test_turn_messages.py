@@ -108,7 +108,8 @@ async def test_delivery_renders_input_summary_and_replies_last(
     assert "已综合你的 2 条消息" in rendered
     assert "请问 user_gender" in rendered
     assert "它的单位是什么" in rendered
-    assert "【占位回答】" in rendered
+    assert "当前资料未能核实这个问题" in rendered
+    assert "【占位回答】" not in rendered
     assert "feedback_up" in rendered
 
     turn = await _get_turn(client, asked["turn_id"])

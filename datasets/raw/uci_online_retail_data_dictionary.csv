@@ -1,0 +1,9 @@
+﻿variable_name,role,description_en,description_zh,units,missing_values,source_url,license,accessed_at
+InvoiceNo,ID,"a 6-digit integral number uniquely assigned to each transaction. If this code starts with letter 'c', it indicates a cancellation",交易单号；以 c 开头表示取消,,no,https://archive.ics.uci.edu/dataset/352/online+retail,CC BY 4.0,2026-12-05
+StockCode,ID,a 5-digit integral number uniquely assigned to each distinct product,商品编码,,no,https://archive.ics.uci.edu/dataset/352/online+retail,CC BY 4.0,2026-12-05
+Description,Feature,product name,商品名称,,no,https://archive.ics.uci.edu/dataset/352/online+retail,CC BY 4.0,2026-12-05
+Quantity,Feature,the quantities of each product (item) per transaction,每笔交易中该商品的数量,,no,https://archive.ics.uci.edu/dataset/352/online+retail,CC BY 4.0,2026-12-05
+InvoiceDate,Feature,the day and time when each transaction was generated,交易生成日期与时间,,no,https://archive.ics.uci.edu/dataset/352/online+retail,CC BY 4.0,2026-12-05
+UnitPrice,Feature,product price per unit,商品单价,sterling,no,https://archive.ics.uci.edu/dataset/352/online+retail,CC BY 4.0,2026-12-05
+CustomerID,Feature,a 5-digit integral number uniquely assigned to each customer,客户编号,,no,https://archive.ics.uci.edu/dataset/352/online+retail,CC BY 4.0,2026-12-05
+Country,Feature,the name of the country where each customer resides,客户居住国家,,no,https://archive.ics.uci.edu/dataset/352/online+retail,CC BY 4.0,2026-12-05

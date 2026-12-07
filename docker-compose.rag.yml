@@ -1,0 +1,62 @@
+# 仅 RAG_MODE=builtin 时叠加：在 Linux 本机运行 CPU 版特征 RAG。
+# RAG_MODE=external（默认，Windows GPU RAG）不要加载本文件。
+services:
+  feature-rag:
+    # 特征口径 RAG：只跑 /retrieve 与 /health，BGE-M3 模型与 Milvus 为外部资源。
+    build:
+      context: ./knowledge_base
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+        TORCH_INDEX_URL: ${TORCH_INDEX_URL:-https://download.pytorch.org/whl/cpu}
+    image: feature-knowledge-rag:${APP_VERSION:-0.2.3}
+    restart: unless-stopped
+    environment:
+      MILVUS_URL: ${MILVUS_URL:-http://host.docker.internal:19530}
+      FEATURE_CHUNKS_COLLECTION: ${FEATURE_CHUNKS_COLLECTION:-kb_feature_chunks_evidence_20261205}
+      RAG_RETRIEVAL_TOKEN: ${RAG_RETRIEVAL_TOKEN:-}
+      KNOWLEDGE_ENV: ${KNOWLEDGE_ENV:-production}
+      BGE_M3_PATH: /models/bge-m3
+      BGE_DEVICE: ${BGE_DEVICE:-cpu}
+      BGE_FP16: ${BGE_FP16:-False}
+      FEATURE_QUALIFIER_PREFIXES: ${FEATURE_QUALIFIER_PREFIXES:-}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      - ${BGE_MODEL_HOST_PATH:-./data/bge-m3}:/models/bge-m3:ro
+      - ${KB_LOG_DIR:-/opt/feature-assistant/kb-logs}:/app/kb/logs
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:${RAG_HOST_PORT:-8009}:8009"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8009/health', timeout=3)
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  app:
+    environment:
+      RAG_BASE_URL: http://feature-rag:8009
+    depends_on:
+      db:
+        condition: service_healthy
+      feature-rag:
+        condition: service_healthy
+
+  ai-service:
+    environment:
+      RAG_BASE_URL: http://feature-rag:8009
+    depends_on:
+      app:
+        condition: service_healthy
+      feature-rag:
+        condition: service_healthy

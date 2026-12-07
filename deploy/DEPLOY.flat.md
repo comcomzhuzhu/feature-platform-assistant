@@ -1,0 +1,261 @@
+# 特征平台助手：全链路部署手册（external RAG / builtin RAG）
+
+> 发布包：`{{PACKAGE_NAME}}.zip`；应用版本：`{{VERSION}}`
+
+## 1. 包内包含什么
+
+| 组件 | 目录/镜像 | 端口 | 说明 |
+| --- | --- | --- | --- |
+| Session API + worker | `feature_assistant/`，镜像 `dewu-feature-platform-assistant` | 8000 | 会话、轮次、worker、迁移 |
+| AI-Service | `ai_service/`，同一镜像不同命令 | 8100 | 意图、Agent、RAG/目录工具、模型生成 |
+| Feature RAG（可选） | `knowledge_base/` + `docker-compose.rag.yml` | 8009 | 仅 `RAG_MODE=builtin` 时构建；CPU torch |
+| PostgreSQL | `postgres:16-alpine` | 仅内网 | 业务库；启动时自动执行 Alembic 迁移 |
+
+RAG 有两种模式：
+
+| 模式 | 说明 | Linux 侧需要 |
+| --- | --- | --- |
+| `RAG_MODE=external`（默认） | RAG 跑在外部，例如 Windows GPU 服务 | `RAG_BASE_URL`、`RAG_RETRIEVAL_TOKEN` |
+| `RAG_MODE=builtin` | 本包在 Linux 本机构建 CPU 版 RAG | `RAG_RETRIEVAL_TOKEN`、`MILVUS_URL`、`BGE_MODEL_HOST_PATH` |
+
+外部分离模式不会构建 `feature-rag`，不会下载 CPU torch，也不会要求 Linux 上有 Milvus 或 BGE 模型。
+
+## 2. 首次部署（推荐 external）
+
+要求 Docker Engine + Compose v2、curl、可访问 PyPI（或内网镜像）。
+
+```bash
+unzip {{PACKAGE_NAME}}.zip
+cd {{PACKAGE_NAME}}
+cp .env.production.example .env.production
+vi .env.production
+bash deploy.sh
+```
+
+external 模式至少修改：
+
+```bash
+RAG_MODE=external
+AGENT_SEARCH_KNOWLEDGE_ENABLED=true
+RAG_BASE_URL=http://<Windows局域网IP>:8009
+RAG_RETRIEVAL_TOKEN=<与 Windows RAG 一致>
+```
+
+同时保留/配置：
+
+- `POSTGRES_PASSWORD` 与 `DATABASE_URL`（两处密码一致，且与已有 `PG_DATA_DIR` 中的库一致）；
+- `INTERNAL_SERVICE_TOKEN`（app 与 ai-service 必须一致）；
+- `AUTH_MODE=jwt` 时真实 `JWT_SECRET`，并保持 `JWT_ISSUE_ENABLED=false`；
+- `MODEL_PROVIDER=openai_compatible` 时真实 `MODEL_API_KEY`；
+- 飞书配置（如继续使用）。
+
+`deploy.sh` 会先校验配置，再构建 `app`、`ai-service`，检查外部 RAG `/health`，
+启动 `db → app → ai-service`，等待健康检查并校验 `/healthz` 版本。
+
+## 3. Windows 侧启动 RAG（GPU）
+
+在装有 CUDA torch、BGE-M3 模型和 knowledge_base 代码的 Windows 机器上执行。
+使用 knowledge_base 现有 venv，跑最小入口，不加载 Mongo/Neo4j/LangGraph。
+
+**配置覆盖注意**：`knowledge_base/com/shizhuang/kb/config/config.py` 会用
+`override=True` 加载 `D:\pyproject\knowledge_base\.env`。本入口在其后再次应用
+部署 env 中的共享项，因此可以直接以 `deploy/.env.product.txt` 为准：
+
+- 自动探测：当前目录、上一级（`deploy/`）、上两级（项目根）下的
+  `.env.production` / `.env.product` / `.env.product.txt`；
+- 也可显式指定：`$env:RAG_ENV_FILE = "D:\...\deploy\.env.product.txt"`；
+- 共享：`RAG_RETRIEVAL_TOKEN`、`FEATURE_CHUNKS_COLLECTION`、`KNOWLEDGE_ENV`、
+  `FEATURE_QUALIFIER_PREFIXES`、`LOG_LEVEL`；
+- Windows 专用：`RAG_MILVUS_URL`、`RAG_BGE_M3_PATH`、`RAG_BGE_DEVICE`、
+  `RAG_BGE_FP16`，避免误用 Linux builtin 的 `MILVUS_URL=host.docker.internal`
+  和 `BGE_DEVICE=cpu`；这些专用键为空时沿用 knowledge_base `.env`；
+- 启动日志 `[RAG启动]` 会打印实际生效的配置来源、集合、Milvus、BGE 路径、
+  device 和 token 是否配置，不打印 token 内容。
+
+启动命令：
+
+```powershell
+cd D:\pyproject\dewu-feature-platform-assistant\deploy\knowledge_base
+$env:PYTHONPATH = "D:\pyproject\knowledge_base"
+$env:RAG_ENV_FILE = "D:\pyproject\dewu-feature-platform-assistant\deploy\.env.product.txt"
+$env:LOG_LEVEL = "INFO"
+D:\pyproject\knowledge_base\.venv\Scripts\python.exe -m uvicorn `
+  feature_rag_main:app --host 0.0.0.0 --port 8009
+```
+
+停止旧进程后再启动，确保加载新代码；不要同时保留两个监听 8009 的进程。
+放通 Windows 防火墙 8009（管理员 PowerShell）：
+
+```powershell
+New-NetFirewallRule -DisplayName "Feature RAG 8009" `
+  -Direction Inbound -Protocol TCP -LocalPort 8009 -Action Allow
+```
+
+在 Windows 本机验证：
+
+```powershell
+curl http://127.0.0.1:8009/health
+```
+
+在 Linux 上验证外部 RAG：
+
+```bash
+curl http://<Windows局域网IP>:8009/health
+```
+
+生产使用 Windows 时，要求：固定 IP、常开、防火墙仅放通内网、NSSM/计划任务守护进程、日志可查。
+如果 Windows 只是开发机，不建议作为生产 RAG；改用 Linux GPU 或 `RAG_MODE=builtin`。
+
+## 4. 日常更新
+
+### 4.1 已有 `.env.production`（保留现网配置）
+
+如果配置已经在 `/root/{{PACKAGE_NAME}}/.env.production`，上传新 zip 后**不要从模板覆盖它**，
+也不要执行 `cp /root/.env.product.txt .env.production`。直接解压到同一目录并指定该文件：
+
+```bash
+cd /root
+unzip -o {{PACKAGE_NAME}}.zip
+cd {{PACKAGE_NAME}}
+
+export ENV_FILE=.env.production
+export APP_ENV_FILE="$ENV_FILE"
+bash deploy.sh
+```
+
+`unzip -o` 只覆盖包内源码与脚本，不会覆盖已有 `.env.production`（该文件不在 zip 内）。
+若新代码引入了配置项，先对照 `.env.production.example` 补齐，再执行部署。
+
+只改配置、不重新构建镜像时：
+
+```bash
+export ENV_FILE=.env.production
+bash deploy.sh --skip-build
+```
+
+### 4.2 配置在 `/root/.env.product.txt`
+
+只有现网配置确实保存在包外 `/root/.env.product.txt` 时，才复制为包内配置：
+
+```bash
+cd /root/{{PACKAGE_NAME}}
+cp /root/.env.product.txt .env.product.txt
+chmod 600 .env.product.txt
+export ENV_FILE=.env.product.txt
+bash deploy.sh
+```
+
+`deploy.sh` 也会自动探测 `.env.production` → `.env.product` → `.env.product.txt`；
+当目录中同时存在多个文件时，显式 `ENV_FILE` 最稳妥。
+
+`db` 容器与 `PG_DATA_DIR` 不会被重建或删除；app 启动前自动执行迁移。
+怀疑构建缓存时执行 `bash deploy.sh --no-cache`。
+
+## 5. 验证与关键日志
+
+```bash
+curl -s http://127.0.0.1:8000/healthz
+curl -s http://127.0.0.1:8100/healthz
+curl -s http://<Windows局域网IP>:8009/health
+
+# 可选：RAG 检索 -> Web 提问 -> 轮询回答 + 内部诊断
+bash verify.sh "user_content_click_list 的序列长度、顺序和去重规则是什么？"
+```
+
+`verify.sh` 自动识别 `.env.production`、`.env.product`、`.env.product.txt`，
+也可用 `ENV_FILE=.env.product.txt bash verify.sh ...` 显式指定。
+它需要宿主机有 `python3` 和 `curl`；使用 `X-User-Id`，仅在
+`AUTH_MODE=dev_header` 时有效。JWT 模式请改用真实 Bearer token 调用。
+
+按 `run_id` 串联 Linux 两侧日志（`ENV_FILE` 换成实际文件名）：
+
+```bash
+export ENV_FILE=.env.product.txt   # 按实际文件名调整
+export APP_ENV_FILE="$ENV_FILE"
+docker compose --env-file "$ENV_FILE" -f docker-compose.yml logs --tail=500 app ai-service \
+  | grep -E 'question_accepted|worker 领取|ai_service_request|agent_start|intent run|feature_resolution|rag_call|rag_http|model_call|claim_validation|degraded run|Agent 结算'
+```
+
+Windows RAG 控制台应出现 `retrieve_start` 与 `retrieve_done`；Linux AI-Service
+应出现 `rag_http_ok`。各日志含义：
+
+| 日志 | 定位段 |
+| --- | --- |
+| `question_accepted` / `worker 领取执行` | Web/飞书是否入队、worker 是否领取 |
+| `ai_service_request_start` / `ai_service_http_response` | Session → AI-Service 网络、鉴权与 HTTP 状态 |
+| `agent_start` / `intent run` / `feature_resolution` | 问题、意图、特征过滤与候选数 |
+| `rag_http_*` / `rag_call` | Linux → Windows RAG 的 HTTP 状态、耗时、命中与过滤 |
+| `model_call` | 是否真实调用模型、错误码与耗时 |
+| `claim_validation` / `degraded run` | 证据校验失败码、修复结果和最终降级原因 |
+| `Agent 结算` | run 最终 `outcome_type`、turn 状态和耗时 |
+
+`MODEL_PROVIDER=placeholder` 时不会创建真实模型客户端，即使 RAG 有证据也会以
+`NO_STRUCTURED_DRAFT` 降级。要验收事实答案，必须设置：
+
+```bash
+MODEL_PROVIDER=openai_compatible
+MODEL_API_KEY=<真实密钥>
+MODEL_BASE_URL=<OpenAI 兼容地址>
+MODEL_NAME=<模型名>
+```
+
+修改配置后执行 `bash deploy.sh --skip-build` 重建 app/ai-service 容器；仅重启
+进程不会重新读取 `env_file` 中的全部变量。
+
+## 6. 可选：builtin CPU RAG
+
+没有外部 RAG 时，可让 Linux 包自己跑 CPU 版 RAG：
+
+```bash
+RAG_MODE=builtin
+AGENT_SEARCH_KNOWLEDGE_ENABLED=true
+RAG_RETRIEVAL_TOKEN=<真实随机串>
+MILVUS_URL=http://<Milvus地址>:19530
+FEATURE_CHUNKS_COLLECTION=kb_feature_chunks_evidence_20261205
+BGE_MODEL_HOST_PATH=/opt/models/bge-m3
+BGE_DEVICE=cpu
+BGE_FP16=False
+```
+
+然后执行 `bash deploy.sh`。该模式会构建 `feature-rag` 镜像，首次需要下载 CPU torch，
+镜像更大、检索更慢；BGE 模型不会打进镜像，需要提前放到宿主机目录。
+
+## 7. 配置要点
+
+| 变量 | 说明 |
+| --- | --- |
+| `ENV_FILE` | 部署脚本外部覆盖配置文件名；自动探测 `.env.production` / `.env.product` / `.env.product.txt` |
+| `LOG_LEVEL` | app 与 AI-Service 日志级别，默认 `INFO`；Windows RAG 也用同名变量 |
+| `RAG_MODE` | `external`（默认）或 `builtin` |
+| `AGENT_SEARCH_KNOWLEDGE_ENABLED` | `true` 时启用 RAG 工具 |
+| `RAG_BASE_URL` | external 必填，例如 `http://192.168.91.101:8009`；不要带反引号 |
+| `RAG_RETRIEVAL_TOKEN` | AI-Service 与 RAG 必须一致；生产不能为空 |
+| `MILVUS_URL` | 仅 builtin 使用；容器内不能写 `127.0.0.1` |
+| `FEATURE_CHUNKS_COLLECTION` | 已导入数据的 Milvus 集合；也共享给 Windows RAG 入口 |
+| `BGE_MODEL_HOST_PATH` | 仅 builtin 使用；宿主机模型目录 |
+| `BGE_DEVICE` / `BGE_FP16` | builtin 默认 CPU / False |
+| `RAG_ENV_FILE` | 仅 Windows 启动前设置，显式指定共享部署 env；文件不存在会启动失败 |
+| `RAG_MILVUS_URL` / `RAG_BGE_*` | 仅 Windows external RAG 使用；为空时沿用 knowledge_base `.env` |
+| `PG_DATA_DIR` | PostgreSQL 数据目录，默认 `/opt/feature-assistant/pgdata` |
+| `KB_LOG_DIR` | 仅 builtin 使用的 RAG 日志目录 |
+
+## 8. 常见问题
+
+| 现象 | 排查 |
+| --- | --- |
+| `deploy.sh` 报配置错误 | 按输出补齐 `.env.production` 中缺失或 `CHANGE_ME_*` 的项 |
+| external 模式 RAG 不可达 | Windows RAG 是否启动、`RAG_BASE_URL` 是否为局域网 IP、防火墙 8009 |
+| `/retrieve` 返回 401 | `RAG_RETRIEVAL_TOKEN` 在 AI-Service 与 RAG 两侧不一致 |
+| `/retrieve` 返回 503 `RAG_RETRIEVAL_TOKEN_REQUIRED` | RAG 侧 `KNOWLEDGE_ENV=production` 但 token 为空 |
+| `/retrieve` 无命中 | 检查 `MILVUS_URL`、集合名、BGE 模型目录与集合数据 |
+| builtin 模式构建慢/镜像大 | 首次安装 CPU torch；没有 GPU 时属预期 |
+| app 启动失败 | `docker compose --env-file .env.production logs --tail=200 app` |
+| 升级后群不回复 | 检查工单群是否已绑定（日志“未绑定群”），补绑定回调 |
+
+## 9. 安全
+
+- 不要提交 `.env.production`；本包不包含真实密钥。
+- PostgreSQL、AI-Service 默认只绑定 `127.0.0.1`。
+- 外部 RAG 必须配置 token，并只在内网暴露 8009。
+- `AUTH_MODE=dev_header` 仅适合内网联调；公网前必须改 JWT/网关。
+- 定期备份 `PG_DATA_DIR` 与 Milvus 集合。

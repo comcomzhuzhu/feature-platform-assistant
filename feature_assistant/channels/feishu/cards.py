@@ -234,6 +234,54 @@ def answer_card(
     }
 
 
+def feature_clarification_card(
+    *,
+    conversation_id: str,
+    source_turn_id: str,
+    candidates: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """真实候选选择卡：按钮只携带稳定身份和 Session 签发的 token。"""
+    actions: list[dict[str, Any]] = []
+    lines = ["请选择一个特征，我会按所选身份继续查证："]
+    for index, candidate in enumerate(candidates[:5], start=1):
+        name = (
+            candidate.get("display_name")
+            or candidate.get("feature_name")
+            or candidate.get("feature_key")
+        )
+        details = [
+            candidate.get("feature_name"),
+            candidate.get("domain"),
+            candidate.get("resource_id"),
+            candidate.get("status"),
+            candidate.get("owner"),
+        ]
+        meta = " / ".join(str(item) for item in details if item)
+        lines.append(f"{index}. **{name}**" + (f"（{meta}）" if meta else ""))
+        label = f"{index}. {name}"[:60]
+        actions.append(
+            _button(
+                label,
+                "select_feature",
+                conversation_id,
+                kind="primary" if index == 1 else "default",
+                extra={
+                    "source_turn_id": source_turn_id,
+                    "feature_key": candidate["feature_key"],
+                    "resource_id": candidate.get("resource_id"),
+                    "status": candidate.get("status"),
+                    "selection_token": candidate["selection_token"],
+                },
+            )
+        )
+    return _card(
+        "请确认特征",
+        "\n".join(lines),
+        actions,
+        template="blue",
+    )
+
+
 def handoff_card(
     *,
     conversation_id: str,

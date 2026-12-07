@@ -48,7 +48,8 @@ async def test_web_ask_then_worker_completes_turn(
     assert inbound["status"] == "RECEIVED"
     assert outbound["direction"] == "OUTBOUND"
     assert outbound["sender_type"] == "BOT"
-    assert outbound["content"].startswith("【占位回答】")
+    assert "【占位回答】" not in outbound["content"]
+    assert "当前资料未能核实这个问题" in outbound["content"]
     assert outbound["status"] == "SENT"
 
     assert len(turn["runs"]) == 1

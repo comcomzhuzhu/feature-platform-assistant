@@ -39,13 +39,22 @@ from feature_assistant.models.enums import (
     TicketBindSource,
     TicketBindStatus,
 )
-from feature_assistant.models.models import Conversation, Message
+from feature_assistant.models.models import Conversation, Message, Turn
 from feature_assistant.schemas import (
     AskRequest,
     ConversationResolveRequest,
     CsatSubmitRequest,
+    FeatureSelectionRequest,
 )
-from feature_assistant.services.conversation_service import ConversationService
+from feature_assistant.services.conversation_service import (
+    FEATURE_SELECTION_QUESTION,
+    ConversationService,
+    is_conversation_owner,
+)
+from feature_assistant.services.feature_selection import (
+    FeatureSelectionError,
+    selection_request_ref,
+)
 from feature_assistant.services.handoff_service import HandoffService
 from feature_assistant.services.ticket_group_service import TicketGroupService
 
@@ -97,6 +106,7 @@ class FeishuMessageEvent:
     external_ref: str
     thread_ref: str
     sender_ref: str
+    sender_union_id: str | None
     text: str
     message_type: str
     event_time: datetime | None
@@ -138,7 +148,9 @@ def parse_message_event(
 
     message_id = message.get("message_id")
     chat_id = message.get("chat_id")
-    sender_ref = (sender.get("sender_id") or {}).get("open_id")
+    sender_id = sender.get("sender_id") or {}
+    sender_ref = sender_id.get("open_id")
+    sender_union_id = sender_id.get("union_id")
     if not message_id or not chat_id or not sender_ref:
         logger.warning(
             "忽略飞书消息：缺少关键字段 message_id=%s chat_id=%s sender_ref=%s",
@@ -205,6 +217,7 @@ def parse_message_event(
         external_ref=external_ref,
         thread_ref=thread_ref,
         sender_ref=sender_ref,
+        sender_union_id=sender_union_id,
         text=text,
         message_type=message_type,
         event_time=_parse_event_time(message, header),
@@ -306,7 +319,7 @@ async def process_feishu_event(
 
     recalled_id = parse_recalled_message_id(payload)
     if recalled_id is not None:
-        metrics.incr("events_recalled")
+        metrics.incr("events_recalled", channel="feishu")
         await _process_recalled(recalled_id)
         return
 
@@ -318,7 +331,7 @@ async def process_feishu_event(
     event = parse_message_event(payload, bot_open_id=settings.feishu_bot_open_id)
     if event is None:
         return
-    metrics.incr("events_received")
+    metrics.incr("events_received", channel="feishu")
     logger.info(
         "飞书消息进入链路：message_id=%s chat_id=%s mentioned=%s",
         event.message_id,
@@ -338,6 +351,7 @@ async def process_feishu_event(
         relayed = await HandoffService(session, settings).relay_group_message(
             external_ref=event.thread_ref,
             sender_ref=event.sender_ref,
+            sender_union_id=event.sender_union_id,
             sender_name=sender_name,
             external_message_id=event.message_id,
             content=text or _message_placeholder(event.message_type),
@@ -361,7 +375,7 @@ async def process_feishu_event(
                     event.chat_id,
                     ticket.id,
                 )
-                metrics.incr("events_pending_group")
+                metrics.incr("events_pending_group", channel="feishu")
                 return
             if ticket.bind_status != TicketBindStatus.BOUND.value:
                 logger.info(
@@ -369,20 +383,20 @@ async def process_feishu_event(
                     event.chat_id,
                     ticket.id,
                 )
-                metrics.incr("events_pending_group")
+                metrics.incr("events_pending_group", channel="feishu")
                 return
 
         # 非文本消息：绑定群内按触发条件提示“暂不支持”。
         if event.message_type != "text":
             if not await _should_handle_event(service, event):
-                metrics.incr("events_ignored")
+                metrics.incr("events_ignored", channel="feishu")
                 return
             logger.info(
                 "收到非文本消息：message_id=%s type=%s",
                 event.message_id,
                 event.message_type,
             )
-            metrics.incr("events_unsupported")
+            metrics.incr("events_unsupported", channel="feishu")
             _schedule_receipt(settings, event.message_id)
             try:
                 await service.record_unsupported_message(
@@ -391,6 +405,7 @@ async def process_feishu_event(
                     external_ref=event.external_ref,
                     external_message_id=event.message_id,
                     message_type=event.message_type,
+                    sender_union_id=event.sender_union_id,
                     raw_payload={"message": raw_message},
                 )
             except ConversationHandedOffError:
@@ -410,6 +425,7 @@ async def process_feishu_event(
                 channel=event.channel,
                 external_ref=event.external_ref,
                 allow_create=allow_create,
+                union_id=event.sender_union_id,
             )
             logger.info(
                 "收到 /收集 指令：message_id=%s chat_id=%s sender=%s started=%s",
@@ -423,7 +439,7 @@ async def process_feishu_event(
             return
 
         if not await _should_handle_event(service, event):
-            metrics.incr("events_ignored")
+            metrics.incr("events_ignored", channel="feishu")
             return
 
         _schedule_receipt(settings, event.message_id)
@@ -437,6 +453,7 @@ async def process_feishu_event(
                     external_message_id=event.message_id,
                     event_time=event.event_time,
                     sender_ref=event.sender_ref,
+                    sender_union_id=event.sender_union_id,
                     sender_name=sender_name,
                     raw_payload={"message": raw_message},
                 ),
@@ -469,6 +486,7 @@ async def _should_handle_event(
     handled = await service.should_collect_owner_message(
         external_ref=event.external_ref,
         sender_ref=event.sender_ref,
+        sender_union_id=event.sender_union_id,
     )
     if not handled:
         logger.info(
@@ -508,6 +526,7 @@ async def _record_closed_notice(
         sender_ref=event.sender_ref,
         external_message_id=event.message_id,
         content=event.text or f"[暂不支持的消息类型：{event.message_type}]",
+        sender_union_id=event.sender_union_id,
         raw_payload={"message": raw_message},
     )
     if recorded:
@@ -529,6 +548,7 @@ async def _record_handoff_notice(
         sender_ref=event.sender_ref,
         external_message_id=event.message_id,
         content=event.text or _message_placeholder(event.message_type),
+        sender_union_id=event.sender_union_id,
         raw_payload={"message": raw_message},
     )
     if recorded:
@@ -558,14 +578,17 @@ async def _process_card_action(payload: dict, settings: Settings) -> dict | None
 
     conversation_id = value.get("conversation_id")
     action_name = value.get("action")
-    operator = (event.get("operator") or {}).get("open_id")
+    operator_info = event.get("operator") or {}
+    operator = operator_info.get("open_id")
+    operator_union_id = operator_info.get("union_id")
     logger.info(
-        "收到卡片操作：action=%s conversation=%s operator=%s",
+        "收到卡片操作：action=%s conversation=%s operator=%s union=%s",
         action_name,
         conversation_id,
         operator,
+        operator_union_id,
     )
-    if not conversation_id or not action_name or not operator:
+    if not conversation_id or not action_name or not (operator or operator_union_id):
         return None
 
     card_update: dict | None = None
@@ -574,11 +597,17 @@ async def _process_card_action(payload: dict, settings: Settings) -> dict | None
         if conversation is None:
             logger.info("忽略卡片操作：会话不存在 conversation=%s", conversation_id)
             return None
-        if conversation.owner_user_id != operator:
+        is_owner = is_conversation_owner(
+            conversation,
+            user_id=operator,
+            union_id=operator_union_id,
+        )
+        if action_name != "select_feature" and not is_owner:
             logger.info(
-                "忽略非发起人的卡片操作：conversation=%s operator=%s action=%s",
+                "忽略非发起人的卡片操作：conversation=%s operator=%s union=%s action=%s",
                 conversation_id,
                 operator,
+                operator_union_id,
                 action_name,
             )
             return None
@@ -599,13 +628,76 @@ async def _process_card_action(payload: dict, settings: Settings) -> dict | None
 
         service = ConversationService(session, settings)
         try:
-            if (
+            if action_name == "select_feature":
+                source_turn_id = value.get("source_turn_id")
+                feature_key = value.get("feature_key")
+                selection_token = value.get("selection_token")
+                resource_id = value.get("resource_id")
+                status = value.get("status")
+                if (
+                    not isinstance(source_turn_id, str)
+                    or not feature_key
+                    or not isinstance(selection_token, str)
+                    or not selection_token
+                    or (resource_id is not None and not isinstance(resource_id, str))
+                    or status not in (None, "ACTIVE", "DEPRECATED", "UNKNOWN")
+                ):
+                    return status_card(
+                        "选择未生效", "候选信息不完整，请重新提问。", template="orange"
+                    )
+                source_turn = await session.get(Turn, source_turn_id)
+                if (
+                    source_turn is None
+                    or source_turn.conversation_id != conversation_id
+                ):
+                    return status_card(
+                        "选择未生效",
+                        "原澄清轮次不存在，请重新提问。",
+                        template="orange",
+                    )
+                duplicate = await session.scalar(
+                    select(Turn.id).where(
+                        Turn.conversation_id == conversation_id,
+                        Turn.client_request_id == selection_request_ref(selection_token),
+                    )
+                )
+                if duplicate is not None:
+                    card_update = status_card(
+                        "已提交选择",
+                        "该特征已提交，请等待查询结果；无需重复点击。",
+                        template="green",
+                    )
+                else:
+                    await service.ask(
+                        user_id=operator or operator_union_id or "",
+                        payload=AskRequest(
+                            question=FEATURE_SELECTION_QUESTION,
+                            conversation_id=conversation_id,
+                            channel=conversation.channel,
+                            external_ref=conversation.external_ref,
+                            sender_ref=operator,
+                            sender_union_id=operator_union_id,
+                            feature_selection=FeatureSelectionRequest(
+                                feature_key=feature_key,
+                                resource_id=resource_id or None,
+                                status=status,
+                                selection_token=selection_token,
+                            ),
+                        ),
+                    )
+                    card_update = status_card(
+                        "已提交选择",
+                        "已按所选特征继续查询，结果会在本线程回复。",
+                        template="green",
+                    )
+            elif (
                 action_name == "resolve_confirm"
                 and conversation.channel == ChannelType.FEISHU_GROUP.value
             ):
                 # 工单群关单：只由空闲卡片点击触发；工单 RESOLVED、会话 CLOSED。
                 ticket = await TicketGroupService(session, settings).close_by_card(
-                    conversation.id
+                    conversation.id,
+                    resolved_by=operator_union_id or operator,
                 )
                 card_update = status_card(
                     "已标记解决"
@@ -616,10 +708,11 @@ async def _process_card_action(payload: dict, settings: Settings) -> dict | None
                 )
             elif action_name == "resolve_confirm":
                 await service.resolve(
-                    user_id=operator,
+                    user_id=operator or operator_union_id or "",
                     conversation_id=conversation_id,
                     payload=ConversationResolveRequest(close_ticket=True),
                     csat_in_place=True,
+                    union_id=operator_union_id,
                 )
                 # 不新建满意度卡片消息：直接把原卡片替换成评分卡。
                 if conversation.csat_score is not None:
@@ -644,9 +737,10 @@ async def _process_card_action(payload: dict, settings: Settings) -> dict | None
                 if isinstance(score, int) and 1 <= score <= 5:
                     try:
                         await service.submit_csat(
-                            user_id=operator,
+                            user_id=operator or operator_union_id or "",
                             conversation_id=conversation_id,
                             payload=CsatSubmitRequest(score=score),
+                            union_id=operator_union_id,
                         )
                     except AppError as exc:
                         # 重复提交/过期不报错，卡片统一更新为最终状态，避免反复点击。
@@ -673,6 +767,21 @@ async def _process_card_action(payload: dict, settings: Settings) -> dict | None
             else:
                 logger.info("未知卡片操作：%s", action_name)
                 return None
+        except FeatureSelectionError as exc:
+            await session.rollback()
+            return status_card("选择未生效", exc.message, template="orange")
+        except AppError as exc:
+            if action_name == "select_feature":
+                await session.rollback()
+                return status_card("选择未生效", exc.message, template="orange")
+            logger.warning(
+                "卡片业务操作失败：%s action=%s error=%s",
+                conversation_id,
+                action_name,
+                exc,
+            )
+            await session.rollback()
+            return None
         except Exception as exc:  # noqa: BLE001
             logger.warning("卡片操作失败：%s action=%s error=%s", conversation_id, action_name, exc)
             await session.rollback()

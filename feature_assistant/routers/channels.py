@@ -106,11 +106,11 @@ async def feishu_events(request: Request) -> dict:
         try:
             result = await process_feishu_event(payload, settings)
         except Exception as exc:
-            metrics.incr("events_failed")
+            metrics.incr("events_failed", channel="feishu")
             logger.exception("飞书事件落库失败，返回 500 等待重试")
             raise AppError("飞书事件处理失败，请重试", status_code=500) from exc
         return card_action_response(result) if result is not None else {"code": 0}
     finally:
         metrics.observe(
-            "feishu_ack_ms", (time.perf_counter() - started) * 1000
+            "feishu_ack_seconds", time.perf_counter() - started, channel="feishu"
         )

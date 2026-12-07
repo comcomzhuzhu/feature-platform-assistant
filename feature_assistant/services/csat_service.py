@@ -95,8 +95,8 @@ async def submit_csat(
     conversation.csat_score = score
     conversation.csat_comment = comment
     conversation.csat_submitted_at = now
-    metrics.incr("csat_submitted")
-    metrics.observe("csat_score", score)
+    metrics.incr("csat_submitted", channel=conversation.channel)
+    metrics.observe("csat_score", score, channel=conversation.channel)
     await session.flush()
 
 

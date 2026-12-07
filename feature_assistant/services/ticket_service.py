@@ -5,7 +5,7 @@
 ``PENDING`` 工单默认不对外展示，绑定后才可见。
 """
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from feature_assistant.common.errors import AppError
@@ -25,7 +25,10 @@ class TicketService:
             await self._session.scalars(
                 select(Ticket)
                 .where(
-                    Ticket.owner_user_id == user_id,
+                    or_(
+                        Ticket.owner_user_id == user_id,
+                        Ticket.requester_union_id == user_id,
+                    ),
                     Ticket.bind_status == TicketBindStatus.BOUND.value,
                 )
                 .order_by(Ticket.created_at.desc())
@@ -41,7 +44,10 @@ class TicketService:
         ticket = await self._session.scalar(
             select(Ticket).where(
                 Ticket.id == ticket_id,
-                Ticket.owner_user_id == user_id,
+                or_(
+                    Ticket.owner_user_id == user_id,
+                    Ticket.requester_union_id == user_id,
+                ),
                 Ticket.bind_status == TicketBindStatus.BOUND.value,
             )
         )

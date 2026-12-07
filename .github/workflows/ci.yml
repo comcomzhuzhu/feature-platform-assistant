@@ -1,0 +1,70 @@
+name: CI
+
+# 门禁口径见 docs/DESIGN.md §14.5：ruff + pytest + L2 权威目录评测。
+# L1 检索评测依赖 Milvus 与 knowledge_base，GitHub 托管 runner 无法提供，
+# 由 eval-l1.yml 在自托管 runner 上执行。
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  lint:
+    name: Ruff
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: python -m pip install --upgrade pip
+      - run: pip install -r requirements-dev.txt
+      - name: Ruff 检查
+        run: ruff check ai_service feature_assistant tests datasets
+
+  test:
+    name: Pytest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - run: python -m pip install --upgrade pip
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      # pytest 使用临时 SQLite + 真实 Alembic 迁移建表，不连接 PostgreSQL。
+      - name: 全量测试
+        run: pytest -q
+
+  eval-l2:
+    name: L2 权威目录评测
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - run: python -m pip install --upgrade pip
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      # L2 无模型依赖、可离线、确定性；用例 ID 为 C01–C10。
+      - name: 目录编排评测
+        run: pytest tests/test_catalog_eval.py -v

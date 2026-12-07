@@ -1,11 +1,12 @@
 # HANDOFF：dewu 特征平台助手
 
-> 交接时间：2026-11-26（第 2 次交接）
+> 初始交接：2026-11-26（第 2 次交接）；最近更新：2026-12-07
 > 项目路径：`D:\pyproject\dewu-feature-platform-assistant`
 > 当前状态：骨架 + Alembic + 自动化测试 + 数据模型 v2（6 表）+ 飞书事件接入/回答投递 +
 > **工单群绑定（Phase 1–3）+ 空闲单卡关单 + 失败自动转人工 + 一致性/并发加固 +
-> Turn 输入快照 + 飞书生命周期/体验**；
-> 网页转人工/双向桥接与 CSAT 为 P2 旧链路；真实检索、SSO 尚未接入。
+> Turn 输入快照 + 飞书生命周期/体验 + 独立 AI-Service + 真实 RAG/模型链路**；
+> 2026-12-07 用户反馈真实部署的飞书联调评测已跑通、初步体验正常；知识覆盖、召回质量、
+> 复杂多轮/跨线程语义与完整卡片/权限场景仍需持续评测。网页转人工/双向桥接与 CSAT 为 P2 旧链路；SSO 尚未对接。
 > 本文用途：把「已定结论、待办、后续替换点」一次性交接给下一个会话/下一位开发者。代码是最终事实，本文与代码冲突时以代码为准。
 
 ## 0. 如何接手
@@ -53,10 +54,12 @@ python -m feature_assistant.main
 8. `README.md`：目标、边界、接口示例、文档地图
 9. 本文 `docs/HANDOFF.md`：已定结论、待办、替换点
 10. `AGENTS.md`：协作规范（写代码前必读）
-11. `feature_assistant/schemas.py`：数据契约（含 Citation / AssistantReply）
-12. `feature_assistant/models/models.py`：6 张表（DESIGN §6 已落库）
-13. `feature_assistant/services/run_service.py`：收集窗口 / 租约 / attempt / 结算
-14. `feature_assistant/services/answer_service.py` + `infrastructure/`：AI 接入点
+11. `feature_assistant/schemas/__init__.py`：数据契约（含 Citation / AssistantReply）
+12. `feature_assistant/schemas/agent_runtime.py` + `ai_service/contracts/agent.py`：Agent 双端契约
+13. `feature_assistant/models/models.py`：6 张表（DESIGN §6 已落库）
+14. `feature_assistant/services/run_service.py`：收集窗口 / 租约 / attempt / 结算
+15. `feature_assistant/services/agent_client.py` + `ai_service/`：跨服务 Agent 执行
+16. `feature_assistant/services/answer_service.py` + `infrastructure/`：检索与模型接入点
 
 ## 1. 已定结论
 
@@ -128,7 +131,9 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
 - 成功：写回答消息（web `SENT`，飞书 `PENDING` 待渠道发送）+ citations，run `SUCCEEDED`，turn `COMPLETED`。
 - 失败：run `FAILED`；`attempt_no < max_attempts` 时新建下一次 run（`available_at` 退避），否则 turn `FAILED`。
 - 生成后校验：空回答、引用不在本次检索结果中 → 抛错，按失败流程处理。
-- 当前模型与检索都是占位：回答固定为「【占位回答】...」，`citations` 恒为 `[]`。
+- 早期「模型与检索均为占位、citations 恒空」的结论已过时：当前由独立 AI-Service 调用
+  外部 RAG 与 OpenAI 兼容模型，证据经 claim 校验后写入 citations；只有显式配置
+  `MODEL_PROVIDER=placeholder` 时才不生成事实答案。详见 §1.9–§1.12。
 
 ### 1.6 API 与安全边界
 
@@ -141,8 +146,8 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
 - 另提供会话列表/详情、轮次详情、工单列表/详情（只读、只展示 BOUND）；全部校验资源归属（跨用户 404）。
 - `POST /api/v1/internal/feishu/ticket-groups/bind`：特征平台机器人建群回调，服务间 HMAC 签名
   （`X-Service-Name/Timestamp/Nonce/Signature`，默认 300 秒偏差、600 秒 nonce 去重）。
-- 鉴权为本地占位：`X-User-Id` 请求头，缺省 `dev-user`；`AUTH_MODE=disabled` 时固定 `dev-user`。
-- **任何传入的 X-User-Id 都会被信任，仅限本地开发**，上线前必须替换。
+- 身份支持 `dev_header`、`disabled` 与 JWT（HS256）；生产模板默认 `jwt`，真实 SSO 尚未对接。
+- `dev_header` 信任 `X-User-Id`，仅限受控内网/鉴权网关后；公网直接暴露前必须切换 JWT 或网关鉴权。
 - CORS 使用显式 `CORSMiddleware` 导入与配置，已用预检请求验证。
 
 ### 1.7 早期参考项目缺陷规避（模型 v2 已不沿用其结构）
@@ -172,7 +177,7 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
   失败重试与重试间隔、租约过期重领、资源归属校验、迁移与模型一致性、启动 schema 检查。
 - `alembic upgrade head` -> `downgrade base` -> `upgrade head` 往返成功。
 - 未迁移启动会快速失败并明确提示 `alembic upgrade head`；迁移后启动、提问、worker 结算正常。
-- 故障注入中的真实重试/租约过期已由测试覆盖（进程内），但未做多进程并发争抢验证。
+- 故障注入中的真实重试/租约过期已由测试覆盖（单进程），但未做多进程并发争抢验证。
 - 沙箱内 SQLite 文件 DDL 会报 `no such table`（标准库 `sqlite3` 最小用例可复现），属沙箱文件系统限制；
   启动服务与跑测试需在沙箱外执行。
 
@@ -215,7 +220,8 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
 - 新增迁移 `9a3c7f1b2d4e`：会话解决/提醒/CSAT 字段，消息桥接目标字段。
 - 新增 `services/handoff_service.py`、`csat_service.py`、`reminder_service.py`、`channels/feishu/cards.py`。
 - `python -m pytest`：**53 passed**；`ruff` 全绿；`upgrade -> downgrade base -> upgrade` 与 `alembic check` 通过。
-- 未做：飞书测试企业联调，卡片 JSON 与 `card.action.trigger` 的真实字段仍需核验。
+- 早期「未做飞书测试企业联调」的结论已被后续进展取代：2026-12-07 用户反馈基础联调评测
+  已跑通、初步体验正常；卡片按钮全场景、权限异常与复杂会话仍需补充验收。
 
 **2026-11-26 第 8 轮（一致性加固）：**
 
@@ -268,7 +274,7 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
 - 收到消息异步加 `OK` 表情回执；第一次失败且还会重试时发“正在重试”提示。
 - AI 回答改为卡片（摘要 + 正文 + 引用 + 有帮助/没帮助）；新增 `messages.feedback`
   （迁移 `f1a3b5c7d9e2`），卡片回调仅发起人可写。
-- 新增 `/api/v1/metrics` 进程内计数；`finish` 记录 run/turn/attempt/耗时日志。
+- 新增 `/api/v1/metrics` 进程内计数；`finish_attempt` 记录 run/turn/attempt/耗时日志。
 - `python -m pytest`：**83 passed**；`ruff` 全绿；迁移往返与 `alembic check` 通过。
 
 **2026-11-27 第 13 轮（飞书体验细化）：**
@@ -392,6 +398,86 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
 - 删除 `POST /api/v1/tickets` 与 `PATCH /api/v1/tickets/{id}/status`；工单列表/详情只读且只展示 BOUND。
 - 测试 **111 passed**；`ruff` 全绿。未在真实租户联调回调签名与卡片渲染。
 
+### 1.9 Agent Runtime / 独立 AI-Service（2026-12-03）
+
+- 新增独立部署单元 `ai_service/`：`POST /v1/agent/execute`、`/healthz`、Phase Driver、规则意图、静态 Workflow、具名工具、Claim×Evidence 校验。
+- 契约唯一真源 `ai_service/contracts/agent.py`；`feature_assistant/schemas/agent_runtime.py` 只重导出，`AgentOutcome.outcome_type` 与 `runs.outcome_type` 同名。
+- 事件跨服务：AI-Service 以 NDJSON `POST /internal/v1/agent/events` 上报，Session Service 逐条落库并在 COMMIT 后返回 ack；`GET /internal/v1/agent/runs/{run_id}/lease` 提供取消/租约检查。
+- 内部接口统一 `Authorization: Bearer INTERNAL_SERVICE_TOKEN`；生产环境缺失 token 拒绝启动。
+- 新增迁移 `e1a2b3c4d5f6`：`run_events` / `answer_claims` / `claim_citations` / `handoff_outbox`，以及 `runs` / `citations` 扩展。
+- `RunService.finish_attempt` 与 `mark_dispatched`：lease fencing、outcome/failure 二选一、终态事件、HANDOFF outbox；旧 `RunService.finish` 已删除。
+- Worker 只调用 `HttpAgentServiceClient`，不再 import `AgentDriver`、不再直接写 `run_events`；超时/5xx 不重发同一 attempt，等待租约收敛；`200` 但响应不符合契约按 `AgentServiceProtocolError` 不可重试结算。
+- AI-Service 不导入任何 `feature_assistant.*` 模块（配置/时间工具/检索端口自有）；事件端点拒绝已终结 attempt 的迟到事件，租约过期由 Session 写 `RUN_FAILED`/`RUN_CANCELLED` 权威终态事件。
+- execute 入口先读取租约快照，核对 `run/turn/conversation/attempt` 归属；不一致返回 `422 REQUEST_IDENTITY_MISMATCH`，`active=false`/租约不可用直接按 `LEASE_INVALID`/`LEASE_CHECK_UNAVAILABLE` 失败收敛，不进入 Driver。
+- 最终文案服务端渲染：ANSWER 只拼接已验证 claims，非白名单 closing 丢弃；DEGRADED/DECLINE/HANDOFF 使用固定模板并忽略模型自由文案；`[S#]`/URL 被移除。finish 前校验 `source_type` 枚举与列宽。
+- handoff outbox 用 `PROCESSING + attempts` 做 fencing；旧执行者晚到的成功/失败不会覆盖新执行者。事件端点增加总字节上限与固定 payload 字段校验。
+- 生产启动拒绝空值/`CHANGE_ME_*` 的 `INTERNAL_SERVICE_TOKEN`、`JWT_SECRET`、`DATABASE_URL`，并强制 `JWT_ISSUE_ENABLED=false`；`list_events` 仍是内部读取，用户投影白名单待后续。
+- 证据门禁：`Evidence` 含 `source_type/visibility`；事实 claim 必须有稳定 `source_version`，`RESTRICTED` 不进入回答；Session 注入 `permission_codes`/`allowed_source_types`，`citations` 按证据元数据落库，不再用 `UNVERSIONED`/固定 `INTERNAL`。
+- 开关：`AGENT_HANDOFF_ENABLED=false`、`AGENT_SEARCH_KNOWLEDGE_ENABLED=false`；`search_knowledge` disabled 时 Driver 稳定返回 DEGRADED。
+- 未接入真实结构化模型/RAG，也未做生产端到端验证；`EXISTENCE`、`FEATURE_GAP`、`FEATURE_CHANGE` 在 MVP 拒绝。
+
+### 1.10 特征消歧与失败评测候选（2026-12-05）
+
+- knowledge_base 增加名称 NFKC/点号/表前缀规范化、`feature_id/display_name/status/feature_key`、候选聚合和显式 key 硬过滤；旧 Milvus 集合必须换新名称重建，不能原地兼容。
+- AI-Service 只对精确名称/别名命中的真实候选消歧：多 key/resource、ACTIVE+DEPRECATED 冲突、非历史意图下的唯一 DEPRECATED 均在事实生成前 CLARIFY；冲突展开为两个状态选项，历史问法只用 DEPRECATED 证据。唯一候选二次严格过滤，选择首轮即严格过滤，status 与资源白名单均不能被绕过。
+- Session 用 `INTERNAL_SERVICE_TOKEN` 派生 HMAC 选择 token（默认 600 秒），绑定会话/原 turn/用户/候选摘要；无新迁移。选择恢复原问题，以受控 JSON 存 Message.raw_payload，并经 ClaimedRun/AgentRequest 传给 Driver。
+- Web 通过 turn 详情获取候选和 token，再提交 `feature_selection`；飞书使用最多 5 个按钮的候选卡。重复选择按 token 摘要幂等，非原提问人/伪造/过期/跨会话被拒绝；Web 只使用认证 user_id，不信任请求体 sender_ref。基础飞书问答与 PostgreSQL 链路后续已跑通，但候选按钮全场景与复杂歧义样本仍需专项验收。
+- 新增只读 `feature_assistant.cli.export_eval_candidates`：导出 DEGRADED/CLARIFY/HANDOFF/DOWN 等轨迹，脱敏、规则预分类、JSONL PENDING；不是自动标准答案或完整评测平台。
+- 2026-12-05 Qoder 评审整改（详见 `discuss/20261205-qoder-review-remediation.md`）：状态冲突固定顺序展开、导出候选与检索摘要字段对齐、诊断接口掩码选择 token、AI-Service 补 `clean_text` 空值语义、`candidate_count` 纳入事件校验、token 移除 `CONFLICT`、发起人优先排序不再把 NULL 当发起人、`sender_union_id` 长度校验、`tickets.requester_union_id` 索引迁移 `a1c2d3e4f5b6`。
+- 当时实测：Ruff 全绿；沙箱外完整 `pytest` **420 passed / 0 failed**；`alembic heads` 单 head。
+  此后真实 PostgreSQL / Milvus / 飞书基础问答已在部署环境跑通，但复杂歧义选择与质量评测仍待补。
+
+### 1.11 平铺版全链路部署包（2026-12-07）
+
+- 新增 `deploy/build_deploy_zip.py`：在开发机读取同级 `D:\pyproject\knowledge_base` 的最小特征检索源码，
+  生成平铺 zip `dist/feature-assistant-deploy-20261207.zip`；部署机不再需要 knowledge_base 仓库。
+- 根 `docker-compose.yml` 新增可选 `feature-rag` 服务（端口 8009，`docker-compose.rag.yml`），
+  默认 `RAG_MODE=external`：Linux 只跑 app/ai-service/db，RAG 在 Windows GPU 或其它外部服务；
+  只有 `RAG_MODE=builtin` 才构建 CPU 版 feature-rag。
+- 根 `deploy.sh` 改为全链路：校验 `.env.production` → external 模式只构建 app/ai-service 并检查
+  外部 RAG `/health`；builtin 模式构建 feature-rag 并校验 Milvus/BGE；随后启动并校验版本。
+  `PG_DATA_DIR` 默认沿用 `/opt/feature-assistant/pgdata`。
+- 新增根 `verify.sh`：RAG `/retrieve` → Web 提问 → 轮询回答；按 `RAG_MODE` 选择外部 URL 或本机 8009；
+  使用 `X-User-Id`，仅适合 `AUTH_MODE=dev_header`。
+- `.env.production.example` 新增 `INTERNAL_SERVICE_TOKEN`、`RAG_MODE`、外部 RAG/Milvus/BGE、
+  `PG_DATA_DIR`、`KB_LOG_DIR` 等配置；缺项或占位值时 `deploy.sh` 直接失败并列出。
+- 打包与 Shell 语法已校验；`ruff` 全绿，当时沙箱外 `pytest` **449 passed**。
+  后续用户已在真实 Linux + Windows RAG 环境完成飞书基础联调；本机仍未执行 Docker 构建。
+
+### 1.12 真实链路修复、日志与飞书初步验收（2026-12-07）
+
+- 修复真实 RAG 返回带时区 `observed_at` 写 PostgreSQL timestamp 列导致的 `DataError`，
+  契约统一归一化为 naive UTC；沙箱外完整 `pytest` **451 passed**。见
+  `discuss/20261207-evidence-observed-at-utc.md`。
+- Alembic `fileConfig` 改为 `disable_existing_loggers=False`，避免进程内迁移禁用应用 logger；
+  完整 `pytest` **450 passed**。见 `discuss/20261207-alembic-logging-fix.md`。
+- 增加 `question_accepted`、Session→AI HTTP、`agent_start/intent/feature_resolution`、
+  `rag_http_*`、`claim_validation`、`degraded` 等关键日志；`verify.sh` 改走内部诊断并给出
+  `VERDICT`。部署脚本兼容 `.env.production` / `.env.product` / `.env.product.txt`。
+- Windows RAG 入口支持 `RAG_ENV_FILE` 共享部署 env 中的集合/token 等配置；
+  `RAG_MILVUS_URL` / `RAG_BGE_*` 与 Linux builtin 的 Milvus/BGE 值分离。
+- **用户反馈：飞书联调评测已调通，初步体验没有问题。** 该反馈代表基础链路可用，不代表
+  检索准确率、知识覆盖率或全部交互场景已验收。
+- 待定位样本：“有没有用户分享特征 / 分享视频的”被合并为一轮后返回统一降级文案。
+  当前没有该 run 的 RAG/诊断证据，不能归因于消息粘性、召回或无数据。排查步骤见
+  `discuss/20261207-feishu-e2e-retrieval-triage.md`。
+- 现行群聊会话边界是工单群 `chat_id`，不是 `chat_id:thread_root`；不同线程共享会话与最近
+  10 轮历史，但 RAG query 不自动使用历史改写。是否需要线程级隔离待产品确认。
+
+### 1.13 可观测与评测评审（2026-12-07，未改代码）
+
+- 完成可观测与评测两侧现状评审，缺口清单与规范已固化到 `docs/DESIGN.md` §13、§14；
+  完整评审见 `discuss/20261207-observability-review-and-spec.md` 与
+  `discuss/20261207-eval-system-review-and-spec.md`。本轮**未改代码**。
+- 可观测结论：事件/诊断 API 已成熟（`agent-run-observability` 规格 R1–R4 评审通过），
+  缺口集中在**指标层**——`GET /api/v1/metrics` 无鉴权、指标单实例重启清零、无有界维度、
+  AI-Service 侧无指标、无跨 run 聚合。
+- 评测结论：**只覆盖检索层**（`check_retrieval.py` 26 条 + `smoke_retrieval.py` 25 条），
+  Agent 端到端、权威目录、SOP 三层零覆盖；无 CI；数据大部分合成；无相关性阈值；
+  质量指标（Recall@k / 引用正确率 / faithfulness）只有文档没有实现；无模型与集合版本锁。
+- 已明确分层：L1 检索（已有）/ L2 权威目录（缺失，可离线）/ L3 Agent 端到端（缺失，需固定模型）/
+  L4 SOP（缺失，依赖 KB 支持 `source_type=SOP`）。L1/L2 必须无模型依赖且进 CI 门禁。
+
 ## 2. 待办
 
 ### P0（下一轮优先）
@@ -400,12 +486,14 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
    - 明确每类来源的 `source_type`、稳定 `source_id`、`title`、`doc_version` 取值口径。
    - 飞书文档版本如何定（docx revision / 人工维护版本号）需拍板。
    - 产出：知识源清单 + 引用元数据规范 + 增量更新方式。
-2. **接入真实检索**
-   - 实现 `RetrievalProvider`，返回 `list[Citation]`，每条必须有 `doc_version`。
-   - 建议先做「飞书文档 + 历史工单」两类，再扩答疑记录/代码/接口文档。
-3. **接入真实模型** —— 已完成 provider 装配
-   - 已实现 `OpenAICompatibleChatModel`；配置 `MODEL_PROVIDER=openai_compatible` + `MODEL_API_KEY` 即可。
-   - 剩余：按实际模型服务补超时/错误分类压测；真实检索仍需接入。
+2. **提升真实检索质量（接入已完成）**
+   - 当前 HttpRagRetrieval 已连接独立 Milvus 特征集合，返回带版本/来源/可见性的证据。
+   - 剩余：针对真实失败样本评估 query 构造、同义词/别名、合并消息噪声、scope/status/trust
+     过滤和知识覆盖；先补标注集，不以单个“未核实”case 直接判定无数据。
+   - 知识源登记、飞书文档/历史工单增量同步与稳定版本口径仍待实现。
+3. **真实模型稳定性（provider 已接通）**
+   - 已实现 OpenAI 兼容结构化 DraftBuilder，并完成真实模型 + RAG 的飞书基础问答。
+   - 剩余：按实际模型服务补超时/限流/错误分类与输出合格率观察；placeholder 不用于事实答案验收。
 4. **引用强制策略（需拍板）**
    - 口径类回答是否必须至少一条 citation；无引用时是拒答、降级提示，还是自动建工单。
    - 建议：无引用时明确提示「无法确认」，并允许一键转工单。
@@ -439,34 +527,82 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
    - 剩余：飞书渠道接入层、真实检索/模型、PostgreSQL 验证。
 
 9. **飞书工单群模型改造（2026-12-02 Phase 1–3 已实施；P0）**
-   - 工单群 = 工单 = 会话 1:1；飞书路径由值班群的「特征平台机器人」建群，回调本服务传入 `chat_id` + 提问者 `open_id`；本服务收到回调即绑定。
+   - 工单群 = 工单 = 会话 1:1；飞书路径由值班群的「特征平台机器人」建群，回调本服务传入 `chat_id` + 提问者 `union_id/open_id/name` + 值班 `union_id` 名单 + 精确建群时间；本服务收到回调即绑定。`union_id` 是跨应用识别依据，`open_id` 仅保留审计/兼容。
    - 先落 `PENDING` 工单；回调、群事件、首条消息按 `chat_id` 收敛到同一工单，不允许各建一个；`summary` 保持非空，PENDING 写占位值。
    - 没有工单绑定的群不建会话；删除任意顶层消息懒创建和群聊 `/收集` 新建会话。
    - 不做兜底绑定：AI 助手只出现在工单群（部署前提），owner 只来自回调，不从群消息推断。
-   - 工单群读全群消息：绑定 owner 所有消息都接收，其他成员必须 @ 才响应；`im:message.group_msg` 已具备并实测可用。
+   - 工单群读全群消息：requester 所有消息都接收，值班同学及其他成员必须 @ 才响应；值班 `union_id` 只记录、不免 @；`im:message.group_msg` 已具备并实测可用。
+   - 身份贯通：消息与卡片回调解析 `union_id`，`conversations.owner_union_id`、`tickets.requester_union_id/name`、`messages/turn_messages.sender_union_id` 落库；历史 NULL 回退 open_id，不做回填。迁移 `f6b7c8d9e0a1` 仅 DDL；工单只读接口支持按 requester union_id 查询。
    - 关单只保留空闲「是否解决」卡片，点击「已解决」关单；删除 owner 文字命令关单；无点击不自动关单；群解散/被移出仍关单。
    - CSAT 保留代码与字段但默认开关关闭；角色区分留到后续。
    - 迁移仅 DDL，不处理历史工单；网页聊天窗与转人工整体 P2。
-   - 详见 `discuss/20261202-ticket-group-binding-design.md`（取代 20261129 多渠道设计稿，旧稿已归档）。
+   - 详见 `discuss/20261202-ticket-group-binding-design.md`（取代 20261129 多渠道设计稿，旧稿已归档）与 `discuss/20261205-ticket-requester-union-identity.md`（union 身份增量）。
+   - 基础飞书问答已在真实环境跑通；仍需覆盖：bot1/bot2 同主体与两侧 `chat_id` 一致性、
+     消息/卡片事件的 `union_id`、全部按钮、权限异常、群生命周期和跨线程语义。
+
+10. **信任边界（2026-12-05 Qoder 评审，待决策；未改代码）**
+    - 事件入口 fail-open：明文事件不做签名校验、`FEISHU_VERIFICATION_TOKEN` 为空即跳过校验；生产校验不要求 token/encrypt key，也不拒绝 `auth_mode=dev_header`。是否改为 fail-closed（要求 token 或 encrypt key 至少其一、长连接模式不挂 HTTP 事件路由）需拍板。
+    - 工单只读接口在 `dev_header` 下「填入目标 union_id 即可列出其已绑定工单」；是否收紧为仅 `owner_user_id` 或要求网关/JWT 映射需拍板。
+    - `POST /api/v1/chat/messages` 接受 `channel=feishu_group` + 自报 `sender_ref/sender_union_id`，知道 `chat_id` 即可向已绑定工单群会话写消息并触发 run；拒绝非 web 渠道 / 要求 owner / 仅网关限制三选一需拍板（会改接口语义与现有测试）。
+    - `is_conversation_owner` 回退不对称：会话有 union 而事件无 union 时静默回退 open_id；是否收紧需确认对旧事件与历史会话的影响。
+    - 依据：`review/20261205-qoder-union-identity-and-disambiguation-review.md` 与 `discuss/20261205-qoder-review-remediation.md` §5。
+
+11. **可观测与评测补齐（2026-12-07；P0 已实施，规范见 `docs/DESIGN.md` §13/§14）**
+    - **已做（2026-12-07）**：`GET /api/v1/metrics` 加内部 token 鉴权；指标命名与单位归一
+      （`feishu_ack_ms` → `feishu_ack_seconds`）；指标 API 改为带**有界维度**
+      （`channel` / `outcome_type` / `model` / `prompt_version`，未登记维度键直接报错），
+      `snapshot()` 改为序列列表、比率跨维度求和；新增 L2 权威目录评测
+      `tests/test_catalog_eval.py`（C01–C10，含 404/5xx/401/超时不得当作「特征不存在」）；
+      L1 报告补 `version_lock`（缺 `collection` / `source_version` 即 `reproducible=false`）；
+      新增 `.github/workflows/ci.yml`（ruff + pytest + L2）与 `eval-l1.yml`（自托管 L1 门禁）。
+      实测：ruff 通过，`pytest -q` **464 passed**。变更记录见
+      `discuss/20261207-observability-and-eval-implementation.md`。
+    - **破坏性变更**：`metrics.incr/observe` 签名加 `**labels`；`snapshot()` 的
+      `counters` / `timings` 由字典改为序列列表。指标端点现在**需要内部 token**，
+      原无鉴权调用会返回 401。
+    - 可观测剩余 P0：AI-Service 侧补模型调用指标（耗时、token、失败率）。
+    - 可观测 P1：引入时序库承接指标（进程内仅作导出源）；配置告警与跨 run 聚合查询；
+      真实 E2E 验证。
+    - 评测剩余 P0：L1 门禁需自托管 runner（标签 `kb-milvus`）与仓库变量
+      `KB_RETRIEVAL_BASE_URL` / `FEATURE_CHUNKS_COLLECTION` / `FEATURE_SOURCE_VERSION`，
+      当前未实跑；`last_smoke_report.json` 为旧产物、无 `version_lock`，需重跑。
+    - 评测 P1：实现 L1 指标聚合（Recall@k、过滤正确率、歧义正确率）；积累 50–100 条真实脱敏
+      样本并人工标注；建 L3 端到端录制回放评测；KB 支持 `source_type=SOP` 后建 L4 评测。
+    - 依据：`discuss/20261207-observability-review-and-spec.md`、
+      `discuss/20261207-eval-system-review-and-spec.md`、
+      `discuss/20261207-observability-and-eval-implementation.md`。
 
 ### P1
 
-10. **身份与角色**：SSO/JWT 替换 dev header；补算法/产品/客服/管理员角色与工单权限。
+10. **身份与角色**：JWT（HS256）encode/decode 与本地签发端点已实现；剩余 SSO 签发对接、算法/产品/客服/管理员角色与工单权限、资源级 ACL。
 11. **工单闭环**：客服侧列表、领取、回复、关闭；与轮次/回答关联展示；自动建单策略。
 12. **测试** —— 已完成基础覆盖
     - `pytest + pytest-asyncio + httpx`，临时 SQLite（仅测试）+ 真实 Alembic 迁移建表，不污染运行库。
-    - 已覆盖（41 个）：消息/事件幂等、COLLECTING 合并、会话串行、attempt 重试/退避、
+    - 已覆盖（281 个，2026-12-04 实测）：消息/事件幂等、COLLECTING 合并、会话串行、attempt 重试/退避、
       租约 EXPIRED、web 作废、引用校验/落库、工单状态机、归属、飞书发起人免@/多人标注/
-      结束与 /收集/投递、会话生命周期、迁移一致性、CORS。
-    - 剩余：多进程并发争抢、飞书加密事件与卡片、PostgreSQL 回归。
+      结束与 /收集/投递、会话生命周期、迁移一致性、CORS；Agent Runtime 契约/双端 schema、导入边界、
+      NDJSON 边界、跨服务 execute/事件/租约、finish 分支、outbox、证据安全门禁与迁移往返。
+    - 2026-12-05 新增特征规范化之外的 Driver 消歧、HMAC token、Web/飞书选择和评测导出定向测试；
+      因沙箱限制，新增 DB 流程测试用内存 SQLite 而非 Alembic，完整数量不能与旧 281 直接相加宣称全量通过。
+    - 2026-12-05 沙箱外完整 `pytest`：420 passed / 0 failed（含 Qoder 整改新增回归）。
+    - 2026-12-07 沙箱外完整 `pytest`：451 passed（`observed_at` 修复记录）。
+    - 剩余：多进程并发争抢、飞书卡片全场景和 PostgreSQL 专项回归（含绑定 `FOR UPDATE` 与导出查询计划）。
 13. **并发约束**：同一用户 ACTIVE 会话唯一、提交幂等键，随模型 v2 落地。
 14. **会话生命周期**：关闭/超时策略随 ConversationStatus ACTIVE/RESOLVED/CLOSED 落地。
 
 ### P2
 
 15. worker 从轮询换消息队列；保留领取/结算语义。
-16. 可观测性：结构化日志、步骤级轨迹（按需新增 run_steps）、失败率、引用命中率、工单转化率。
-17. 限流、审计、知识源权限继承（不同用户可见文档范围可能不同）。
+16. 可观测性 —— 排障闭环已补基础，聚合监控仍待做
+    - 已完成（2026-12-05）：内部 `GET /internal/v1/agent/diagnostics?run_id=...|trace_id=...`；
+      校验 FAIL/REPAIRED/DEGRADED、模型 usage/耗时、RAG 过滤/coverage/候选摘要事件；trace header。
+    - 剩余：统一结构化日志采集、跨 run 聚合、引用命中率/修复成功率/误拒率/工单转化率指标、
+      Prometheus/OTel 与告警；如需按模型/时间大规模查询，再评估 `run_steps` 或指标存储，当前不预建表。
+    - 诊断接口使用共享内部 token，不是 admin 用户角色；不得暴露公网。真实双服务与飞书基础链路已跑通；
+      下一步用内部诊断接口批量导出失败样本，统计 RAG 无命中、过滤、模型与 claim 校验原因。
+17. **失败轨迹评测闭环**：只读脱敏 JSONL 导出已实现；下一步在有 PostgreSQL 只读权限的环境导出真实样本，
+    人工抽查脱敏并补 `expected_answer/human_labels`，积累 50–100 条后再做 Recall@5/引用正确性回放。
+18. 限流、审计、知识源权限继承（不同用户可见文档范围可能不同）。
 
 ## 3. 后续替换点（按文件）
 
@@ -478,9 +614,9 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
 | `feature_assistant/common/settings.py`（`model_provider` / `retrieval_provider`，约 L47-48） | 仅 `placeholder` 字面量 | 扩展枚举与配置 | 新配置项同步写入 `.env.example` |
 | `feature_assistant/services/auth.py`（`resolve_current_user`，约 L15）、`dependencies.py`（`get_current_user`，约 L18） | dev header | 公司 SSO/JWT/网关身份，补角色 | 路由层依赖 `CurrentUser`，尽量不改路由 |
 | `feature_assistant/infrastructure/db.py`（`init_db`） | schema 存在性 + `alembic_version` 与 head 一致性检查，不做建表 | 如需更细的列/索引校验可扩展 | 启动失败信息必须保留迁移指令 |
-| `feature_assistant/worker/run_worker.py`（`RunWorker`，约 L20） | 进程内轮询 | 队列消费者 | 复用 `RunService.claim_next` / `finish` |
+| `feature_assistant/worker/run_worker.py`（`RunWorker`，约 L20） | 单进程轮询 + 调用独立 AI-Service | 队列消费者 | 复用 `RunService.claim_next` / `finish_attempt` |
 | `feature_assistant/models/models.py` | 模型 v2（6 表 + 部分唯一索引）已落库 | run_steps、知识源登记表按需迁移新增 | 不为未使用功能预建表 |
-| `feature_assistant/schemas.py`（`Citation`） | 已含来源/版本/score | 可扩 `section`、`effective_date` | 与 `citations` 快照字段保持一致 |
+| `feature_assistant/schemas/__init__.py`（`Citation`） | 已含来源/版本/score | 可扩 `section`、`effective_date` | 与 `citations` 快照字段保持一致 |
 | `channels/feishu/` | 事件回调（含加密/验签）、长连接、触发判定、回复投递、提醒/满意度卡片与卡片回调已实现 | 流式更新 | 落库后 ACK、`message_id` 去重、reply 到线程 |
 
 ## 4. 注意事项与已知坑
@@ -492,9 +628,10 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
 - **PowerShell 5 中文**：手工测试时请求体需用 UTF-8 字节并声明 `charset=utf-8`，否则中文会变成 `?`；控制台显示乱码不代表库内错误，可用 Python 直接读库核对。
 - `.venv/` 已存在并装好依赖，已被 `.gitignore` 忽略；是否随项目保留由负责人决定。
 - `data/` 为空目录，迁移与启动会生成数据库；不要提交数据库文件。
-- 当前 worker 在 API 进程内，单实例假设；多实例部署前必须先补 CAS 之外的并发验证与唯一约束。
+- 当前 worker 在 API 进程内，单实例假设；AI-Service 是独立容器但仍单实例。多实例部署前必须先补并发验证与唯一约束。
 - 飞书未配置应用凭据时回答与卡片停留在 `PENDING`；HTTP 加密/验签已支持（`FEISHU_ENCRYPT_KEY`），流式更新尚未实现。
-- 交互卡片 JSON 与 `card.action.trigger` 结构按开放平台文档实现，**尚未在测试企业联调核验**。
+- 交互卡片 JSON 与 `card.action.trigger` 已通过真实租户基础联调；不同按钮、过期 token、
+  非发起人点击与异常回调仍需逐项覆盖，不能以基础问答成功代替全部卡片验收。
 - 转人工桥接依赖通知卡片发送成功并把返回的 message_id 写入 `handoff_ref`；发送失败时工单已建但消息暂不能转投。
 - 自动转人工后 web 与群聊都暂停 AI；群聊发送 `/收集` 可恢复。未配置 `FEISHU_HANDOFF_CHAT_ID` 时 web 转人工只建工单、不发群卡片；群聊在当前群提示。
 - 工单群绑定回调 nonce 缓存为进程内字典，多实例部署前需换共享缓存或粘性路由；
@@ -509,10 +646,15 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
   否则会对所有群的首条非 @ 消息创建会话。
 - 事件入口二选一：默认 HTTP 回调需公网 Request URL；`FEISHU_LONG_CONNECTION_ENABLED=true`
   改用长连接，无需公网入口。长连接线程为守护线程，随进程退出而断开；飞书后台需把订阅方式切到「长连接」。
-- `run_steps`、`knowledge_sources` / `knowledge_documents` 尚未建表；接轨迹观测/真实检索时迁移新增。
+- `run_steps`、`knowledge_sources` / `knowledge_documents` 尚未建表；当前排障事件复用 `run_events.payload`，只有需要独立步骤表/聚合查询时才新增迁移。
 - 值班同学读取会话的权限未实现：当前按 `owner_user_id` 严格归属。
-- 回答上下文取最近 10 轮完整问答，尚未实现 token 预算与旧轮摘要压缩。
-- 占位回答不区分问题类型；工单分类为独立枚举。
+- 回答上下文取同一会话最近 10 轮完整问答，尚未实现 token 预算与旧轮摘要压缩；
+  群聊会话按 `chat_id` 而非 `thread_root` 隔离，不同线程会共享历史与 FIFO 队列。
+- RAG 检索 query 只用本轮 `merged_question` 和显式 `feature_ref`，不会自动利用历史改写 query；
+  追问中的省略表达可能召回不足。是否增加受控 query 改写需结合真实失败样本评估。
+- 无 RAG 命中只代表当前资料未能核实；`coverage.complete=false`，不能据此断言特征不存在。
+  存在性肯定/否定需要启用权威目录并满足完整 coverage；RAG 不能替代该结论。
+- 工单分类为独立枚举；早期占位回答逻辑已被 AI-Service 的确定性降级/claims 渲染取代。
 - 项目无 CI 配置。
 
 ## 5. 关键文件索引
@@ -521,7 +663,12 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
 feature_assistant/app.py                     应用装配、CORS、lifespan、worker 启停
 feature_assistant/main.py                    启动入口
 feature_assistant/dependencies.py            身份、会话、服务依赖
-feature_assistant/schemas.py                 API 与领域数据契约
+feature_assistant/schemas/__init__.py        API 与领域数据契约
+ai_service/app.py                            独立 AI-Service execute 入口与鉴权
+ai_service/runtime/driver.py                 Phase Driver / 预算 / 取消
+ai_service/event_sink.py                     NDJSON EventSink + durable ack
+feature_assistant/routers/internal_agent.py  NDJSON 事件接收与租约查询
+feature_assistant/services/agent_client.py   Worker → AI-Service HTTP 客户端
 feature_assistant/common/settings.py         配置与 provider 开关
 feature_assistant/common/errors.py           AppError -> HTTP 状态码
 feature_assistant/models/models.py           6 张表（模型 v2）

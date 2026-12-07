@@ -1,0 +1,2 @@
+﻿特征名,特征ID,中文名,别名,特征含义,单位,数据类型,统计粒度,统计窗口,来源表,来源字段,加工逻辑,负责人,业务域,资源ID,状态,可信等级,可见范围,更新时间,资料版本,文档链接,数据来源标记
+pay_amount,,归因支付金额（营销）,"活动支付金额,归因GMV",支付金额（营销归因域）：经营销活动归因模型认定由该活动带来的支付金额，采用末次点击归因，可能与交易域订单实付金额不一致。,元,"DECIMAL(18,2)",活动,,dwd_marketing_attribution_di,attributed_pay_amount,按 campaign_id 汇总末次点击归因的订单实付金额；跨活动不重复归因。,owner_marketing,marketing,dwd_marketing_attribution_di,ACTIVE,trusted,INTERNAL,2026-12-01T00:00:00Z,v1,,SYNTHETIC-仅用于检索联调-非真实业务口径

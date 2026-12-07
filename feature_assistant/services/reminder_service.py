@@ -10,7 +10,7 @@
 import json
 from datetime import datetime
 
-from sqlalchemy import func, select, update
+from sqlalchemy import case, false, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from feature_assistant.channels.feishu.cards import resolution_check_card
@@ -81,7 +81,7 @@ class ReminderService:
             )
             if conversation is None:
                 continue
-            target = await self._reply_target(conversation.id)
+            target = await self._reply_target(conversation)
             if target is None:
                 continue
             processed += 1
@@ -110,16 +110,29 @@ class ReminderService:
         await self._session.commit()
         return processed
 
-    async def _reply_target(self, conversation_id: str) -> str | None:
-        """回复到最后一条入站消息；工单群没有线程根，直接回复群消息。"""
+    async def _reply_target(self, conversation: Conversation) -> str | None:
+        """回复到发起人的最后一条入站消息，没有则回退全局最后一条。
+
+        只对已知发起人身份生成比较条件：值为 NULL 时 ``== None`` 会编译成
+        ``IS NULL``，历史消息会被全部排到「发起人」位，使优先排序失效。
+        """
+        owner_conditions = []
+        if conversation.owner_user_id:
+            owner_conditions.append(Message.sender_ref == conversation.owner_user_id)
+        if conversation.owner_union_id:
+            owner_conditions.append(
+                Message.sender_union_id == conversation.owner_union_id
+            )
+        owner_match = or_(*owner_conditions) if owner_conditions else false()
         return await self._session.scalar(
             select(Message.external_message_id)
             .where(
-                Message.conversation_id == conversation_id,
+                Message.conversation_id == conversation.id,
                 Message.direction == MessageDirection.INBOUND.value,
                 Message.external_message_id.is_not(None),
             )
             .order_by(
+                case((owner_match, 0), else_=1),
                 func.coalesce(Message.event_time, Message.created_at).desc(),
                 Message.created_at.desc(),
             )

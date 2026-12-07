@@ -69,6 +69,8 @@ class Conversation(Base):
     )
     external_ref: Mapped[str | None] = mapped_column(String(128), index=True)
     owner_user_id: Mapped[str] = mapped_column(String(64), index=True)
+    # 飞书群聊优先用 union_id 识别发起人；web / 历史数据为空时回退 owner_user_id。
+    owner_union_id: Mapped[str | None] = mapped_column(String(64), index=True)
     status: Mapped[str] = mapped_column(
         String(20), default=ConversationStatus.ACTIVE.value, index=True
     )
@@ -190,7 +192,9 @@ class Message(Base):
         String(20), default=MessageDirection.INBOUND.value, index=True
     )
     sender_type: Mapped[str] = mapped_column(String(20), default=SenderType.USER.value)
+    # sender_ref 为应用内 open_id；sender_union_id 用于跨应用发起人识别与审计。
     sender_ref: Mapped[str | None] = mapped_column(String(64), index=True)
+    sender_union_id: Mapped[str | None] = mapped_column(String(64), index=True)
     sender_name: Mapped[str | None] = mapped_column(String(128))
     external_message_id: Mapped[str | None] = mapped_column(String(128))
     # 飞书事件自带的消息时间；用于乱序到达时按真实发生顺序合并。
@@ -239,6 +243,7 @@ class TurnMessage(Base):
     )
     position: Mapped[int] = mapped_column(Integer, default=1)
     sender_ref: Mapped[str | None] = mapped_column(String(64))
+    sender_union_id: Mapped[str | None] = mapped_column(String(64))
     sender_name: Mapped[str | None] = mapped_column(String(128))
     excerpt: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
@@ -257,6 +262,13 @@ class Run(Base):
         ),
         Index("ix_runs_status_available", "status", "available_at"),
         Index("ix_runs_locked_until", "locked_until"),
+        Index(
+            "uq_runs_execution_request",
+            "execution_request_id",
+            unique=True,
+            sqlite_where=text("execution_request_id IS NOT NULL"),
+            postgresql_where=text("execution_request_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: new_id("run"))
@@ -277,6 +289,14 @@ class Run(Base):
     model: Mapped[str | None] = mapped_column(String(80))
     prompt_tokens: Mapped[int | None] = mapped_column(Integer)
     completion_tokens: Mapped[int | None] = mapped_column(Integer)
+    # Agent Runtime 扩展：trace 跨 attempt 稳定；execution marker 保证同 attempt 只投递一次。
+    trace_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    execution_dispatched_at: Mapped[datetime | None] = mapped_column(DateTime)
+    execution_request_id: Mapped[str | None] = mapped_column(String(64))
+    lease_token: Mapped[str | None] = mapped_column(String(64))
+    outcome_type: Mapped[str | None] = mapped_column(String(24))
+    handoff_reason: Mapped[str | None] = mapped_column(Text)
+    diagnostics: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     citations: Mapped[list["Citation"]] = relationship(
@@ -323,10 +343,17 @@ class Ticket(Base):
         ForeignKey("messages.id", ondelete="SET NULL"), index=True
     )
     # PENDING 工单尚未确定 owner；BOUND 后绑定且不再变更。
+    # owner_user_id 保留回调中的 open_id，用于内部兼容与审计；
+    # 飞书跨应用身份判定以 requester_union_id 为准。
     owner_user_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    requester_union_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    requester_name: Mapped[str | None] = mapped_column(String(128))
+    # 值班同学名单只用于审计/展示；值班同学非 @ 机器人时不免 @。
+    oncall_union_ids: Mapped[list[str] | None] = mapped_column(JSON)
     # 工单群绑定：一个 chat_id 一张工单，绑定后才有 Conversation。
     chat_id: Mapped[str | None] = mapped_column(String(128))
     group_name: Mapped[str | None] = mapped_column(String(200))
+    group_created_at: Mapped[datetime | None] = mapped_column(DateTime)
     bind_status: Mapped[str] = mapped_column(
         String(20), default=TicketBindStatus.PENDING.value, index=True
     )
@@ -367,4 +394,127 @@ class Citation(Base):
     url: Mapped[str | None] = mapped_column(String(1024))
     rank: Mapped[int] = mapped_column(Integer, default=1)
     score: Mapped[float | None] = mapped_column(Float)
+    # Agent Runtime 证据快照扩展；旧数据在迁移中回填 LEGACY_* 值，不推定公开。
+    evidence_kind: Mapped[str] = mapped_column(String(30), default="LEGACY")
+    visibility: Mapped[str] = mapped_column(String(30), default="LEGACY_UNKNOWN")
+    trust: Mapped[str] = mapped_column(String(20), default="UNVERIFIED")
+    observed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    tool_call_id: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class RunEvent(Base):
+    """Run 事件追加表：Session Service 是唯一持久化所有者。
+
+    ``seq`` 在 turn 范围内单调递增（跨 attempt），是用户可见投影的唯一顺序；
+    ``(run_id, client_seq)`` 用于诊断 attempt 内缺口。本表不是第二套状态机，
+    Run / Attempt 的权威状态仍由 ``runs`` 维护。
+    """
+
+    __tablename__ = "run_events"
+    __table_args__ = (
+        Index("uq_run_events_run_client_seq", "run_id", "client_seq", unique=True),
+        Index("uq_run_events_turn_seq", "turn_id", "seq", unique=True),
+        Index("ix_run_events_turn_seq", "turn_id", "seq"),
+        Index("ix_run_events_run_client_seq", "run_id", "client_seq"),
+        Index("ix_run_events_type_created", "event_type", "created_at"),
+    )
+
+    event_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    turn_id: Mapped[str] = mapped_column(
+        ForeignKey("turns.id", ondelete="CASCADE"), index=True
+    )
+    run_id: Mapped[str] = mapped_column(
+        ForeignKey("runs.id", ondelete="CASCADE"), index=True
+    )
+    attempt_no: Mapped[int] = mapped_column(Integer)
+    client_seq: Mapped[int] = mapped_column(Integer)
+    seq: Mapped[int] = mapped_column(Integer)
+    event_type: Mapped[str] = mapped_column(String(40))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class AnswerClaim(Base):
+    """最终回答的结构化 claim；与 run 的最终 assistant message 同属 finish 事务。"""
+
+    __tablename__ = "answer_claims"
+    __table_args__ = (
+        Index("uq_answer_claims_run_claim", "run_id", "claim_id", unique=True),
+        Index("uq_answer_claims_run_position", "run_id", "position", unique=True),
+        Index("ix_answer_claims_run_position", "run_id", "position"),
+        Index("ix_answer_claims_kind", "kind"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: new_id("claim"))
+    run_id: Mapped[str] = mapped_column(
+        ForeignKey("runs.id", ondelete="CASCADE"), index=True
+    )
+    claim_id: Mapped[str] = mapped_column(String(64))
+    kind: Mapped[str] = mapped_column(String(32))
+    text: Mapped[str] = mapped_column(Text)
+    position: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class ClaimCitation(Base):
+    """Claim 与 citation（证据快照）的多对多关系。"""
+
+    __tablename__ = "claim_citations"
+    __table_args__ = (
+        Index(
+            "uq_claim_citations_claim_citation",
+            "answer_claim_id",
+            "citation_id",
+            unique=True,
+        ),
+        Index("ix_claim_citations_citation", "citation_id"),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(64), primary_key=True, default=lambda: new_id("cc")
+    )
+    answer_claim_id: Mapped[str] = mapped_column(
+        ForeignKey("answer_claims.id", ondelete="CASCADE"), index=True
+    )
+    citation_id: Mapped[str] = mapped_column(
+        ForeignKey("citations.id", ondelete="CASCADE")
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class HandoffOutbox(Base):
+    """HANDOFF 副作用的可靠 outbox；finish 事务只写意图，事务外执行转人工。
+
+    MVP ``agent_handoff_enabled=false`` 时不插入任何记录。
+    """
+
+    __tablename__ = "handoff_outbox"
+    __table_args__ = (
+        Index("ix_handoff_outbox_status_available", "status", "available_at"),
+        Index("ix_handoff_outbox_status_locked", "status", "locked_until"),
+        Index("ix_handoff_outbox_conversation_created", "conversation_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(64), primary_key=True, default=lambda: new_id("houtbox")
+    )
+    idempotency_key: Mapped[str] = mapped_column(String(160), unique=True)
+    run_id: Mapped[str] = mapped_column(
+        ForeignKey("runs.id", ondelete="CASCADE"), unique=True
+    )
+    turn_id: Mapped[str] = mapped_column(
+        ForeignKey("turns.id", ondelete="CASCADE"), index=True
+    )
+    conversation_id: Mapped[str] = mapped_column(
+        ForeignKey("conversations.id", ondelete="CASCADE"), index=True
+    )
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(16), default="PENDING", index=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    available_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime)
+    ticket_id: Mapped[str | None] = mapped_column(String(64))
+    last_error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)

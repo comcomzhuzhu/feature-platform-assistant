@@ -1,0 +1,2 @@
+﻿特征名,特征ID,中文名,别名,特征含义,单位,数据类型,统计粒度,统计窗口,来源表,来源字段,加工逻辑,负责人,业务域,资源ID,状态,可信等级,可见范围,更新时间,资料版本,文档链接,数据来源标记
+user_click_cnt_1d,,用户近1天点击次数,"点击次数,用户点击量",用户点击次数（日汇总表口径）：取自用户日汇总表的近 1 天点击次数，仅覆盖登录用户并已过滤机器流量。,次,BIGINT,user_id,1d,dws_user_click_1d,user_id,直接读取用户日汇总表的 click_cnt_1d；该表只统计登录用户，且已过滤机器流量。,owner_behavior,user_behavior,dws_user_click_1d,ACTIVE,trusted,INTERNAL,2026-12-01T00:00:00Z,v1,,SYNTHETIC-仅用于检索联调-非真实业务口径

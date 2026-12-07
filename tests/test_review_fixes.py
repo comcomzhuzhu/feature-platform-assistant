@@ -24,8 +24,16 @@ from feature_assistant.models.enums import (
     MessageStatus,
     SenderType,
 )
-from feature_assistant.models.models import Conversation, Message, Run, Ticket, Turn
+from feature_assistant.models.models import (
+    Conversation,
+    HandoffOutbox,
+    Message,
+    Run,
+    Ticket,
+    Turn,
+)
 from feature_assistant.schemas import AssistantReply, Citation
+from feature_assistant.services.handoff_outbox_service import HandoffOutboxService
 from feature_assistant.services.run_service import RunService
 
 
@@ -58,6 +66,7 @@ def test_effective_lease_covers_model_timeout() -> None:
 async def test_lease_exhausted_escalates_to_handoff(
     client: AsyncClient, ask, claim
 ) -> None:
+    settings = get_settings().model_copy(update={"agent_handoff_enabled": True})
     asked = await ask("租约耗尽是否转人工？")
     claimed = await claim()
     assert claimed is not None
@@ -67,14 +76,24 @@ async def test_lease_exhausted_escalates_to_handoff(
             update(Run)
             .where(Run.id == claimed.run_id)
             .values(
-                attempt_no=get_settings().max_attempts,
+                attempt_no=settings.max_attempts,
                 locked_until=utcnow() - timedelta(seconds=1),
             )
         )
         await session.commit()
 
     async with SessionFactory() as session:
-        assert await RunService(session, get_settings()).expire_stale_runs() == 1
+        assert await RunService(session, settings).expire_stale_runs() == 1
+
+    async with SessionFactory() as session:
+        outbox = await session.scalar(
+            select(HandoffOutbox).where(HandoffOutbox.run_id == claimed.run_id)
+        )
+        assert outbox is not None and outbox.status == "PENDING"
+        assert outbox.payload["summary"].startswith("AI 执行超时")
+
+    async with SessionFactory() as session:
+        assert await HandoffOutboxService(session, settings).run_once() == 1
 
     async with SessionFactory() as session:
         conversation = await session.get(Conversation, asked["conversation_id"])
@@ -84,6 +103,37 @@ async def test_lease_exhausted_escalates_to_handoff(
         turn = await session.get(Turn, asked["turn_id"])
     assert conversation is not None and conversation.handoff_at is not None
     assert ticket is not None and ticket.status == "OPEN"
+    assert turn is not None and turn.status == "FAILED"
+
+
+async def test_lease_exhausted_without_handoff_switch_only_fails(
+    client: AsyncClient, ask, claim
+) -> None:
+    settings = get_settings()
+    asked = await ask("租约耗尽但开关关闭")
+    claimed = await claim()
+    assert claimed is not None
+
+    async with SessionFactory() as session:
+        await session.execute(
+            update(Run)
+            .where(Run.id == claimed.run_id)
+            .values(
+                attempt_no=settings.max_attempts,
+                locked_until=utcnow() - timedelta(seconds=1),
+            )
+        )
+        await session.commit()
+
+    async with SessionFactory() as session:
+        assert await RunService(session, settings).expire_stale_runs() == 1
+
+    async with SessionFactory() as session:
+        assert (await session.scalars(select(HandoffOutbox))).all() == []
+        assert (await session.scalars(select(Ticket))).all() == []
+        conversation = await session.get(Conversation, asked["conversation_id"])
+        turn = await session.get(Turn, asked["turn_id"])
+    assert conversation is not None and conversation.handoff_at is None
     assert turn is not None and turn.status == "FAILED"
 
 

@@ -109,7 +109,7 @@
 
 ## 7. 渠道与并发语义
 
-- 群聊：线程级会话（`chat_id:thread_root`）、线程级 COLLECTING 窗口、跨用户不作废、同会话排队。
+- 群聊：当前为工单群级会话（`chat_id`）与群级 COLLECTING 窗口，跨用户不作废、同会话排队；`thread_ref` 仅用于回复/转人工定位。若未来改为线程级会话，必须同步修改唯一索引、状态机与本文/DESIGN。
 - web：单人单活跃会话，latest-wins（旧轮次 `SUPERSEDED`）。
 - 同一会话最多一个 `RUNNING` 轮次；`QUEUED` 按 FIFO 领取。
 - 渠道入口 3 秒内 ACK，生成一律异步；飞书事件按 `message_id` 幂等。
@@ -127,5 +127,6 @@
 
 | 日期 | 原因 |
 | --- | --- |
+| 2026-12-07 | 纠正群聊会话口径：当前实现与 DESIGN 均为工单群 `chat_id` 级会话/收集窗口，`thread_ref` 不拆分会话；线程级改造需另行评审 |
 | 2026-11-27 | 运行时统一 PostgreSQL：默认连接串、依赖与文档切换到 asyncpg；SQLite 仅保留给 pytest 临时库 |
 | 2026-11-26 | 首版：参考 dewu-generative-recall 的 AGENTS 规范，建立目录边界、DoD、文档与环境规范 |

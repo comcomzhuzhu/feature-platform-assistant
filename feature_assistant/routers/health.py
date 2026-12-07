@@ -1,12 +1,13 @@
 """健康检查与轻量指标。"""
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from sqlalchemy import text
 
 from feature_assistant import __version__
 from feature_assistant.common import metrics
 from feature_assistant.common.settings import get_settings
 from feature_assistant.dependencies import SessionDep
+from feature_assistant.routers.internal_agent import require_internal_token_dependency
 
 router = APIRouter(tags=["health"])
 
@@ -28,7 +29,13 @@ async def healthz(session: SessionDep) -> dict[str, object]:
     }
 
 
-@router.get("/api/v1/metrics")
+@router.get(
+    "/api/v1/metrics",
+    dependencies=[Depends(require_internal_token_dependency)],
+)
 async def metrics_snapshot() -> dict[str, object]:
-    """进程内计数、时延与比率快照；单实例、重启清零。"""
+    """进程内计数、时延与比率快照；单实例、重启清零。
+
+    与诊断接口同级保护：指标会暴露业务量与运行状况，不裸露在公网。
+    """
     return metrics.snapshot()

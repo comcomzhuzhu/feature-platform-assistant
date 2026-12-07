@@ -1,0 +1,2 @@
+﻿特征名,特征ID,中文名,别名,特征含义,单位,数据类型,统计粒度,统计窗口,来源表,来源字段,加工逻辑,负责人,业务域,资源ID,状态,可信等级,可见范围,更新时间,资料版本,文档链接,数据来源标记
+risk_label_v2,F_RISK_LABEL_V2,风险标签v2（待确认）,"风险等级v2,风控标签",风险标签 v2（待确认）：拟根据用户近 30 天退款、拒收与投诉行为生成风险等级；阈值和标签枚举尚未由风控负责人确认，不能作为正式风险结论。,,STRING,user_id,30d,dws_user_risk_label_v2,risk_level,草案：按退款率、拒收率和投诉次数加权分档；权重未确认。,owner_risk_pending,risk,dws_user_risk_label_v2,ACTIVE,unverified,INTERNAL,2026-12-01T00:00:00Z,draft-待确认,,SYNTHETIC-仅用于检索联调-非真实业务口径

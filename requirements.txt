@@ -6,6 +6,8 @@ asyncpg>=0.29.0
 pydantic>=2.7.0
 pydantic-settings>=2.3.0
 httpx>=0.27.0
+# web 身份令牌（HS256 encode/decode）。
+PyJWT>=2.8.0
 # 飞书 HTTP 回调加密事件解密（AES-256-CBC）。
 pycryptodome>=3.20.0
 # 飞书长连接（WebSocket）事件接收；webhook 模式不需要它也能运行。

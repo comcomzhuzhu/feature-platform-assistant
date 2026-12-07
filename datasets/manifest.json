@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "created_at": "2026-12-05",
+  "import_contract": {
+    "required_columns": [
+      "特征名",
+      "特征含义"
+    ],
+    "same_file_duplicate_primary_name": "导入失败；同名跨域/跨资源必须分文件",
+    "source_version": "由 --source-version 或整个文件 SHA-256 决定；资料版本列只进正文",
+    "collection": "/retrieve 要求集合已存在；首次正式导入会由导入器自动创建",
+    "suggested_collection": "kb_feature_chunks_evidence_20261205",
+    "adversarial_collection": "kb_feature_chunks_adversarial_20261205",
+    "source_version_arg": "dataset-20261205",
+    "dry_run": "python -m com.shizhuang.kb.feature_knowledge.import_data table <csv> --dry-run --source-version dataset-20261205",
+    "import_one": "python -m com.shizhuang.kb.feature_knowledge.import_data table <csv> --source-version dataset-20261205",
+    "retrieve_service": "com.shizhuang.kb.web.service.query_service，默认端口 8009",
+    "check": "python datasets/scripts/check_retrieval.py --base-url http://127.0.0.1:8009",
+    "known_observation": "R03 三段限定名的名称直查可能不命中；向量路与 AI-Service 二次规范化仍可能召回",
+    "no_relevance_threshold": "无关 query 也可能返回最近邻；空结果断言应使用不可能的 resource_ids"
+  },
+  "contract_checks": {
+    "normal_unique_feature_id": true,
+    "normal_feature_id_count": 21,
+    "same_file_duplicate_names": 0,
+    "origin": "EXPORT_SNAPSHOT",
+    "origin_in_csv": false
+  },
+  "layered_design": {
+    "doc": "discuss/20261205-feature-knowledge-layered-design.md",
+    "normal_csv_role": "口径证据层；状态/负责人/特征ID/来源表只作召回线索，不是权威事实",
+    "origin": "整批来源语义为 EXPORT_SNAPSHOT，但不写成 CSV 列；KB 尚未贯通 origin，AI-Service 对旧集合默认 EXPORT_SNAPSHOT，KB 实现后应由导入器写入",
+    "trust": "trust 表达内容可信度，与 origin 解耦；trusted 不代表权威目录",
+    "d6_no_versions": "正常数据同一 feature_id 只有一行；08/09 的 ACTIVE+DEPRECATED 已移到 adversarial_csv",
+    "storage_lineage": "存储类型/在线索引/上下游不进 CSV，归权威层；来源表/来源字段保留作线索",
+    "sop": "datasets/sop/feature_platform_sop.jsonl 是 SOP 独立集合种子；KB 尚无 source_type=SOP，不能导入当前 table 路径",
+    "catalog": "datasets/expected/catalog_resolve_responses.json 是伪接口响应样例；真实权威接口未实现"
+  },
+  "source_policy": {
+    "public": "UCI Online Retail 变量表中文转写，CC BY 4.0，仅字段定义",
+    "synthetic": "其余全部为合成数据，表名/负责人/ID 均虚构，不含内部资料"
+  },
+  "files": [
+    {
+      "file": "00_uci_online_retail_fields.csv",
+      "rows": 8,
+      "scenario": "真实公开字段字典锚点（UCI Online Retail，CC BY 4.0）"
+    },
+    {
+      "file": "01_trade_order.csv",
+      "rows": 4,
+      "scenario": "唯一精确命中 / 别名命中 / feature_key 硬过滤"
+    },
+    {
+      "file": "02_user_profile.csv",
+      "rows": 4,
+      "scenario": "用户域唯一命中 / 枚举与属性口径"
+    },
+    {
+      "file": "03_item_profile.csv",
+      "rows": 3,
+      "scenario": "商品域唯一命中 / 比率口径"
+    },
+    {
+      "file": "04_click_cnt_resource_event.csv",
+      "rows": 1,
+      "scenario": "同名跨资源歧义（同 key、不同 resource_id）"
+    },
+    {
+      "file": "05_click_cnt_resource_summary.csv",
+      "rows": 1,
+      "scenario": "同名跨资源歧义（同 key、不同 resource_id）"
+    },
+    {
+      "file": "06_pay_amount_trade.csv",
+      "rows": 1,
+      "scenario": "同名跨域歧义：交易域 pay_amount"
+    },
+    {
+      "file": "07_pay_amount_marketing.csv",
+      "rows": 1,
+      "scenario": "同名跨域歧义：营销归因域 pay_amount"
+    },
+    {
+      "file": "10_user_retention_deprecated.csv",
+      "rows": 1,
+      "scenario": "唯一 DEPRECATED：状态澄清与历史问法"
+    },
+    {
+      "file": "11_live_metrics.csv",
+      "rows": 2,
+      "scenario": "UNKNOWN 状态 / 直播域"
+    },
+    {
+      "file": "12_prefix_and_noise.csv",
+      "rows": 2,
+      "scenario": "三段限定名自动去前缀 / 未登记两段前缀保留 / 噪声名称"
+    },
+    {
+      "file": "13_unverified_metric.csv",
+      "rows": 1,
+      "scenario": "unverified 资料：只能转述为未确认讨论"
+    },
+    {
+      "file": "14_user_sequence_features.csv",
+      "rows": 6,
+      "scenario": "用户行为序列：点击/点赞/曝光/搜索/支付商品 ID 序列（数组类型，非聚合指标）"
+    }
+  ],
+  "adversarial_files": [
+    {
+      "file": "08_refund_rate_active.csv",
+      "rows": 1,
+      "scenario": "同身份状态冲突：退款率当前 ACTIVE 口径"
+    },
+    {
+      "file": "09_refund_rate_deprecated.csv",
+      "rows": 1,
+      "scenario": "同身份状态冲突：退款率旧 DEPRECATED 口径"
+    }
+  ],
+  "total_rows": 35,
+  "adversarial_total_rows": 2,
+  "raw_dictionary": "uci_online_retail_data_dictionary.csv"
+}

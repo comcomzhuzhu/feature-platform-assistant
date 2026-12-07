@@ -12,7 +12,7 @@
 
 import json
 
-from sqlalchemy import select
+from sqlalchemy import case, false, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from feature_assistant.channels.feishu.cards import handoff_card
@@ -37,7 +37,10 @@ from feature_assistant.schemas import (
     HandoffResponse,
     MessageDetail,
 )
-from feature_assistant.services.conversation_service import ConversationService
+from feature_assistant.services.conversation_service import (
+    ConversationService,
+    is_conversation_owner,
+)
 
 _ACTIVE_TICKET_STATUSES = (
     TicketStatus.OPEN.value,
@@ -132,6 +135,93 @@ class HandoffService:
         await self._session.flush()
         return ticket
 
+    async def apply_agent_handoff(
+        self,
+        *,
+        conversation_id: str,
+        turn_id: str,
+        summary: str,
+        reason: str | None = None,
+    ) -> Ticket:
+        """幂等执行 Agent HANDOFF 副作用。
+
+        调用方（handoff outbox）负责事务边界；本方法在同一事务内完成
+        建单/复用、置 handoff_at、写用户 handoff_notice，不投递外部 API。
+        """
+        conversation = await self._session.get(Conversation, conversation_id)
+        if conversation is None:
+            raise RuntimeError("会话不存在，无法执行转人工")
+        ticket = await self.escalate(
+            conversation,
+            summary=summary,
+            reason=reason,
+            source="Agent Runtime",
+        )
+        turn = await self._session.get(Turn, turn_id)
+        if turn is not None:
+            await self._add_agent_handoff_notice(conversation, turn, ticket)
+        return ticket
+
+    async def _initiator_reply_target(
+        self, conversation: Conversation, turn_id: str
+    ) -> str | None:
+        """取该轮次入站消息里发起人的第一条作为回复目标，没有则回退任意一条。
+
+        只对已知发起人身份生成比较条件：值为 NULL 时 ``== None`` 会编译成
+        ``IS NULL``，历史消息会被全部当成「发起人」，使优先排序失效。
+        """
+        owner_conditions = []
+        if conversation.owner_user_id:
+            owner_conditions.append(Message.sender_ref == conversation.owner_user_id)
+        if conversation.owner_union_id:
+            owner_conditions.append(
+                Message.sender_union_id == conversation.owner_union_id
+            )
+        owner_match = or_(*owner_conditions) if owner_conditions else false()
+        return await self._session.scalar(
+            select(Message.external_message_id)
+            .where(
+                Message.turn_id == turn_id,
+                Message.direction == MessageDirection.INBOUND.value,
+                Message.external_message_id.is_not(None),
+            )
+            .order_by(case((owner_match, 0), else_=1), Message.created_at)
+            .limit(1)
+        )
+
+    async def _add_agent_handoff_notice(
+        self, conversation: Conversation, turn: Turn, ticket: Ticket
+    ) -> None:
+        """outbox 成功后才告诉用户“已转人工”，与“建议转人工”区分。"""
+        now = utcnow()
+        is_web = conversation.channel == ChannelType.WEB.value
+        reply_target = None
+        if not is_web:
+            reply_target = await self._initiator_reply_target(conversation, turn.id)
+        self._session.add(
+            Message(
+                id=new_id("msg"),
+                conversation_id=conversation.id,
+                turn_id=turn.id,
+                direction=MessageDirection.OUTBOUND.value,
+                sender_type=SenderType.BOT.value,
+                sender_ref="bot",
+                sender_name="特征平台助手",
+                content_type=MessageContentType.TEXT.value,
+                content=(
+                    "抱歉，这个问题暂时没能生成回答，已转人工跟进"
+                    f"（工单 {ticket.id}）。负责的同学会尽快回复你。"
+                ),
+                status=(
+                    MessageStatus.SENT.value if is_web else MessageStatus.PENDING.value
+                ),
+                reply_external_message_id=reply_target,
+                raw_payload={"kind": "handoff_notice"},
+                created_at=now,
+                sent_at=now if is_web else None,
+            )
+        )
+
     # ------------------------------------------------------------------ 桥接
 
     async def relay_web_message(
@@ -179,6 +269,7 @@ class HandoffService:
         sender_name: str | None,
         external_message_id: str,
         content: str,
+        sender_union_id: str | None = None,
     ) -> bool:
         """飞书线程消息写回网页会话；返回是否命中转人工会话。"""
         conversation = await self._session.scalar(
@@ -205,7 +296,9 @@ class HandoffService:
             return True
 
         now = utcnow()
-        is_initiator = sender_ref == conversation.owner_user_id
+        is_initiator = is_conversation_owner(
+            conversation, user_id=sender_ref, union_id=sender_union_id
+        )
         # 发起人自己发到群里的内容仍记为入站；其他人的回复才是人工出站。
         self._session.add(
             Message(
@@ -218,6 +311,7 @@ class HandoffService:
                 ),
                 sender_type=SenderType.USER.value if is_initiator else SenderType.HUMAN.value,
                 sender_ref=sender_ref,
+                sender_union_id=sender_union_id,
                 sender_name=sender_name,
                 external_message_id=external_message_id,
                 content_type=MessageContentType.TEXT.value,
@@ -251,7 +345,7 @@ class HandoffService:
         conversation.handoff_at = utcnow()
         conversation.reminder_count = 0
         conversation.next_reminder_at = None
-        metrics.incr("handoffs_created")
+        metrics.incr("handoffs_created", channel=conversation.channel)
         cancelled = await ConversationService(
             self._session, self._settings
         ).cancel_open_turns(conversation.id, include_running=include_running)
@@ -282,15 +376,8 @@ class HandoffService:
                 continue
             reply_target = None
             if not is_web:
-                reply_target = await self._session.scalar(
-                    select(Message.external_message_id)
-                    .where(
-                        Message.turn_id == turn.id,
-                        Message.direction == MessageDirection.INBOUND.value,
-                        Message.external_message_id.is_not(None),
-                    )
-                    .order_by(Message.created_at)
-                    .limit(1)
+                reply_target = await self._initiator_reply_target(
+                    conversation, turn.id
                 )
             self._session.add(
                 Message(

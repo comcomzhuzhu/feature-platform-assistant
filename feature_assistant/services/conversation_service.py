@@ -7,12 +7,14 @@
 
 from datetime import timedelta
 import asyncio
+import logging
 import weakref
 
 from sqlalchemy import or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+from sqlalchemy.sql.elements import ColumnElement
 
 from feature_assistant.common import metrics
 from feature_assistant.common.errors import (
@@ -52,12 +54,45 @@ from feature_assistant.schemas import (
     TurnDetail,
 )
 from feature_assistant.services.csat_service import request_csat, submit_csat
+from feature_assistant.services.feature_selection import (
+    SelectionTokenClaims,
+    candidate_digest,
+    selection_request_ref,
+    verify_selection_token,
+)
+
+FEATURE_SELECTION_QUESTION = "我选择了上述特征，请继续回答原问题"
+logger = logging.getLogger(__name__)
 
 _OPEN_TURN_STATUSES = (
     TurnStatus.COLLECTING.value,
     TurnStatus.QUEUED.value,
     TurnStatus.RUNNING.value,
 )
+
+def is_conversation_owner(
+    conversation: Conversation,
+    *,
+    user_id: str | None,
+    union_id: str | None = None,
+) -> bool:
+    """判断操作人是否为发起人；缺少可比的 union 信息时回退 open_id。
+
+    新会话两侧都有 union_id 时只比较 union，避免跨应用 open_id 不同导致误判；
+    历史数据或旧事件缺 union 时仍可按原 open_id 工作。
+    """
+    if conversation.owner_union_id and union_id:
+        return conversation.owner_union_id == union_id
+    return bool(user_id) and conversation.owner_user_id == user_id
+
+
+def conversation_owner_filter(user_id: str) -> ColumnElement[bool]:
+    """API 资源归属条件：同时兼容 SSO/open_id 与飞书 union_id。"""
+    return or_(
+        Conversation.owner_user_id == user_id,
+        Conversation.owner_union_id == user_id,
+    )
+
 
 _ALLOWED_CONVERSATION_TRANSITIONS: dict[str, set[str]] = {
     ConversationStatus.ACTIVE.value: {
@@ -98,24 +133,103 @@ class ConversationService:
 
     async def ask(self, *, user_id: str, payload: AskRequest) -> AskResponse:
         """提交提问；同一会话在进程内串行，避免并发读升级写锁互相等待。"""
-        key = payload.external_ref or f"{payload.channel.value}:{payload.sender_ref or user_id}"
+        key = (
+            f"{ChannelType.WEB.value}:{user_id}"
+            if payload.channel == ChannelType.WEB
+            else payload.external_ref
+            or f"{payload.channel.value}:{payload.sender_ref or user_id}"
+        )
         async with _conversation_lock(key):
             return await self._ask_locked(user_id=user_id, payload=payload)
 
     async def _ask_locked(self, *, user_id: str, payload: AskRequest) -> AskResponse:
         channel = payload.channel.value
-        owner_id = (payload.sender_ref or user_id).strip()
+        # Web 的 sender_* 同样来自请求体，不能覆盖已认证身份或用于冒充 union。
+        owner_id = (
+            user_id.strip()
+            if payload.channel == ChannelType.WEB.value
+            else (payload.sender_ref or user_id).strip()
+        )
         question = payload.question.strip()
+        sender_union_id = (
+            payload.sender_union_id
+            if payload.channel != ChannelType.WEB.value
+            else None
+        )
 
         conversation = await self._resolve_conversation(
             owner_id=owner_id,
+            owner_union_id=sender_union_id,
             conversation_id=payload.conversation_id,
             channel=channel,
             external_ref=payload.external_ref,
             question=question,
+            allow_non_owner=payload.feature_selection is not None,
         )
+        if (
+            channel != ChannelType.FEISHU_GROUP.value
+            and sender_union_id
+            and conversation.owner_union_id is None
+            and is_conversation_owner(
+                conversation, user_id=owner_id, union_id=sender_union_id
+            )
+        ):
+            conversation.owner_union_id = sender_union_id
         if conversation.handoff_at is not None:
             raise ConversationHandedOffError()
+
+        selection = payload.feature_selection
+        if selection is None and payload.raw_payload:
+            # raw_payload 是客户端可提交的审计数据，绝不能注入服务端选择上下文。
+            safe_raw = {
+                key: value
+                for key, value in payload.raw_payload.items()
+                if key not in {"feature_selection", "selection_token"}
+            }
+            if len(safe_raw) != len(payload.raw_payload):
+                payload = payload.model_copy(update={"raw_payload": safe_raw})
+        if selection is not None:
+            # 无论 Web 是否自带请求号，同一 token 都使用稳定幂等键。
+            payload = payload.model_copy(
+                update={
+                    "client_request_id": selection_request_ref(
+                        selection.selection_token
+                    )
+                }
+            )
+
+        turn_question = question
+        message_question = question
+        if selection is not None:
+            # 先验签并核对候选，再处理幂等返回；旧 client_request_id 不能绕过校验。
+            turn_question, claims, effective_status = await self._validate_feature_selection(
+                conversation=conversation,
+                owner_id=owner_id,
+                union_id=sender_union_id,
+                payload=payload,
+            )
+            # Turn 保留原问题供 Agent 理解指代；入站 Message 是控制消息，
+            # 只保存不含 token 的受控选择，供 Worker 构造 AgentRequest。
+            message_question = FEATURE_SELECTION_QUESTION
+            safe_raw = {
+                key: value
+                for key, value in (payload.raw_payload or {}).items()
+                if key not in {"feature_selection", "selection_token"}
+            }
+            payload = payload.model_copy(
+                update={
+                    "raw_payload": {
+                        **safe_raw,
+                        "feature_selection": {
+                            "feature_key": selection.feature_key,
+                            "resource_id": selection.resource_id,
+                            "status": effective_status,
+                            "source_turn_id": claims.source_turn_id,
+                            "selection_ref": payload.client_request_id,
+                        },
+                    },
+                }
+            )
 
         duplicated = await self._find_duplicate(
             conversation_id=conversation.id,
@@ -139,13 +253,15 @@ class ConversationService:
         try:
             async with self._session.begin_nested():
                 if (
-                    channel == ChannelType.WEB.value
+                    selection is not None
+                    or channel == ChannelType.WEB.value
                     or self._settings.group_collect_seconds <= 0
                 ):
                     turn, message, run = await self._submit_immediately(
                         conversation=conversation,
                         owner_id=owner_id,
-                        question=question,
+                        question=turn_question,
+                        message_content=message_question,
                         payload=payload,
                         now=now,
                         supersede=channel == ChannelType.WEB.value,
@@ -154,7 +270,8 @@ class ConversationService:
                     turn, message, run = await self._collect(
                         conversation=conversation,
                         owner_id=owner_id,
-                        question=question,
+                        question=turn_question,
+                        message_content=message_question,
                         payload=payload,
                         now=now,
                     )
@@ -180,6 +297,17 @@ class ConversationService:
             conversation.reminder_count = 0
             conversation.last_reminded_at = None
         await self._session.flush()
+        logger.info(
+            "question_accepted channel=%s conversation=%s turn=%s run=%s "
+            "turn_status=%s question_chars=%s feature_selection=%s",
+            channel,
+            conversation.id,
+            turn.id,
+            run.id if run is not None else None,
+            turn.status,
+            len(turn_question),
+            selection is not None,
+        )
 
         return AskResponse(
             conversation_id=conversation.id,
@@ -193,7 +321,7 @@ class ConversationService:
         conversations = (
             await self._session.scalars(
                 select(Conversation)
-                .where(Conversation.owner_user_id == user_id)
+                .where(conversation_owner_filter(user_id))
                 .order_by(Conversation.last_active_at.desc())
             )
         ).all()
@@ -212,7 +340,7 @@ class ConversationService:
             )
             .where(
                 Conversation.id == conversation_id,
-                Conversation.owner_user_id == user_id,
+                conversation_owner_filter(user_id),
             )
         )
         if conversation is None:
@@ -230,7 +358,7 @@ class ConversationService:
             )
             .where(
                 Turn.id == turn_id,
-                Conversation.owner_user_id == user_id,
+                conversation_owner_filter(user_id),
             )
         )
         if turn is None:
@@ -247,7 +375,7 @@ class ConversationService:
                     Message.id == message_id,
                     Message.external_message_id == message_id,
                 ),
-                Conversation.owner_user_id == user_id,
+                conversation_owner_filter(user_id),
             )
             .limit(1)
         )
@@ -308,7 +436,7 @@ class ConversationService:
         conversation = await self._session.scalar(
             select(Conversation).where(
                 Conversation.id == conversation_id,
-                Conversation.owner_user_id == user_id,
+                conversation_owner_filter(user_id),
             )
         )
         if conversation is None:
@@ -344,6 +472,7 @@ class ConversationService:
         conversation_id: str,
         payload: ConversationResolveRequest,
         csat_in_place: bool = False,
+        union_id: str | None = None,
     ) -> ConversationSummary:
         """发起人确认已解决：写归属、取消未执行轮次、关闭工单并进入评价。
 
@@ -351,13 +480,10 @@ class ConversationService:
             csat_in_place: 为 True 时只记录 ``csat_requested_at``，不新建满意度卡片
                 消息；调用方（飞书卡片回调）负责把原卡片原地替换成评价卡。
         """
-        conversation = await self._session.scalar(
-            select(Conversation).where(
-                Conversation.id == conversation_id,
-                Conversation.owner_user_id == user_id,
-            )
-        )
-        if conversation is None:
+        conversation = await self._session.get(Conversation, conversation_id)
+        if conversation is None or not is_conversation_owner(
+            conversation, user_id=user_id, union_id=union_id
+        ):
             raise AppError("会话不存在或无权访问", status_code=404)
         if conversation.status == ConversationStatus.CLOSED.value:
             raise AppError("会话已关闭", status_code=409)
@@ -405,14 +531,12 @@ class ConversationService:
         user_id: str,
         conversation_id: str,
         payload: CsatSubmitRequest,
+        union_id: str | None = None,
     ) -> ConversationSummary:
-        conversation = await self._session.scalar(
-            select(Conversation).where(
-                Conversation.id == conversation_id,
-                Conversation.owner_user_id == user_id,
-            )
-        )
-        if conversation is None:
+        conversation = await self._session.get(Conversation, conversation_id)
+        if conversation is None or not is_conversation_owner(
+            conversation, user_id=user_id, union_id=union_id
+        ):
             raise AppError("会话不存在或无权访问", status_code=404)
         await submit_csat(
             self._session,
@@ -431,6 +555,7 @@ class ConversationService:
         sender_ref: str,
         external_message_id: str | None,
         content: str,
+        sender_union_id: str | None = None,
         raw_payload: dict | None = None,
     ) -> bool:
         """CLOSED 会话拒绝问答后：落库原消息与一条 BOT 提示，便于追踪并告知用户。"""
@@ -463,6 +588,7 @@ class ConversationService:
                 direction=MessageDirection.INBOUND.value,
                 sender_type=SenderType.USER.value,
                 sender_ref=sender_ref,
+                sender_union_id=sender_union_id,
                 external_message_id=external_message_id,
                 content_type="TEXT",
                 content=content,
@@ -502,6 +628,7 @@ class ConversationService:
         sender_ref: str,
         external_message_id: str | None,
         content: str,
+        sender_union_id: str | None = None,
         raw_payload: dict | None = None,
     ) -> bool:
         """已转人工会话拒绝 AI 后：落库原消息与提示，避免飞书侧 500 重试。"""
@@ -531,6 +658,7 @@ class ConversationService:
                 direction=MessageDirection.INBOUND.value,
                 sender_type=SenderType.USER.value,
                 sender_ref=sender_ref,
+                sender_union_id=sender_union_id,
                 external_message_id=external_message_id,
                 content_type="TEXT",
                 content=content,
@@ -570,12 +698,14 @@ class ConversationService:
         external_ref: str | None,
         external_message_id: str | None,
         message_type: str,
+        sender_union_id: str | None = None,
         raw_payload: dict | None = None,
     ) -> bool:
         """非文本消息：落库一条入站消息并提示只支持文本，不创建轮次。"""
         title = f"[暂不支持的消息类型：{message_type}]"
         conversation = await self._resolve_conversation(
             owner_id=user_id,
+            owner_union_id=sender_union_id,
             conversation_id=None,
             channel=channel.value,
             external_ref=external_ref,
@@ -599,6 +729,7 @@ class ConversationService:
                 direction=MessageDirection.INBOUND.value,
                 sender_type=SenderType.USER.value,
                 sender_ref=user_id,
+                sender_union_id=sender_union_id,
                 external_message_id=external_message_id,
                 content_type="TEXT",
                 content=title,
@@ -634,6 +765,7 @@ class ConversationService:
         channel: ChannelType,
         external_ref: str,
         allow_create: bool = True,
+        union_id: str | None = None,
     ) -> bool:
         """显式开启/重开 AI 会话（/收集）；不产生消息与轮次。"""
         conversation = await self._session.scalar(
@@ -650,13 +782,16 @@ class ConversationService:
                 channel=channel.value,
                 external_ref=external_ref,
                 owner_user_id=user_id,
+                owner_union_id=union_id,
                 status=ConversationStatus.ACTIVE.value,
             )
             self._session.add(conversation)
             await self._session.flush()
             return True
         if (
-            conversation.owner_user_id != user_id
+            not is_conversation_owner(
+                conversation, user_id=user_id, union_id=union_id
+            )
             or conversation.status == ConversationStatus.CLOSED.value
         ):
             return False
@@ -672,9 +807,17 @@ class ConversationService:
         return True
 
     async def should_collect_owner_message(
-        self, *, external_ref: str, sender_ref: str
+        self,
+        *,
+        external_ref: str,
+        sender_ref: str,
+        sender_union_id: str | None = None,
     ) -> bool:
-        """线程级窗口：会话 ACTIVE 且发送者是发起人时，非 @ 消息也收集。"""
+        """会话 ACTIVE 且发送者是发起人时，非 @ 消息也收集。
+
+        值班同学即使在 Ticket.oncall_union_ids 中也不享有免 @；
+        他们与其他成员一样必须 @ 机器人。
+        """
         conversation = await self._session.scalar(
             select(Conversation).where(
                 Conversation.channel == ChannelType.FEISHU_GROUP.value,
@@ -684,7 +827,11 @@ class ConversationService:
         return (
             conversation is not None
             and conversation.status == ConversationStatus.ACTIVE.value
-            and conversation.owner_user_id == sender_ref
+            and is_conversation_owner(
+                conversation,
+                user_id=sender_ref,
+                union_id=sender_union_id,
+            )
         )
 
     # ------------------------------------------------------------------ 解决与评价
@@ -754,14 +901,20 @@ class ConversationService:
         self,
         *,
         owner_id: str,
+        owner_union_id: str | None = None,
         conversation_id: str | None,
         channel: str,
         external_ref: str | None,
         question: str,
+        allow_non_owner: bool = False,
     ) -> Conversation:
         if conversation_id:
             conversation = await self._session.get(Conversation, conversation_id)
-            if conversation is None or conversation.owner_user_id != owner_id:
+            if conversation is None:
+                raise AppError("会话不存在或无权访问", status_code=404)
+            if not allow_non_owner and not is_conversation_owner(
+                conversation, user_id=owner_id, union_id=owner_union_id
+            ):
                 raise AppError("会话不存在或无权访问", status_code=404)
             return self._ensure_open(conversation)
 
@@ -793,6 +946,7 @@ class ConversationService:
 
         conversation = await self._create_conversation(
             owner_id=owner_id,
+            owner_union_id=owner_union_id,
             channel=channel,
             external_ref=external_ref,
             question=question,
@@ -803,6 +957,7 @@ class ConversationService:
         self,
         *,
         owner_id: str,
+        owner_union_id: str | None = None,
         channel: str,
         external_ref: str | None,
         question: str,
@@ -814,6 +969,7 @@ class ConversationService:
                 channel=channel,
                 external_ref=external_ref,
                 owner_user_id=owner_id,
+                owner_union_id=owner_union_id,
                 status=ConversationStatus.ACTIVE.value,
                 title=question[:200] or None,
             )
@@ -850,6 +1006,70 @@ class ConversationService:
                 Conversation.external_ref == external_ref,
             )
         )
+
+    async def _validate_feature_selection(
+        self,
+        *,
+        conversation: Conversation,
+        owner_id: str,
+        union_id: str | None,
+        payload: AskRequest,
+    ) -> tuple[str, SelectionTokenClaims, str | None]:
+        """验签并核对原澄清轮次中的候选摘要，返回原问题与可信选择。"""
+        selection = payload.feature_selection
+        assert selection is not None
+        claims = verify_selection_token(
+            selection.selection_token,
+            secret=self._settings.internal_service_token,
+            conversation_id=conversation.id,
+            user_id=owner_id,
+            union_id=union_id,
+        )
+        if claims.feature_key != selection.feature_key or (
+            claims.resource_id != selection.resource_id
+        ):
+            raise AppError("特征选择与签发内容不一致", status_code=400)
+        # 旧 Web/飞书请求可能省略新增的 status；采用已验签 token 中的值。
+        effective_status = selection.status or claims.status
+        if selection.status is not None and selection.status != claims.status:
+            raise AppError("特征状态与签发内容不一致", status_code=400)
+        selection = selection.model_copy(update={"status": effective_status})
+
+        source_turn = await self._session.scalar(
+            select(Turn).where(
+                Turn.id == claims.source_turn_id,
+                Turn.conversation_id == conversation.id,
+            )
+        )
+        if source_turn is None:
+            raise AppError("原特征澄清轮次不存在，请重新提问", status_code=400)
+        source_run = await self._session.scalar(
+            select(Run)
+            .where(Run.turn_id == source_turn.id)
+            .order_by(Run.attempt_no.desc())
+            .limit(1)
+        )
+        diagnostics = (source_run.diagnostics if source_run is not None else None) or {}
+        candidates = diagnostics.get("candidates") or []
+        matched = next(
+            (
+                item
+                for item in candidates
+                if item.get("feature_key") == claims.feature_key
+                and item.get("resource_id") == claims.resource_id
+                and (
+                    claims.status is None
+                    or item.get("status") == claims.status
+                )
+            ),
+            None,
+        )
+        if matched is None or candidate_digest(matched) != claims.candidate_digest:
+            raise AppError("特征候选已变化，请重新提问", status_code=400)
+        question = (source_turn.merged_question or "").strip()
+        if not question:
+            raise AppError("原问题为空，请重新提问", status_code=400)
+        return question[:4000], claims, effective_status
 
     @staticmethod
     def _ensure_open(conversation: Conversation) -> Conversation:
@@ -912,6 +1132,7 @@ class ConversationService:
         conversation: Conversation,
         owner_id: str,
         question: str,
+        message_content: str,
         payload: AskRequest,
         now,
         supersede: bool,
@@ -936,7 +1157,7 @@ class ConversationService:
             conversation_id=conversation.id,
             turn_id=turn_id,
             owner_id=owner_id,
-            question=question,
+            question=message_content,
             payload=payload,
             now=now,
         )
@@ -949,7 +1170,7 @@ class ConversationService:
             created_at=now,
         )
         self._session.add_all([turn, message, run])
-        metrics.incr("turns_created")
+        metrics.incr("turns_created", channel=conversation.channel)
         return turn, message, run
 
     async def _collect(
@@ -958,6 +1179,7 @@ class ConversationService:
         conversation: Conversation,
         owner_id: str,
         question: str,
+        message_content: str,
         payload: AskRequest,
         now,
     ) -> tuple[Turn, Message, Run | None]:
@@ -977,7 +1199,7 @@ class ConversationService:
             conversation_id=conversation.id,
             turn_id=turn.id,
             owner_id=owner_id,
-            question=question,
+            question=message_content,
             payload=payload,
             now=now,
         )
@@ -1041,7 +1263,7 @@ class ConversationService:
                 async with self._session.begin_nested():
                     self._session.add(turn)
                     await self._session.flush()
-                metrics.incr("turns_created")
+                metrics.incr("turns_created", channel=conversation.channel)
                 return turn
             except IntegrityError:
                 existing = await self._touch_collecting_turn(conversation.id, now)
@@ -1066,6 +1288,7 @@ class ConversationService:
             direction=MessageDirection.INBOUND.value,
             sender_type=SenderType.USER.value,
             sender_ref=owner_id,
+            sender_union_id=payload.sender_union_id,
             sender_name=payload.sender_name,
             external_message_id=payload.external_message_id,
             event_time=payload.event_time,

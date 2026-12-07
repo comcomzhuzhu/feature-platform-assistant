@@ -415,6 +415,61 @@ async def test_idle_card_sent_once_and_never_auto_closes(
     assert ticket is not None and ticket.status == "OPEN"
 
 
+async def test_reminder_reply_target_prefers_initiator() -> None:
+    """提醒卡回复发起人最后一条；owner_union_id 为 NULL 时不能全量命中。"""
+    now = utcnow()
+    async with SessionFactory() as session:
+        conversation = Conversation(
+            id="conv_reminder_owner",
+            channel="feishu_group",
+            external_ref="chat_reminder_owner",
+            owner_user_id="ou_owner",
+            owner_union_id=None,
+            status="ACTIVE",
+            created_at=now,
+            last_active_at=now,
+        )
+        session.add(conversation)
+        await session.flush()
+        session.add_all(
+            [
+                Message(
+                    id="msg_reminder_owner",
+                    conversation_id=conversation.id,
+                    direction="INBOUND",
+                    sender_type="USER",
+                    sender_ref="ou_owner",
+                    external_message_id="om_reminder_owner",
+                    content_type="TEXT",
+                    content="发起人消息",
+                    status="RECEIVED",
+                    created_at=now,
+                ),
+                Message(
+                    id="msg_reminder_other",
+                    conversation_id=conversation.id,
+                    direction="INBOUND",
+                    sender_type="USER",
+                    sender_ref="ou_other",
+                    external_message_id="om_reminder_other",
+                    content_type="TEXT",
+                    content="其他成员消息",
+                    status="RECEIVED",
+                    created_at=now + timedelta(seconds=5),
+                ),
+            ]
+        )
+        await session.commit()
+
+    async with SessionFactory() as session:
+        conversation = await session.get(Conversation, "conv_reminder_owner")
+        assert conversation is not None
+        target = await ReminderService(session, get_settings())._reply_target(
+            conversation
+        )
+    assert target == "om_reminder_owner"
+
+
 async def test_reminder_switch_off_sends_no_card(
     client: AsyncClient,
     ingest,

@@ -1,0 +1,148 @@
+{
+  "_comment": "权威目录伪接口的离线响应样例，供 C01-C08 编排测试/联调使用；全部为合成元数据，不是真实平台数据。真实接口字段以 ai_service/catalog.py 为准。",
+  "snapshot_version": "catalog-dataset-20261205-01",
+  "responses": {
+    "C01_hit_consistent": {
+      "resolved": [
+        {
+          "feature_id": "F_USER_CONTENT_CLICK_LIST",
+          "feature_name": "user_content_click_list",
+          "display_name": "用户内容点击序列",
+          "aliases": ["content_click_list", "内容点击列表", "点击序列"],
+          "status": "ACTIVE",
+          "version": "v3",
+          "owner": "owner_user_behavior",
+          "domain": "user_behavior",
+          "storage": {
+            "type": "REDIS",
+            "offline_table": "dwd_user_content_click_di",
+            "online_index": "fs_user_content_click_list"
+          },
+          "lineage": {
+            "upstream": ["dwd_app_event_di", "dim_content_info"],
+            "downstream": ["dws_user_click_1d", "model_rec_v2"]
+          },
+          "updated_at": "2026-12-01T00:00:00Z"
+        }
+      ],
+      "similar": [],
+      "coverage": {
+        "complete": true,
+        "queried_scopes": ["feature_catalog"],
+        "missing_partitions": [],
+        "as_of": "2026-12-05T00:00:00Z",
+        "snapshot_version": "catalog-dataset-20261205-01"
+      }
+    },
+    "C02_status_conflict": {
+      "resolved": [
+        {
+          "feature_id": "F_USER_RETENTION_7D",
+          "feature_name": "user_retention_7d",
+          "display_name": "7日留存率",
+          "aliases": ["七日留存", "旧留存率"],
+          "status": "OFFLINE",
+          "version": "v2",
+          "owner": "owner_growth",
+          "domain": "user_profile",
+          "storage": {
+            "type": "HIVE_TABLE",
+            "offline_table": "dws_user_retention_7d",
+            "online_index": null
+          },
+          "lineage": {"upstream": ["dwd_user_login_di"], "downstream": []},
+          "updated_at": "2026-11-20T00:00:00Z"
+        }
+      ],
+      "similar": [],
+      "coverage": {
+        "complete": true,
+        "queried_scopes": ["feature_catalog"],
+        "missing_partitions": [],
+        "snapshot_version": "catalog-dataset-20261205-01"
+      },
+      "_expect": "RAG 快照仍写 DEPRECATED；权威接口为 OFFLINE。当前实现尚未做冲突提示，后续应输出‘文档口径与平台元数据不一致’并以接口为准。"
+    },
+    "C03_not_found_complete": {
+      "resolved": [],
+      "similar": [
+        {
+          "feature_id": "F_USER_CONTENT_CLICK_CNT_1D",
+          "feature_name": "user_content_click_cnt_1d",
+          "display_name": "用户内容点击次数（近1天）",
+          "status": "ACTIVE",
+          "similarity": 0.82,
+          "reason": "name_prefix"
+        }
+      ],
+      "coverage": {
+        "complete": true,
+        "queried_scopes": ["feature_catalog"],
+        "missing_partitions": [],
+        "snapshot_version": "catalog-dataset-20261205-01"
+      },
+      "_expect": "唯一合法否定：输出‘特征平台未查询到相似特征’，可列 similar，不引导开发。"
+    },
+    "C04_incomplete_coverage": {
+      "resolved": [],
+      "similar": [],
+      "coverage": {
+        "complete": false,
+        "queried_scopes": ["feature_catalog:trade"],
+        "missing_partitions": ["user_behavior", "live"],
+        "snapshot_version": "catalog-dataset-20261205-01"
+      },
+      "_expect": "INSUFFICIENT_COVERAGE + DEGRADED；禁止否定，当前尚未自动转 HANDOFF。"
+    },
+    "C05_upstream_unavailable": {
+      "_http": 503,
+      "_error_code": "CATALOG_UPSTREAM_UNAVAILABLE",
+      "_expect": "按不可用处理，DEGRADED；不得当作特征不存在。"
+    },
+    "C06_endpoint_not_found": {
+      "_http": 404,
+      "_error_code": "CATALOG_NOT_FOUND",
+      "_expect": "404 是端点不存在，不是特征不存在；DEGRADED。"
+    },
+    "C07_catalog_hit_no_rag": {
+      "resolved": [
+        {
+          "feature_id": "F_USER_LIKE_LIST",
+          "feature_name": "user_like_list",
+          "display_name": "用户点赞序列",
+          "aliases": ["like_list", "点赞序列"],
+          "status": "ACTIVE",
+          "version": "v1",
+          "owner": "owner_user_behavior",
+          "domain": "user_behavior",
+          "storage": {
+            "type": "REDIS",
+            "offline_table": "dwd_user_content_like_di",
+            "online_index": "fs_user_like_list"
+          },
+          "lineage": {"upstream": ["dwd_user_content_like_di"], "downstream": []},
+          "updated_at": "2026-12-01T00:00:00Z"
+        }
+      ],
+      "similar": [],
+      "coverage": {
+        "complete": true,
+        "queried_scopes": ["feature_catalog"],
+        "missing_partitions": [],
+        "snapshot_version": "catalog-dataset-20261205-01"
+      },
+      "_expect": "即使 RAG 无证据，仍可回答存在性/状态/存储/负责人；口径部分标记无证据。"
+    },
+    "C08_rag_hit_catalog_empty": {
+      "resolved": [],
+      "similar": [],
+      "coverage": {
+        "complete": true,
+        "queried_scopes": ["feature_catalog"],
+        "missing_partitions": [],
+        "snapshot_version": "catalog-dataset-20261205-01"
+      },
+      "_expect": "以权威为准输出未查询到；可附文档线索并提示快照可能过期（冲突提示尚未实现）。"
+    }
+  }
+}

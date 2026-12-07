@@ -1,14 +1,24 @@
 """迁移一致性：Alembic 结果必须与 ORM 模型一致，关键部分唯一索引存在。"""
 
+from pathlib import Path
+
+from alembic import command
+from alembic.config import Config
 from sqlalchemy import inspect, text
 
 from feature_assistant.infrastructure.db import engine, init_db
 from feature_assistant.models import Base
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
 _EXPECTED_TABLES = {
+    "answer_claims",
     "citations",
+    "claim_citations",
     "conversations",
+    "handoff_outbox",
     "messages",
+    "run_events",
     "runs",
     "tickets",
     "turn_messages",
@@ -64,3 +74,17 @@ async def test_alembic_version_recorded() -> None:
 
 async def test_startup_schema_check_passes() -> None:
     await init_db()
+
+
+def test_migration_downgrade_upgrade_roundtrip(tmp_path: Path) -> None:
+    """独立临时库验证 upgrade → downgrade → upgrade 可重复执行。"""
+    db_path = tmp_path / "migration-roundtrip.db"
+    config = Config(str(PROJECT_ROOT / "alembic.ini"))
+    config.set_main_option("script_location", str(PROJECT_ROOT / "migrations"))
+    config.set_main_option(
+        "sqlalchemy.url", f"sqlite+aiosqlite:///{db_path.as_posix()}"
+    )
+
+    command.upgrade(config, "head")
+    command.downgrade(config, "base")
+    command.upgrade(config, "head")

@@ -1,0 +1,69 @@
+name: L1 检索评测
+
+# L1 检索层门禁：需要已导入的特征集合、Milvus 与 knowledge_base 服务，
+# GitHub 托管 runner 无法提供，因此固定在自托管 runner 上执行。
+# 口径见 docs/DESIGN.md §14.1、§14.5 与 datasets/manifest.json。
+#
+# 前置条件（runner 标签 `kb-milvus`）：
+#   1. knowledge_base 服务可访问（默认 http://127.0.0.1:8009）；
+#   2. 被测集合已导入；
+#   3. 配置仓库变量 KB_RETRIEVAL_BASE_URL、FEATURE_CHUNKS_COLLECTION、
+#      FEATURE_SOURCE_VERSION，以及密钥 RAG_RETRIEVAL_TOKEN（仅本机访问时可留空）。
+#
+# 若 runner 或集合缺失，本工作流不会给出「通过」结论；不得把未跑记为通过。
+
+on:
+  push:
+    branches: ["main"]
+  schedule:
+    # 每日 02:30（UTC）跑一次，防止只在合并时才发现检索退化。
+    - cron: "30 2 * * *"
+  workflow_dispatch:
+    inputs:
+      dataset:
+        description: 评测集（normal / adversarial / all）
+        required: false
+        default: normal
+
+concurrency:
+  group: eval-l1
+  cancel-in-progress: false
+
+jobs:
+  retrieval:
+    name: 检索断言评测
+    runs-on: [self-hosted, kb-milvus]
+    timeout-minutes: 30
+    env:
+      KB_RETRIEVAL_BASE_URL: ${{ vars.KB_RETRIEVAL_BASE_URL }}
+      FEATURE_CHUNKS_COLLECTION: ${{ vars.FEATURE_CHUNKS_COLLECTION }}
+      FEATURE_SOURCE_VERSION: ${{ vars.FEATURE_SOURCE_VERSION }}
+      RAG_RETRIEVAL_TOKEN: ${{ secrets.RAG_RETRIEVAL_TOKEN }}
+      DATASET: ${{ github.event.inputs.dataset || 'normal' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 校验版本锁配置
+        run: |
+          if [ -z "${FEATURE_CHUNKS_COLLECTION}" ] || [ -z "${FEATURE_SOURCE_VERSION}" ]; then
+            echo "::error::缺少 FEATURE_CHUNKS_COLLECTION 或 FEATURE_SOURCE_VERSION，报告将不可复现。"
+            exit 2
+          fi
+
+      - name: 运行检索断言评测
+        run: |
+          python datasets/scripts/check_retrieval.py \
+            --base-url "${KB_RETRIEVAL_BASE_URL:-http://127.0.0.1:8009}" \
+            --token "${RAG_RETRIEVAL_TOKEN}" \
+            --collection "${FEATURE_CHUNKS_COLLECTION}" \
+            --source-version "${FEATURE_SOURCE_VERSION}" \
+            --dataset "${DATASET}" \
+            --report datasets/expected/last_retrieval_report.json
+
+      - name: 归档评测报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: l1-retrieval-report
+          path: datasets/expected/last_retrieval_report.json
+          if-no-files-found: error

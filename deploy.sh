@@ -1,34 +1,181 @@
 #!/usr/bin/env bash
-# 一键部署/更新：构建镜像 -> 重建 app 容器 -> 校验运行版本。
-# 用法：bash deploy.sh [--no-cache]
+# 一键部署/更新：配置校验 -> 构建 app/ai-service（builtin 模式含 feature-rag）-> 启动 -> 健康检查。
+# 用法：bash deploy.sh [--no-cache] [--skip-build]
+#
+# RAG_MODE=external（默认）：RAG 在外部（如 Windows GPU 服务），本包不构建 torch；
+# RAG_MODE=builtin：叠加 docker-compose.rag.yml，在 Linux 本机跑 CPU 版 RAG。
 set -euo pipefail
 cd "$(dirname "$0")"
 
-if [ ! -f .env.production ]; then
-    echo "[deploy] 当前目录：$(pwd)"
-    echo "[deploy] 缺少 .env.production。已找到的候选：" >&2
-    find /root /opt -maxdepth 4 -name .env.production 2>/dev/null | head -5 || true
-    echo "[deploy] 修复：确认在部署目录执行，或 cp <上面的路径> ./.env.production 后重试" >&2
+# 兼容历史命名：标准为 .env.production；本地也可能保存为 .env.product(.txt)。
+ENV_FILE="${ENV_FILE:-}"
+if [ -z "$ENV_FILE" ]; then
+    for candidate in .env.production .env.product .env.product.txt; do
+        if [ -f "$candidate" ]; then ENV_FILE="$candidate"; break; fi
+    done
+fi
+ENV_FILE="${ENV_FILE:-.env.production}"
+
+if [ ! -f "$ENV_FILE" ]; then
+    cp .env.production.example "$ENV_FILE"
+    echo "[deploy] 已生成 $ENV_FILE"
+    echo "[deploy] 请先替换 CHANGE_ME_* 占位值，至少配置："
+    echo "  POSTGRES_PASSWORD / DATABASE_URL"
+    echo "  INTERNAL_SERVICE_TOKEN（app 与 ai-service 必须一致）"
+    echo "  JWT_SECRET（AUTH_MODE=jwt 时）"
+    echo "  RAG_MODE=external 时：RAG_BASE_URL / RAG_RETRIEVAL_TOKEN"
+    echo "  RAG_MODE=builtin 时：RAG_RETRIEVAL_TOKEN / MILVUS_URL / BGE_MODEL_HOST_PATH"
+    echo "  MODEL_API_KEY（MODEL_PROVIDER=openai_compatible 时）"
+    echo "[deploy] 修改后重新执行 bash deploy.sh"
     exit 1
 fi
 
-EXPECTED=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' feature_assistant/__init__.py)
-echo "[deploy] 包内版本：${EXPECTED:-unknown}"
+env_value() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1; }
+is_placeholder() {
+    case "${1:-}" in
+        "" | *CHANGE_ME*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+has_template_syntax() {
+    case "${1:-}" in
+        '<'*'>' | '`'*'`' | *'openssl rand'*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+require_real() {
+    if is_placeholder "$2" || has_template_syntax "$2"; then
+        fail "$1 未配置，或仍是 CHANGE_ME/模板文本（如 <openssl rand -hex 32>、反引号）"
+    fi
+}
+fail() { echo "[deploy] 配置错误：$*" >&2; exit 1; }
 
-if [ "${1:-}" = "--no-cache" ]; then
-    echo "[deploy] 构建镜像（--no-cache）..."
-    docker compose build --no-cache
-else
-    echo "[deploy] 构建镜像..."
-    docker compose build
+POSTGRES_PASSWORD="$(env_value POSTGRES_PASSWORD)"
+DATABASE_URL="$(env_value DATABASE_URL)"
+INTERNAL_SERVICE_TOKEN="$(env_value INTERNAL_SERVICE_TOKEN)"
+AUTH_MODE="$(env_value AUTH_MODE)"
+JWT_SECRET="$(env_value JWT_SECRET)"
+JWT_ISSUE_ENABLED="$(env_value JWT_ISSUE_ENABLED)"
+MODEL_PROVIDER="$(env_value MODEL_PROVIDER)"
+MODEL_API_KEY="$(env_value MODEL_API_KEY)"
+AGENT_SEARCH_KNOWLEDGE_ENABLED="$(env_value AGENT_SEARCH_KNOWLEDGE_ENABLED)"
+RAG_MODE="${RAG_MODE:-$(env_value RAG_MODE)}"
+RAG_MODE="${RAG_MODE:-external}"
+RAG_BASE_URL="$(env_value RAG_BASE_URL)"
+RAG_RETRIEVAL_TOKEN="$(env_value RAG_RETRIEVAL_TOKEN)"
+MILVUS_URL="$(env_value MILVUS_URL)"
+BGE_MODEL_HOST_PATH="$(env_value BGE_MODEL_HOST_PATH)"
+PG_DATA_DIR="$(env_value PG_DATA_DIR)"
+KB_LOG_DIR="$(env_value KB_LOG_DIR)"
+RAG_HOST_PORT="$(env_value RAG_HOST_PORT)"
+
+case "$RAG_MODE" in
+    external | builtin) ;;
+    *) fail "RAG_MODE 只能是 external 或 builtin，当前为：$RAG_MODE" ;;
+esac
+
+require_real "POSTGRES_PASSWORD" "$POSTGRES_PASSWORD"
+require_real "DATABASE_URL" "$DATABASE_URL"
+require_real "INTERNAL_SERVICE_TOKEN" "$INTERNAL_SERVICE_TOKEN"
+if [ "$AUTH_MODE" = "jwt" ]; then
+    require_real "JWT_SECRET" "$JWT_SECRET"
+    [ "$JWT_ISSUE_ENABLED" = "false" ] || fail "生产环境必须设置 JWT_ISSUE_ENABLED=false"
+fi
+if [ "$MODEL_PROVIDER" = "openai_compatible" ]; then
+    require_real "MODEL_API_KEY" "$MODEL_API_KEY"
+fi
+if [ "$AGENT_SEARCH_KNOWLEDGE_ENABLED" = "true" ]; then
+    require_real "RAG_RETRIEVAL_TOKEN" "$RAG_RETRIEVAL_TOKEN"
+    if [ "$RAG_MODE" = "external" ]; then
+        require_real "RAG_BASE_URL" "$RAG_BASE_URL"
+    else
+        [ -n "$MILVUS_URL" ] || fail "RAG_MODE=builtin 时必须配置 MILVUS_URL"
+        has_template_syntax "$MILVUS_URL" && fail "MILVUS_URL 含反引号或模板文本：$MILVUS_URL"
+        has_template_syntax "$BGE_MODEL_HOST_PATH" && fail "BGE_MODEL_HOST_PATH 含反引号或模板文本"
+        [ -n "$BGE_MODEL_HOST_PATH" ] && [ -d "$BGE_MODEL_HOST_PATH" ] \
+            || fail "BGE_MODEL_HOST_PATH 不存在或不是目录：${BGE_MODEL_HOST_PATH:-<空>}"
+    fi
 fi
 
-echo "[deploy] 重建 app 容器（数据库容器不动）..."
-docker compose up -d --force-recreate app
+PG_DATA_DIR="${PG_DATA_DIR:-/opt/feature-assistant/pgdata}"
+KB_LOG_DIR="${KB_LOG_DIR:-/opt/feature-assistant/kb-logs}"
+mkdir -p "$PG_DATA_DIR"
+if [ "$RAG_MODE" = "builtin" ]; then
+    mkdir -p "$KB_LOG_DIR"
+fi
+if [ "$(id -u)" = "0" ]; then
+    chown -R 999:999 "$PG_DATA_DIR"
+    if [ "$RAG_MODE" = "builtin" ]; then
+        chown -R 10002:10002 "$KB_LOG_DIR"
+    fi
+fi
 
-echo "[deploy] 等待 /healthz ..."
+export APP_ENV_FILE="$ENV_FILE"
+echo "[deploy] 使用配置文件：$ENV_FILE"
+COMPOSE=(docker compose --env-file "$ENV_FILE" -f docker-compose.yml)
+if [ "$RAG_MODE" = "builtin" ]; then
+    COMPOSE+=(-f docker-compose.rag.yml)
+fi
+
+EXPECTED=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' feature_assistant/__init__.py)
+echo "[deploy] 包内版本：${EXPECTED:-unknown}；RAG_MODE=${RAG_MODE}；RAG 开关：${AGENT_SEARCH_KNOWLEDGE_ENABLED:-false}；MODEL_PROVIDER=${MODEL_PROVIDER:-placeholder}"
+if [ "${MODEL_PROVIDER:-placeholder}" = "placeholder" ]; then
+    echo "[deploy] 警告：MODEL_PROVIDER=placeholder 不会生成事实答案；即使 RAG 命中也会降级。"
+    echo "[deploy]        要验证完整回答，请改为 MODEL_PROVIDER=openai_compatible 并配置真实 MODEL_API_KEY。"
+fi
+
+if [ "${1:-}" != "--skip-build" ]; then
+    echo "[deploy] 构建镜像 ..."
+    if [ "${1:-}" = "--no-cache" ]; then
+        "${COMPOSE[@]}" build --no-cache
+    else
+        "${COMPOSE[@]}" build
+    fi
+else
+    echo "[deploy] --skip-build：跳过镜像构建。"
+fi
+
+if [ "$RAG_MODE" = "builtin" ]; then
+    echo "[deploy] 启动/更新 feature-rag ..."
+    "${COMPOSE[@]}" up -d feature-rag
+    echo "[deploy] 等待 feature-rag /health ..."
+    RAG_READY=""
+    for _ in $(seq 1 90); do
+        if curl -fsS "http://127.0.0.1:${RAG_HOST_PORT:-8009}/health" >/dev/null 2>&1; then
+            RAG_READY="yes"
+            break
+        fi
+        sleep 2
+    done
+    if [ -z "$RAG_READY" ]; then
+        echo "[deploy] 失败：feature-rag 未就绪" >&2
+        "${COMPOSE[@]}" logs --tail=120 feature-rag || true
+        exit 1
+    fi
+elif [ "$AGENT_SEARCH_KNOWLEDGE_ENABLED" = "true" ]; then
+    echo "[deploy] 检查外部 RAG：${RAG_BASE_URL%/}/health ..."
+    RAG_READY=""
+    for _ in $(seq 1 30); do
+        if curl -fsS "${RAG_BASE_URL%/}/health" >/dev/null 2>&1; then
+            RAG_READY="yes"
+            break
+        fi
+        sleep 2
+    done
+    if [ -z "$RAG_READY" ]; then
+        echo "[deploy] 失败：外部 RAG 不可达：${RAG_BASE_URL%/}/health" >&2
+        echo "[deploy] 检查 Windows RAG 是否启动、防火墙 8009、RAG_BASE_URL 是否为 Windows 局域网 IP" >&2
+        exit 1
+    fi
+fi
+
+echo "[deploy] 重建 app / ai-service（db 数据目录不动）..."
+# external 模式下旧包可能留有 feature-rag 容器，--remove-orphans 会清理掉。
+"${COMPOSE[@]}" up -d --remove-orphans --force-recreate app ai-service
+
+echo "[deploy] 等待 app /healthz（首次会执行 Alembic 迁移）..."
 VERSION=""
-for _ in $(seq 1 60); do
+for _ in $(seq 1 90); do
     BODY=$(curl -fsS http://127.0.0.1:8000/healthz 2>/dev/null || true)
     VERSION=$(printf '%s' "$BODY" | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')
     if [ -n "$VERSION" ]; then
@@ -36,19 +183,39 @@ for _ in $(seq 1 60); do
     fi
     sleep 2
 done
-
 if [ -z "$VERSION" ]; then
-    echo "[deploy] 失败：/healthz 没有 version 字段，容器可能没启动或仍是旧代码" >&2
-    docker compose ps || true
-    docker compose logs --tail=120 app || true
+    echo "[deploy] 失败：/healthz 没有 version 字段" >&2
+    "${COMPOSE[@]}" ps || true
+    "${COMPOSE[@]}" logs --tail=160 app || true
     exit 1
 fi
-
-echo "[deploy] 运行版本：${VERSION}"
 if [ -n "$EXPECTED" ] && [ "$VERSION" != "$EXPECTED" ]; then
-    echo "[deploy] 失败：运行版本与包内版本不一致（期望 ${EXPECTED}）" >&2
-    docker compose logs --tail=120 app || true
+    echo "[deploy] 失败：运行版本 ${VERSION} 与包内版本 ${EXPECTED} 不一致" >&2
+    "${COMPOSE[@]}" logs --tail=160 app || true
     exit 1
 fi
 
-echo "[deploy] 完成。查看日志：docker compose logs -f app"
+echo "[deploy] 等待 ai-service /healthz ..."
+AI_READY=""
+for _ in $(seq 1 90); do
+    if curl -fsS http://127.0.0.1:8100/healthz >/dev/null 2>&1; then
+        AI_READY="yes"
+        break
+    fi
+    sleep 2
+done
+if [ -z "$AI_READY" ]; then
+    echo "[deploy] 失败：ai-service 未就绪" >&2
+    "${COMPOSE[@]}" logs --tail=160 ai-service || true
+    exit 1
+fi
+
+echo "[deploy] 完成，运行版本：${VERSION}"
+echo "  Session API : http://127.0.0.1:8000/docs"
+echo "  AI-Service  : http://127.0.0.1:8100/healthz"
+if [ "$RAG_MODE" = "builtin" ]; then
+    echo "  RAG         : http://127.0.0.1:${RAG_HOST_PORT:-8009}/health（builtin）"
+else
+    echo "  RAG         : ${RAG_BASE_URL%/}/health（external）"
+fi
+echo "  下一步      : bash verify.sh   # 可选全链路验收"

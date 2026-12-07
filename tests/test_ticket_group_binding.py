@@ -5,6 +5,7 @@ import hmac
 import json
 import time
 import uuid
+from datetime import datetime
 
 from httpx import AsyncClient
 from sqlalchemy import func, select
@@ -47,7 +48,11 @@ async def _bind(client: AsyncClient, chat_id: str, owner: str, **extra) -> dict:
         {
             "chat_id": chat_id,
             "initiator_open_id": owner,
+            "initiator_union_id": f"on_{owner}",
+            "requester_name": "提问者",
+            "oncall_union_ids": ["on_oncall"],
             "group_name": "工单-测试",
+            "group_created_at": "2026-12-05T02:00:00+00:00",
             "create_uuid": "uuid-1",
             "event_id": "evt-1",
             **extra,
@@ -117,6 +122,11 @@ async def test_three_signals_converge_to_one_ticket(
     assert ticket.bind_source == "CALLBACK"
     assert ticket.conversation_id == payload["conversation_id"]
     assert ticket.summary == "工单-测试"
+    assert ticket.requester_union_id == "on_ou_a"
+    assert ticket.requester_name == "提问者"
+    assert ticket.oncall_union_ids == ["on_oncall"]
+    assert ticket.group_created_at == datetime(2026, 12, 5, 2, 0)
+    assert ticket.created_at is not None
 
 
 async def test_callback_is_idempotent_and_keeps_original_owner(
@@ -133,11 +143,89 @@ async def test_callback_is_idempotent_and_keeps_original_owner(
     assert await _count(Conversation) == 1
 
 
+async def test_conflict_callback_keeps_requester_union_and_group_metadata(
+    client: AsyncClient,
+) -> None:
+    first = await _bind(client, "chat_conflict", "ou_a")
+    assert first.status_code == 200
+    second = await _bind(
+        client,
+        "chat_conflict",
+        "ou_b",
+        requester_name="另一个人",
+        group_name="工单-被改",
+        oncall_union_ids=["on_other"],
+    )
+    assert second.status_code == 200
+    assert second.json()["owner_user_id"] == "ou_a"
+
+    async with SessionFactory() as session:
+        ticket = await session.scalar(
+            select(Ticket).where(Ticket.chat_id == "chat_conflict")
+        )
+        conversation = await session.scalar(
+            select(Conversation).where(Conversation.external_ref == "chat_conflict")
+        )
+    assert ticket is not None
+    # 冲突回调不能形成「身份是 A 的、群名和值班名单是 B 的」混合记录。
+    assert ticket.requester_union_id == "on_ou_a"
+    assert ticket.requester_name == "提问者"
+    assert ticket.group_name == "工单-测试"
+    assert ticket.summary == "工单-测试"
+    assert ticket.oncall_union_ids == ["on_oncall"]
+    assert conversation is not None
+    assert conversation.owner_union_id == "on_ou_a"
+
+
+async def test_bound_ticket_backfills_union_only_for_same_initiator() -> None:
+    """历史 BOUND 工单缺 union 时，只有同一发起人的回调可以补全。"""
+    async with SessionFactory() as session:
+        await TicketGroupService(session, get_settings()).bind_ticket_group(
+            "chat_legacy", "ou_a"
+        )
+        await session.commit()
+
+    async with SessionFactory() as session:
+        await TicketGroupService(session, get_settings()).bind_ticket_group(
+            "chat_legacy", "ou_a", requester_union_id="on_a"
+        )
+        await session.commit()
+    async with SessionFactory() as session:
+        ticket = await session.scalar(
+            select(Ticket).where(Ticket.chat_id == "chat_legacy")
+        )
+        conversation = await session.scalar(
+            select(Conversation).where(Conversation.external_ref == "chat_legacy")
+        )
+    assert ticket is not None and ticket.requester_union_id == "on_a"
+    assert conversation is not None and conversation.owner_union_id == "on_a"
+
+    async with SessionFactory() as session:
+        await TicketGroupService(session, get_settings()).bind_ticket_group(
+            "chat_legacy", "ou_b", requester_union_id="on_b"
+        )
+        await session.commit()
+    async with SessionFactory() as session:
+        ticket = await session.scalar(
+            select(Ticket).where(Ticket.chat_id == "chat_legacy")
+        )
+        conversation = await session.scalar(
+            select(Conversation).where(Conversation.external_ref == "chat_legacy")
+        )
+    assert ticket is not None and ticket.requester_union_id == "on_a"
+    assert conversation is not None and conversation.owner_union_id == "on_a"
+
+
 async def test_callback_requires_valid_signature_and_fresh_nonce(
     client: AsyncClient,
 ) -> None:
     body = json.dumps(
-        {"chat_id": "chat_auth", "initiator_open_id": "ou_a"}
+        {
+            "chat_id": "chat_auth",
+            "initiator_open_id": "ou_a",
+            "initiator_union_id": "on_a",
+            "group_created_at": "2026-12-05T02:00:00Z",
+        }
     ).encode("utf-8")
 
     missing = await client.post(

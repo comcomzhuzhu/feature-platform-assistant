@@ -1,6 +1,6 @@
 # 文档索引（CODE GUIDE）
 
-> 更新时间：2026-12-03
+> 更新时间：2026-12-07
 > 本文件只做索引，不记录功能细节。规范见 [AGENTS.md](../AGENTS.md)。
 > `docs/` 只放与当前真实代码对应的文档；历史变更与调研放 `discuss/`，只追加不改写。
 
@@ -9,7 +9,7 @@
 | 文档 | 状态 | 内容 |
 | --- | --- | --- |
 | [README.md](../README.md) | 现行 | 唯一入口：项目定位、当前状态、文档地图、快速开始、接口 |
-| [DESIGN.md](DESIGN.md) | 现行 | 设计文档 v3：分阶段范围、整体架构、飞书交互协议、功能流程、6 表模型、状态机、参考实现、路线 |
+| [DESIGN.md](DESIGN.md) | 现行 | 设计文档 v3：分阶段范围、整体架构、飞书交互协议、功能流程、6 表模型、状态机、可观测规范（§13）、评测规范（§14）、参考实现、路线 |
 | [HANDOFF.md](HANDOFF.md) | 现行 | 交接：已定结论、待办、后续替换点、已知坑、关键文件索引 |
 | [CODE_GUIDE.md](CODE_GUIDE.md) | 现行 | 本索引 |
 
@@ -17,28 +17,53 @@
 
 | 文档 | 状态 | 内容 |
 | --- | --- | --- |
+| [20261205-ai-agent-architecture-research.md](../discuss/20261205-ai-agent-architecture-research.md) | 外部调研与适配建议（未实施） | Agent 工作流、RAG、权威特征目录、引用校验、人工接管、观测与评测；含 GitHub 作者/Star 快照和分阶段建议 |
 | [20261203-agent-runtime-design.md](../discuss/20261203-agent-runtime-design.md) | 历史设计提案（部分内容已被后续裁决取代） | 原始 Runtime 方案；与最终裁决或实施契约冲突的部分不作为实现依据，保留供追溯 |
 | [20261203-agent-runtime-final-decision.md](../discuss/20261203-agent-runtime-final-decision.md) | 最终设计基线（尚未实现） | 交叉核对后的最终裁决：分层意图、Workflow Router、状态机可达性、事件所有权、RAG/HTTP 工具边界、证据判定与 MVP 落地顺序 |
-| [20261203-agent-runtime-implementation-contract.md](../discuss/20261203-agent-runtime-implementation-contract.md) | 实施契约（已吸收第二轮评审与 Qoder 第三轮评审；Qoder 7 项 P0 契约语义已闭合，代码级 schema/migration/接口设计已定稿，ORM/migration/测试实现仍未完成） | 定义 AgentRequest/AgentOutcome 等 Pydantic Schema、RunEvent/claims/citations/handoff_outbox Migration、RunService.finish 事务、EventSink/EventAck、at-most-once attempt 调度、HANDOFF 恢复与 Fake Tool Adapter 契约测试 |
+| [20261203-agent-runtime-implementation-contract.md](../discuss/20261203-agent-runtime-implementation-contract.md) | 实施契约（已实现，含 §15.11 跨服务协议与 §15.11.9 消歧） | 定义 AgentRequest/AgentOutcome 等 Pydantic Schema、RunEvent/claims/citations/handoff_outbox Migration、finish_attempt 事务、EventSink/EventAck、at-most-once attempt 调度、HANDOFF 恢复、独立 AI-Service 端点/NDJSON/鉴权/超时与 Fake Tool Adapter 契约测试 |
 | [20261203-qoder-agent-runtime-implementation-contract-review.md](../discuss/20261203-qoder-agent-runtime-implementation-contract-review.md) | Qoder 评审反馈（尚未实施） | 对实施契约的独立评审：有条件通过；列出 AgentRequest、同 attempt 重试、ReplyType 状态映射、终端事件、HANDOFF 事务、Tool 权限、answer/claim 关系 7 个 P0 |
+| [20261204-qoder-feature-knowledge-rag-review.md](../review/20261204-qoder-feature-knowledge-rag-review.md) | Qoder 评审（P1-1/P1-2 已核对修正，P2 待办） | 特征口径 RAG 评审；原 P1-1 噪声 feature_ref 已修，P1-2 信任边界已补文档；P2 优化项与真实资料/完整端到端验收仍待处理，核对结论见主变更文档 |
+| [20261205-qoder-union-identity-and-disambiguation-review.md](../review/20261205-qoder-union-identity-and-disambiguation-review.md) | Qoder 评审（P1/P2 已逐条核对并整改，4 项待决策） | union_id 身份 + 特征消歧/失败评测候选两功能评审：均代码有条件通过、生产验收 BLOCKED；事件入口 fail-open、绑定回调 TOCTOU、群会话越权注入、Driver 状态不确定、导出候选字段错配；评测闭环判定为「部分基础」。整改见 [20261205-qoder-review-remediation.md](../discuss/20261205-qoder-review-remediation.md) |
 | [20261203-agent-runtime-implementation-contract-review.md](../discuss/20261203-agent-runtime-implementation-contract-review.md) | 实施契约评审（反馈，尚未实施） | 逐条核对 P0 七项：3 项基本闭合、4 项部分闭合；列出 run/attempt/seq 冲突、结果落库、claim-evidence 矩阵、citations 迁移、Tool 认证等代码级缺口 |
+| [20261203-agent-runtime-ai-service-review.md](../discuss/20261203-agent-runtime-ai-service-review.md) | 实现评审（归档，2026-12-03 工作区快照） | 独立 AI-Service 后的契约复核：确认 outbox 恢复、旧 finish 删除等修复；列出导入边界、授权/证据元数据、验收测试缺口及 finish/事件/租约一致性问题，结论为暂不可按 §15.9/§15.11.8 验收 |
 | [20261203-agent-runtime-final-review.md](../discuss/20261203-agent-runtime-final-review.md) | 设计评审反馈（尚未实施） | 对最终版的交叉评审：可行性与实施边界判断、与仓库现状/前序设计的冲突、事件持久化/claim 落库/工具契约/单一 KB 的 P0–P2 修正项 |
 | [20261203-agent-routing-research.md](../discuss/20261203-agent-routing-research.md) | 外部机制调研与设计修订 | LangBot、Dify、FastGPT、Chatwoot AI Agents、OpenAI Agents SDK、LangGraph 的意图路由、Agent Loop、工具和状态隔离机制；含核验声明与本项目建议 |
-| [20261203-ai-service-boundary-design.md](../discuss/20261203-ai-service-boundary-design.md) | 设计提案（尚未实现） | 基于当前会话 / Run Worker 代码的 AI-Service 边界、delegation JWT、内部执行协议、SSE Proxy 与 MVP 任务 |
+| [20261203-ai-service-boundary-design.md](../discuss/20261203-ai-service-boundary-design.md) | 历史设计提案（已被 §15.11 实施契约取代） | AI-Service 边界、内部执行协议与分阶段任务；冲突部分以实施契约 §15.11 为准 |
 | [20261126-vendor-ai-research.md](../discuss/20261126-vendor-ai-research.md) | 设计依据 | 厂商公开实践调研、轻量方案复核、失效顺序、最小改进 |
 | [20261126-csat-handoff-timeout-research.md](../discuss/20261126-csat-handoff-timeout-research.md) | 设计依据 | Chatwoot / Zammad / FreeScout 源码调研：CSAT 时机、两段式超时、confirmed/assumed 口径与落地设计 |
 | [20261126-channel-iteration-design.md](../discuss/20261126-channel-iteration-design.md) | 设计依据 | 渠道方案：飞书工单群 AI 先答、网页聊天窗、群聊交互协议、工单分类 |
 | [20261126-data-model-redesign.md](../discuss/20261126-data-model-redesign.md) | 设计依据 | 会话/数据模型重设计：参考实现、取舍、迁移与不变式；最终以 DESIGN §6 为准 |
-| [20261202-ticket-group-binding-design.md](../discuss/20261202-ticket-group-binding-design.md) | 设计依据（Phase 1–3 已实施） | P0 飞书工单群：平台机器人建群回调绑定、无绑定群不建会话、仅空闲卡关单；网页聊天窗与转人工 P2；迁移仅 DDL；`summary` 非空；`group_msg` 已实测可用 |
+| [20261202-ticket-group-binding-design.md](../discuss/20261202-ticket-group-binding-design.md) | 设计依据（Phase 1–3 已实施；§8.6 配置行与 §15 代码快照结论已失效，就地已标注） | P0 飞书工单群：平台机器人建群回调绑定、无绑定群不建会话、仅空闲卡关单；网页聊天窗与转人工 P2；迁移仅 DDL；`summary` 非空；`group_msg` 已实测可用 |
 | [20261129-multichannel-ticket-conversation-design.md](../discuss/20261129-multichannel-ticket-conversation-design.md) | 归档（已被 20261202 取代） | 原多渠道 Ticket 聚合/渠道会话隔离/网页签名令牌设计讨论与 Chatwoot 等仓库调研证据，仅存档 |
 | [20261125-vendor-ai-research-initial.md](../discuss/20261125-vendor-ai-research-initial.md) | 归档 | 初期调研原始产出（未读代码），已被上一行复核文档取代 |
-| [reference/电商后台项目部署.md](../discuss/reference/电商后台项目部署.md) | 外部参考 | 电商服务 Docker Compose 部署记录（外部资料，非本项目口径） |
 
 ## 3. 变更记录（新 → 旧）
-| [20261203-ai-service-boundary-design.md](../discuss/20261203-ai-service-boundary-design.md) | AI-Service 服务边界、内部 API、delegation JWT、事件持久化 / SSE Proxy、Agent 工具与分阶段实施任务（设计提案，未实现） |
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261207-observability-and-eval-implementation.md](../discuss/20261207-observability-and-eval-implementation.md) | 可观测与评测补齐实施：指标端点加内部 token 鉴权、指标 API 改带界维度（`channel`/`outcome_type`/`model`/`prompt_version`，`snapshot()` 改序列列表）、`feishu_ack_ms` → `feishu_ack_seconds`、新增 L2 目录评测 `tests/test_catalog_eval.py`（C01–C10）、L1 报告补 `version_lock`、新增 `ci.yml` 与 `eval-l1.yml`；含破坏性变更与 464 passed 实测 |
+| [20261207-eval-system-review-and-spec.md](../discuss/20261207-eval-system-review-and-spec.md) | 评测系统评审与规范（未改代码）：现状仅覆盖检索层（26 条断言 + 25 条冒烟），Agent 端到端/权威目录/SOP 零覆盖、无 CI、数据大部分合成、无相关性阈值、无质量指标实现与版本锁；定义 L1–L4 分层、指标口径、数据集与判定规范、CI 与脱敏要求；规范已固化到 `DESIGN.md` §14 |
+| [20261207-observability-review-and-spec.md](../discuss/20261207-observability-review-and-spec.md) | 可观测系统评审与规范（未改代码）：事件与诊断 API 已成熟，缺口集中在指标层（`/api/v1/metrics` 无鉴权、单实例重启清零、无有界维度、AI-Service 侧无指标、无跨 run 聚合）；定义三类信号边界、指标命名与维度、事件与脱敏、trace 与诊断 API 规范；规范已固化到 `DESIGN.md` §13 |
+| [20261207-feishu-e2e-retrieval-triage.md](../discuss/20261207-feishu-e2e-retrieval-triage.md) | 用户反馈飞书基础联调已跑通；“有没有用户分享特征/分享视频的”降级案例待取证：区分同轮合并、`chat_id` 跨线程历史、RAG 无命中/过滤、模型与 claim 校验，附内部诊断和只读 SQL 排查步骤 |
+| [20261207-evidence-observed-at-utc.md](../discuss/20261207-evidence-observed-at-utc.md) | `Evidence.observed_at` 统一归一化为 naive UTC：修复真实 RAG 时间戳带时区导致 Postgres `citations.observed_at` 写入抛 asyncpg `DataError`、turn 卡 `RUNNING`；不涉及 schema |
+| [20261207-alembic-logging-fix.md](../discuss/20261207-alembic-logging-fix.md) | Alembic `fileConfig` 关闭 `disable_existing_loggers`：避免进程内迁移禁用应用 logger，修复 `agent_client` 日志断言；不涉及 schema |
+| [20261207-flat-fullstack-deploy-zip.md](../discuss/20261207-flat-fullstack-deploy-zip.md) | 平铺版全链路部署 zip：默认 `RAG_MODE=external`，兼容 `.env.product(.txt)`；关键链路日志、内部诊断验收、Windows `.env` 覆盖规则与外部 Milvus/模型边界 |
+| [20261207-tempdir-cleanup-hardening.md](../discuss/20261207-tempdir-cleanup-hardening.md) | 清理 `qoder/tmp` 与 `dist` staging 残留；打包脚本 staging 改 `try/finally`、conftest 临时库目录改 `atexit` 兜底、pytest `tmp_path_retention_policy=none` |
+| [20261205-catalog-and-sop-implementation.md](../discuss/20261205-catalog-and-sop-implementation.md) | 权威目录伪接口适配器、`query_feature` 工具与 Driver 编排、合法否定/覆盖不足降级、`EXISTENCE` 仅目录证据、`origin` 与 SOP 模板；HANDOFF 升级、冲突提示、KB 侧 `origin` 与 SOP 检索未实现 |
+| [20261205-feature-knowledge-layered-design.md](../discuss/20261205-feature-knowledge-layered-design.md) | 特征知识三层设计（权威接口/口径证据/SOP 独立集合）、权威元数据伪接口契约、`origin` 来源维度、否定结论口径与 `datasets/` 现状核对；未改代码，含待补评测用例与 SOP 草稿位置 |
+| [20261205-fullstack-one-command-package.md](../discuss/20261205-fullstack-one-command-package.md) | 全链路一条命令打包：单 tar.gz 含 assistant/AI-Service/轻量 Feature RAG/PostgreSQL/compose，外部 Milvus 与 BGE 模型挂载；`deploy/build_package.py`、`start.sh`、`verify.sh`，未做真实镜像构建 |
+| [20261205-qoder-review-remediation.md](../discuss/20261205-qoder-review-remediation.md) | Qoder 评审逐条核对与整改：Driver 状态确定性、导出候选字段对齐、诊断 token 掩码、跨仓空值语义、`candidate_count` 校验、绑定并发与冲突不覆盖、发起人优先排序、`sender_union_id` 长度、`tickets.requester_union_id` 索引迁移；全量 pytest 归因与待决策项 |
+| [20261205-ticket-requester-union-identity.md](../discuss/20261205-ticket-requester-union-identity.md) | 工单发起人改用 union_id：回调姓名/值班 union 名单/建群时间、消息与卡片贯通、仅 requester 免 @、迁移 `f6b7c8d9e0a1`；历史 open_id 回退不回填 |
+| [20261205-feature-disambiguation.md](../discuss/20261205-feature-disambiguation.md) | 特征规范化/身份/状态、真实候选消歧、Web/飞书签名选择闭环、失败轨迹脱敏评测 JSONL、Milvus 新集合边界与实测限制 |
+| [20261205-run-observability.md](../discuss/20261205-run-observability.md) | 内部 run/trace 诊断 API、校验/修复/模型/RAG 事件、usage 与候选过滤摘要、trace header；无迁移，完整 pytest 与真实端到端仍待补验 |
+| [20261204-feature-knowledge-rag.md](../discuss/20261204-feature-knowledge-rag.md) | 特征口径多来源资料、独立集合、`/retrieve`、HTTP RAG、结构化生成与实测；脱敏样例已过真实 Milvus/qwen-flash/Driver，真实内部资料与 Session/渠道端到端待验收 |
+| [20261204-agent-runtime-review2-fixes.md](../discuss/20261204-agent-runtime-review2-fixes.md) | 复审 T1–T7：固定状态模板与 claim-only 渲染、source_type 校验、outbox attempts fencing、生产占位密钥/签发校验、共享 claims 模块、事件总字节上限与 payload 校验 |
+| [20261204-agent-runtime-fix-task-card.md](../discuss/20261204-agent-runtime-fix-task-card.md) | 交接给开发会话的修复任务卡：T1–T8、启动提示词、回归测试要求、明确不做事项与 DoD；优先修自由文本模板、source_type 长度、outbox fencing、生产配置 |
+| [20261204-agent-runtime-full-review.md](../discuss/20261204-agent-runtime-full-review.md) | 2026-12-04 方案与代码完整度复审：分阶段完成度、方案自身问题、R1–R9 代码问题、业务/上线门禁缺口与验收顺序 |
+| [20261204-retrieval-scope-filter.md](../discuss/20261204-retrieval-scope-filter.md) | 检索范围过滤：`domain/resource_id` 可选、scope 非空 fail closed、scope 为空不限制；Session 配置注入与 fail-closed 测试 |
+| [20261204-jwt-identity.md](../discuss/20261204-jwt-identity.md) | JWT（HS256）身份：Bearer 解码 `sub`、本地签发端点、生产密钥 fail-closed；不含角色/资源 ACL |
+| [20261204-agent-runtime-review-fixes.md](../discuss/20261204-agent-runtime-review-fixes.md) | 按独立评审修复：AI-Service 全前缀导入边界、权限/来源/证据版本与可见性门禁、协议错误不可重试结算、迟到事件拒绝、租约过期终态事件、取消诊断事件、Run 行锁、emit_many 前缀重试、lifespan fail-closed、输入快照/历史角色、execute 入口归属预校验；补 golden schema、NDJSON 边界、finish 分支与迁移往返测试 |
+| [20261203-agent-runtime-implementation.md](../discuss/20261203-agent-runtime-implementation.md) | Agent Runtime：独立 AI-Service（NDJSON 事件、durable ack、租约检查、Bearer 鉴权）、契约真源、Worker 客户端、Phase Driver、Claim 校验、`run_events`/claims/`handoff_outbox`、`finish_attempt` 与 HANDOFF outbox |
 | [20261202-ticket-group-binding.md](../discuss/20261202-ticket-group-binding.md) | 工单群绑定 Phase 1–3：绑定字段与迁移、回调 HMAC 鉴权、群事件/首条消息收敛、owner/@ 触发、空闲单卡关单、删除手工建单与文字关单 |
 | [20261129-reminder-delay-and-resolve-command.md](../discuss/20261129-reminder-delay-and-resolve-command.md) | 首次提醒改为默认 3 小时、最低 2 小时；支持显式「解决」命令立即确认解决并评价 |
 | [20261129-feishu-reaction-typing.md](../discuss/20261129-feishu-reaction-typing.md) | 飞书消息回执改用合法 `Typing` 表情，统一客户端默认值并补请求体回归测试 |
@@ -76,4 +101,4 @@
 - 变更记录不改写历史事实；当前状态以 README / DESIGN / HANDOFF 为准。
 - 新增迁移时在 `migrations/versions/` 生成 revision，不修改已发布的历史 revision；
   上线前的基线重建是唯一例外（模型 v2 已重建一次，旧库需删除）。
-- `alembic.ini` 保持纯 ASCII；提交前执行 `python -m ruff check feature_assistant tests` 与 `python -m pytest`。
+- `alembic.ini` 保持纯 ASCII；提交前执行 `python -m ruff check feature_assistant ai_service tests` 与 `python -m pytest`。

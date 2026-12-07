@@ -5,6 +5,7 @@
 > 取代关系：本文取代 [20261129-multichannel-ticket-conversation-design.md](20261129-multichannel-ticket-conversation-design.md)（该文档已恢复原文并标注归档）。
 > 范围：飞书值班群拉起工单群、网页 AI 会话转人工拉起工单群、回调绑定、工单群触发规则与数据模型。
 > 2026-12-02 终审：关单仅空闲单卡；网页聊天窗与转人工整体 P2；删除首条消息兜底绑定；AI 助手只出现在工单群；迁移仅 DDL。
+> 2026-12-05 增量：发起人身份以 `union_id` 为准；回调增加 requester 姓名、值班 union 名单与精确建群时间；值班同学仍需 @；消息、卡片与查询链路同步适配。冲突处见 [20261205-ticket-requester-union-identity.md](20261205-ticket-requester-union-identity.md)，本文保留原设计历史。
 
 ## 1. 结论摘要
 
@@ -419,7 +420,7 @@ Content-Type: application/json
 | `FEISHU_PLATFORM_CALLBACK_SECRET` | 空 | 服务间回调签名密钥 |
 | `FEISHU_PLATFORM_CALLBACK_MAX_SKEW_SECONDS` | `300` | 时间戳允许偏差 |
 | `FEISHU_PLATFORM_CALLBACK_NONCE_TTL_SECONDS` | `600` | nonce 防重放缓存 |
-| `FEISHU_TICKET_GROUP_ONCALL_OPEN_IDS` | 空 | 值班同学 `open_id` 列表（本阶段仅登记，角色区分留到后续） |
+| `FEISHU_TICKET_GROUP_ONCALL_OPEN_IDS` | 空 | 值班同学 `open_id` 列表（本阶段仅登记，角色区分留到后续）**【2026-12-05 标注：该配置已删除，值班名单改为工单级 `oncall_union_ids`；本行仅保留历史设计】** |
 | `FEISHU_TICKET_GROUP_NAME_PREFIX` | `工单-` | 网页建群名称前缀 |
 | `TICKET_GROUP_REMINDER_ENABLED` | `true` | 空闲「是否解决」单卡开关（仅此一卡，无 T2/T3） |
 | `TICKET_GROUP_CSAT_ENABLED` | `false` | 工单群满意度总开关 |
@@ -576,7 +577,7 @@ Content-Type: application/json
 - 飞书回调不传问题内容；用户进群后自己提问，AI 监听全群消息。
 - `im:message.group_msg` 已具备并实测可用。
 - 未改代码、数据库或迁移；本文是实施依据，不是当前态说明。
-- 已核对当前代码：飞书会话键仍为 `chat_id:thread_root`；`events.py` 从 `sender.sender_id.open_id` 取发送者，`conversation_service._resolve_conversation`/`_create_conversation` 在缺失会话时用发送者懒创建；提醒/CSAT 字段在 `conversations`；工单当前由转人工/自动升级/接口创建；文字命令关单路径仍存在，实施时删除。实施时按本文第 11 节替换。
+- 已核对当前代码：飞书会话键仍为 `chat_id:thread_root`；`events.py` 从 `sender.sender_id.open_id` 取发送者，`conversation_service._resolve_conversation`/`_create_conversation` 在缺失会话时用发送者懒创建；提醒/CSAT 字段在 `conversations`；工单当前由转人工/自动升级/接口创建；文字命令关单路径仍存在，实施时删除。实施时按本文第 11 节替换。**【2026-12-05 标注：本条为实施前快照，实施后已失效——会话键、懒创建与文字命令关单均已按本文第 11 节替换，勿据此判断当前代码】**
 - 飞书权限清单依据官方 API 文档整理；应用权限配置页需登录，未能读取实际已开通列表，最终以应用后台为准。
 
 ## 16. 参考

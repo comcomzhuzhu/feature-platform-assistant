@@ -1,0 +1,25 @@
+{"id":"Q01","group":"序列-精确名","question":"user_content_click_list 是什么特征？","feature_ref":"user_content_click_list","top_k":10,"expect_any_key":"id:F_USER_CONTENT_CLICK_LIST"}
+{"id":"Q02","group":"序列-中文语义","question":"用户内容点击序列最多保留多少条？顺序是怎样的？","top_k":10,"expect_any_key":"id:F_USER_CONTENT_CLICK_LIST"}
+{"id":"Q03","group":"序列-英文别名","question":"content_click_list 里的 item_id 会对同一内容去重吗？","feature_ref":"content_click_list","top_k":10,"expect_any_key":"id:F_USER_CONTENT_CLICK_LIST"}
+{"id":"Q04","group":"序列-点赞","question":"user_like_list 在取消点赞后会把内容从序列里移除吗？","feature_ref":"user_like_list","top_k":10,"expect_any_key":"id:F_USER_LIKE_LIST"}
+{"id":"Q05","group":"序列-对比","question":"user_like_list 和 item_like_cnt_7d 有什么区别？一个是用户点赞序列，一个是商品点赞次数吗？","top_k":10,"expect_all_keys":["id:F_USER_LIKE_LIST","id:F_ITEM_LIKE_CNT_7D"]}
+{"id":"Q06","group":"序列-曝光","question":"最近 7 天曝光过的商品 ID 序列是哪个特征？最多多少条？","top_k":10,"expect_any_key":"id:F_USER_ITEM_EXPOSURE_LIST"}
+{"id":"Q07","group":"序列-搜索","question":"用户搜索词序列的统计窗口、截断长度和空 query 处理分别是什么？","top_k":10,"expect_any_key":"id:F_USER_SEARCH_QUERY_LIST"}
+{"id":"Q08","group":"序列-支付","question":"user_pay_item_list 会包含取消或全额退款订单的商品吗？","feature_ref":"user_pay_item_list","top_k":10,"expect_any_key":"id:F_USER_PAY_ITEM_LIST"}
+{"id":"Q09","group":"序列-来源","question":"用户内容点击序列来自哪张离线表？加工逻辑是什么？","top_k":10,"expect_any_key":"id:F_USER_CONTENT_CLICK_LIST"}
+{"id":"Q10","group":"序列-list与cnt","question":"user_content_click_list 和 user_content_click_cnt_1d 有什么区别？","feature_ref":"user_content_click_list","top_k":20,"expect_all_keys":["id:F_USER_CONTENT_CLICK_LIST","id:F_USER_CONTENT_CLICK_CNT_1D"]}
+{"id":"Q11","group":"用户-枚举","question":"user_gender 的取值有哪些？unknown 可以当成 male 吗？","feature_ref":"user_gender","top_k":10,"expect_any_key":"id:F_USER_GENDER"}
+{"id":"Q12","group":"交易-窗口","question":"order_pay_amount_1d 和 order_pay_amount_30d 的口径有什么区别？","top_k":10,"expect_all_keys":["id:F_TRADE_PAY_AMT_1D","id:F_TRADE_PAY_AMT_30D"]}
+{"id":"Q13","group":"交易-加工","question":"refund_amount_7d 是按退款发起时间还是退款完成时间统计？","feature_ref":"refund_amount_7d","top_k":10,"expect_any_key":"id:F_TRADE_REFUND_AMT_7D"}
+{"id":"Q14","group":"商品-比率","question":"item_ctr_7d 的曝光次数为 0 时应该返回 0 还是 null？","feature_ref":"item_ctr_7d","top_k":10,"expect_any_key":"id:F_ITEM_CTR_7D"}
+{"id":"Q15","group":"歧义-跨资源","question":"user_click_cnt_1d 的口径是什么？","feature_ref":"user_click_cnt_1d","top_k":20,"expect_any_key":"derived:user_behavior:user_click_cnt_1d","min_distinct_resources":2}
+{"id":"Q16","group":"歧义-跨域","question":"pay_amount 是什么意思？","feature_ref":"pay_amount","top_k":20,"expect_all_keys":["derived:trade:pay_amount","derived:marketing:pay_amount"]}
+{"id":"Q17","group":"废弃状态","question":"user_retention_7d 现在还能作为正式口径使用吗？","feature_ref":"user_retention_7d","top_k":10,"expect_any_key":"id:F_USER_RETENTION_7D"}
+{"id":"Q18","group":"未确认资料","question":"直播观看时长是否包含后台播放？","feature_ref":"live_watch_duration_1d","top_k":10,"expect_any_key":"id:F_LIVE_WATCH_DURATION_1D"}
+{"id":"Q19","group":"未确认资料","question":"risk_label_v2 的风险阈值和标签枚举确定了吗？","feature_ref":"risk_label_v2","top_k":10,"expect_any_key":"id:F_RISK_LABEL_V2"}
+{"id":"Q20","group":"公开字典","question":"UnitPrice 的单位是什么？","feature_ref":"UnitPrice","top_k":10,"expect_any_key":"derived:public_uci_online_retail:unitprice"}
+{"id":"Q21","group":"公开字典","question":"CustomerID 缺失时代表什么？","feature_ref":"CustomerID","top_k":10,"expect_any_key":"derived:public_uci_online_retail:customerid"}
+{"id":"Q22","group":"精确ID","question":"F_USER_LIKE_LIST 是什么特征？","feature_id":"F_USER_LIKE_LIST","top_k":10,"expect_any_key":"id:F_USER_LIKE_LIST"}
+{"id":"Q23","group":"scope","question":"pay_amount 在营销归因域里是什么口径？","feature_ref":"pay_amount","feature_domains":["marketing"],"top_k":10,"expect_all_keys":["derived:marketing:pay_amount"]}
+{"id":"Q24","group":"流程问题-不属于特征RAG","question":"平台没有这个特征时，我应该怎么提需求？","top_k":10,"observe_only":true,"note":"这是 SOP 路由问题，不应由特征 RAG 自由回答；当前只观察最近邻，不做通过断言。"}
+{"id":"Q25","group":"无关问题-禁止据此否定","question":"今天天气怎么样？","top_k":5,"observe_only":true,"note":"/retrieve 无相关性阈值，返回最近邻不代表特征存在，也不能作为否定依据。"}

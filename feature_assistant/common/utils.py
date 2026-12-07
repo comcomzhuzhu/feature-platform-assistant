@@ -17,3 +17,10 @@ def utcnow() -> datetime:
     这里统一去掉 tzinfo，写入与读取都是同一语义的 UTC 时间。
     """
     return datetime.now(UTC).replace(tzinfo=None)
+
+
+def as_naive_utc(value: datetime) -> datetime:
+    """把带时区时间转为 naive UTC；无时区值按 UTC 解释。"""
+    if value.tzinfo is None:
+        return value
+    return value.astimezone(UTC).replace(tzinfo=None)

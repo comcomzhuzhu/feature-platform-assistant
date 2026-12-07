@@ -15,6 +15,7 @@ from feature_assistant.models.models import Conversation, Message, Run, Turn
 from feature_assistant.schemas import AssistantReply
 from feature_assistant.services.answer_service import AnswerService
 from feature_assistant.worker.run_worker import RunWorker
+from tests.fake_agent_service import FakeAgentServiceClient
 
 
 class _FailingChatModel:
@@ -40,9 +41,9 @@ class _CountingSender:
 
 
 def _failing_worker() -> RunWorker:
-    settings = get_settings()
+    settings = get_settings().model_copy(update={"agent_handoff_enabled": True})
     service = AnswerService(PlaceholderRetrieval(), _FailingChatModel())
-    return RunWorker(SessionFactory, service, settings)
+    return RunWorker(SessionFactory, settings, FakeAgentServiceClient(service))
 
 
 def _group_event(
@@ -166,6 +167,7 @@ async def test_auto_handoff_notifies_cancelled_queue(
     )
 
     worker = _failing_worker()
+    assert await worker.run_once() is True
     assert await worker.run_once() is True
     assert await worker.run_once() is True
 

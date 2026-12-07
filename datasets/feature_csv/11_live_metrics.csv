@@ -1,0 +1,3 @@
+﻿特征名,特征ID,中文名,别名,特征含义,单位,数据类型,统计粒度,统计窗口,来源表,来源字段,加工逻辑,负责人,业务域,资源ID,状态,可信等级,可见范围,更新时间,资料版本,文档链接,数据来源标记
+live_watch_duration_1d,F_LIVE_WATCH_DURATION_1D,近1天直播观看时长,"观看时长,直播停留时长",直播观看时长：用户在直播间的有效观看总时长，单位秒；是否包含后台播放仍待确认，当前状态未知，不应用于结算。,秒,BIGINT,"user_id,room_id",1d,dwd_live_watch_di,watch_duration,汇总播放会话时长；后台播放与静音时长是否剔除待确认。,owner_live,live,dwd_live_watch_di,UNKNOWN,unverified,INTERNAL,2026-12-01T00:00:00Z,v1,,SYNTHETIC-仅用于检索联调-非真实业务口径
+anchor_response_time_1d,F_ANCHOR_RESPONSE_TIME_1D,主播平均响应时长,"响应时长,回复耗时",主播平均响应时长：直播期间主播回复用户评论的平均秒数；仅统计有回复的评论，无回复时不参与平均。,秒,DOUBLE,anchor_id,1d,dwd_live_comment_di,response_latency,avg(comment_response_latency)，仅统计主播已回复评论。,owner_live,live,dwd_live_comment_di,ACTIVE,trusted,INTERNAL,2026-12-01T00:00:00Z,v1,,SYNTHETIC-仅用于检索联调-非真实业务口径

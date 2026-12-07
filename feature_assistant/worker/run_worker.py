@@ -1,20 +1,33 @@
-"""执行 worker：维护收集窗口/租约，轮询领取 attempt，调用回答服务并结算。
+"""执行 worker：维护收集窗口/租约，轮询领取 attempt，调用 AI-Service 并结算。
 
-单进程轮询实现；后续可换消息队列，领取与结算语义不变。
+Worker 只负责 Session Service 侧的领取、dispatch marker、租约与 finish；
+Agent 执行与事件上报全部在独立 AI-Service 进程内完成。
 """
+
+from __future__ import annotations
 
 import asyncio
 import logging
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from feature_assistant.agent.execution import build_agent_request
 from feature_assistant.channels.feishu.delivery import (
     DeliveryService,
     build_delivery_service,
 )
 from feature_assistant.common.settings import Settings, get_settings
 from feature_assistant.infrastructure.db import SessionFactory
-from feature_assistant.services.answer_service import AnswerService, build_answer_service
+from feature_assistant.schemas.agent_runtime import ExecutionFailure
+from feature_assistant.services.agent_client import (
+    AgentAttemptAlreadyExecuting,
+    AgentServiceError,
+    AgentServiceProtocolError,
+    AgentServiceRejected,
+    AgentServiceUnavailable,
+    HttpAgentServiceClient,
+)
+from feature_assistant.services.handoff_outbox_service import HandoffOutboxService
 from feature_assistant.services.reminder_service import ReminderService
 from feature_assistant.services.run_service import ClaimedRun, RunService
 
@@ -25,12 +38,12 @@ class RunWorker:
     def __init__(
         self,
         session_factory: async_sessionmaker[AsyncSession],
-        answer_service: AnswerService,
         settings: Settings,
+        client: HttpAgentServiceClient | None = None,
     ) -> None:
         self._session_factory = session_factory
-        self._answer_service = answer_service
         self._settings = settings
+        self._client = client or HttpAgentServiceClient(settings)
         self._delivery: DeliveryService | None = build_delivery_service(settings)
         self._stop = asyncio.Event()
 
@@ -79,6 +92,13 @@ class RunWorker:
             except Exception:
                 logger.exception("出站消息投递失败")
 
+        try:
+            async with self._session_factory() as session:
+                applied = await HandoffOutboxService(session, self._settings).run_once()
+            maintained = maintained or bool(applied)
+        except Exception:
+            logger.exception("handoff outbox 处理失败")
+
         async with self._session_factory() as session:
             claimed = await RunService(session, self._settings).claim_next()
         if claimed is None:
@@ -92,32 +112,93 @@ class RunWorker:
         )
         history = await self._load_history(claimed)
         inputs = await self._load_inputs(claimed)
+        await self._execute_agent(claimed, history, inputs)
+        return True
 
-        reply = None
-        error: str | None = None
+    async def _execute_agent(
+        self, claimed: ClaimedRun, history: list[str], inputs: list[str]
+    ) -> None:
+        """marker → 单次 AI-Service 请求 → finish_attempt。"""
+        async with self._session_factory() as session:
+            dispatched = await RunService(session, self._settings).mark_dispatched(
+                claimed.run_id
+            )
+        if not dispatched:
+            logger.info("run %s 已投递过，跳过重复执行", claimed.run_id)
+            return
+
+        request = build_agent_request(
+            claimed, history=history, inputs=inputs, settings=self._settings
+        )
         try:
-            reply = await self._answer_service.answer(
-                question=claimed.question,
-                history=history,
-                inputs=inputs,
+            result = await self._client.execute(request)
+        except AgentAttemptAlreadyExecuting:
+            logger.warning("run %s 已在 AI-Service 执行，不重发", claimed.run_id)
+            return
+        except AgentServiceUnavailable as exc:
+            # 超时/断线/5xx：不重发同一 run，等待租约到期后新建 attempt。
+            logger.warning("run %s AI-Service 不可用，等待租约收敛：%s", claimed.run_id, exc)
+            return
+        except (AgentServiceRejected, AgentServiceProtocolError) as exc:
+            if isinstance(exc, AgentServiceRejected):
+                code = exc.error_code or "AGENT_SERVICE_REJECTED"
+            else:
+                code = "AGENT_SERVICE_PROTOCOL_ERROR"
+            await self._finish_agent_failure(
+                claimed,
+                ExecutionFailure(
+                    code=code,
+                    message=str(exc)[:2000],
+                    retryable=False,
+                ),
             )
-        except Exception as exc:
-            logger.exception("轮次 %s 生成回答失败", claimed.turn_id)
-            error = f"{type(exc).__name__}: {exc}"
-
-        if reply is not None:
-            logger.info(
-                "轮次 %s 生成完成：引用=%s 回答字数=%s",
-                claimed.turn_id,
-                len(reply.citations),
-                len(reply.answer),
-            )
-        else:
-            logger.warning("轮次 %s 未生成回答：%s", claimed.turn_id, error)
+            return
+        except AgentServiceError as exc:
+            logger.warning("run %s AI-Service 响应异常，等待租约收敛：%s", claimed.run_id, exc)
+            return
 
         async with self._session_factory() as session:
-            await RunService(session, self._settings).finish(claimed.run_id, reply, error)
-        return True
+            service = RunService(session, self._settings)
+            if result.failure is not None:
+                finish_result = await service.finish_attempt(
+                    run_id=claimed.run_id,
+                    attempt_no=claimed.attempt_no,
+                    lease_token=claimed.lease_token or "",
+                    execution_failure=result.failure,
+                )
+                logger.info(
+                    "run %s Agent 失败结算：disposition=%s turn=%s code=%s",
+                    claimed.run_id,
+                    finish_result.disposition,
+                    finish_result.turn_status,
+                    result.failure.code,
+                )
+                return
+            assert result.outcome is not None
+            finish_result = await service.finish_attempt(
+                run_id=claimed.run_id,
+                attempt_no=claimed.attempt_no,
+                lease_token=claimed.lease_token or "",
+                outcome=result.outcome,
+            )
+        logger.info(
+            "run %s Agent 结算：disposition=%s outcome_type=%s turn=%s",
+            claimed.run_id,
+            finish_result.disposition,
+            result.outcome.outcome_type.value,
+            finish_result.turn_status,
+        )
+
+    async def _finish_agent_failure(
+        self, claimed: ClaimedRun, failure: ExecutionFailure
+    ) -> None:
+        async with self._session_factory() as session:
+            await RunService(session, self._settings).finish_attempt(
+                run_id=claimed.run_id,
+                attempt_no=claimed.attempt_no,
+                lease_token=claimed.lease_token or "",
+                execution_failure=failure,
+            )
 
     async def _load_history(self, claimed: ClaimedRun) -> list[str]:
         async with self._session_factory() as session:
@@ -125,13 +206,15 @@ class RunWorker:
 
     async def _load_inputs(self, claimed: ClaimedRun) -> list[str]:
         async with self._session_factory() as session:
-            return await RunService(session, self._settings).load_inputs(claimed.turn_id)
+            return await RunService(session, self._settings).load_inputs(
+                claimed.turn_id
+            )
 
 
 def build_run_worker(settings: Settings | None = None) -> RunWorker:
     settings = settings or get_settings()
     return RunWorker(
         session_factory=SessionFactory,
-        answer_service=build_answer_service(settings),
         settings=settings,
+        client=HttpAgentServiceClient(settings),
     )

@@ -1,0 +1,2 @@
+﻿特征名,特征ID,中文名,别名,特征含义,单位,数据类型,统计粒度,统计窗口,来源表,来源字段,加工逻辑,负责人,业务域,资源ID,状态,可信等级,可见范围,更新时间,资料版本,文档链接,数据来源标记
+refund_rate_30d,F_REFUND_RATE_30D,近30天退款率（订单数旧口径）,"退款订单率,旧退款率",退款率（旧口径，已废弃）：近 30 天发生退款的订单数除以同期支付订单数；订单数口径，与当前金额口径不可直接比较。,比例,DOUBLE,统计日,30d,dws_trade_after_sale_30d,refund_order_cnt / pay_order_cnt,count(distinct refund_order_id) / count(distinct pay_order_id)；2026-11 起被金额口径替代。,owner_after_sale,trade,dws_trade_after_sale_30d,DEPRECATED,trusted,INTERNAL,2026-10-15T00:00:00Z,v1-订单数口径,,SYNTHETIC-仅用于检索联调-非真实业务口径

@@ -8,14 +8,14 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     env_file:
-      - .env.production
+      - ${APP_ENV_FILE:-.env.production}
     # CentOS 7 + SELinux 下命名卷会报 postmaster.pid Operation not permitted，
     # 生产统一使用宿主机目录。首次部署前执行：
     #   mkdir -p /opt/feature-assistant/pgdata
     #   chown 999:999 /opt/feature-assistant/pgdata
     #   chcon -Rt svirt_sandbox_file_t /opt/feature-assistant/pgdata   # SELinux 开启时
     volumes:
-      - /opt/feature-assistant/pgdata:/var/lib/postgresql/data
+      - ${PG_DATA_DIR:-/opt/feature-assistant/pgdata}:/var/lib/postgresql/data
     # CentOS 7 等旧内核下，Docker 默认 seccomp 会拦截 postgres 的部分系统调用，
     # 导致容器反复重启；这里只对 db 关闭 seccomp 过滤，不影响 app。
     security_opt:
@@ -32,16 +32,56 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  ai-service:
+    build:
+      context: .
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+    image: dewu-feature-platform-assistant:${APP_VERSION:-0.2.3}
+    restart: unless-stopped
+    env_file:
+      - ${APP_ENV_FILE:-.env.production}
+    # 独立入口：不执行数据库迁移，只启动 AI-Service。
+    entrypoint: []
+    command: ["python", "-m", "ai_service.main"]
+    environment:
+      # external：指向外部 RAG（Windows GPU 服务）；builtin 由 docker-compose.rag.yml 覆盖
+      RAG_BASE_URL: ${RAG_BASE_URL:-}
+    depends_on:
+      app:
+        condition: service_healthy
+    # 仅绑定本机，供运维健康检查；服务间走 compose 内部网络 http://ai-service:8100。
+    ports:
+      - "127.0.0.1:8100:8100"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/healthz', timeout=3)
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   app:
     build:
       context: .
       args:
         # 默认国内镜像；需要覆盖时执行 PIP_INDEX_URL=... bash deploy.sh
         PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
-    image: dewu-feature-platform-assistant:0.2.3
+    image: dewu-feature-platform-assistant:${APP_VERSION:-0.2.3}
     restart: unless-stopped
     env_file:
-      - .env.production
+      - ${APP_ENV_FILE:-.env.production}
+    environment:
+      # external：指向外部 RAG（Windows GPU 服务）；builtin 由 docker-compose.rag.yml 覆盖
+      RAG_BASE_URL: ${RAG_BASE_URL:-}
     depends_on:
       db:
         condition: service_healthy

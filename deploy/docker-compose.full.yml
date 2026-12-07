@@ -1,0 +1,138 @@
+# 全链路单机编排：PostgreSQL + Session(app) + AI-Service + Feature RAG。
+# Milvus 与 BGE-M3 模型使用外部/宿主机已有资源，不在本文件重复启动。
+# 与旧版部署保持同一 compose 项目名，使 docker compose 能识别并替换
+# feature-assistant-app-1 / ai-service-1 / db-1，而不是另起一套并行栈。
+name: feature-assistant
+
+x-app-env: &app-env
+  env_file:
+    - .env.full
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-feature_assistant}
+      POSTGRES_USER: ${POSTGRES_USER:-feature_assistant}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请在 .env.full 设置 POSTGRES_PASSWORD}
+    volumes:
+      - ${PG_DATA_DIR:-./data/pgdata}:/var/lib/postgresql/data
+    security_opt:
+      - seccomp:unconfined
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+  ai-service:
+    build:
+      context: ./assistant
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+    image: dewu-feature-platform-assistant:${APP_VERSION:-0.2.3}
+    restart: unless-stopped
+    <<: *app-env
+    entrypoint: []
+    command: ["python", "-m", "ai_service.main"]
+    environment:
+      AI_SERVICE_URL: http://ai-service:8100
+      SESSION_SERVICE_URL: http://app:8000
+      RAG_BASE_URL: http://feature-rag:8009
+      RAG_RETRIEVAL_TOKEN: ${RAG_RETRIEVAL_TOKEN:?请在 .env.full 设置 RAG_RETRIEVAL_TOKEN}
+    depends_on:
+      app:
+        condition: service_healthy
+    expose:
+      - "8100"
+    ports:
+      - "127.0.0.1:${AI_HOST_PORT:-8100}:8100"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/healthz', timeout=3)
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 20s
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+  app:
+    build:
+      context: ./assistant
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+    image: dewu-feature-platform-assistant:${APP_VERSION:-0.2.3}
+    restart: unless-stopped
+    <<: *app-env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-feature_assistant}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-feature_assistant}
+      AI_SERVICE_URL: http://ai-service:8100
+      SESSION_SERVICE_URL: http://app:8000
+      RAG_BASE_URL: http://feature-rag:8009
+      RAG_RETRIEVAL_TOKEN: ${RAG_RETRIEVAL_TOKEN:?请在 .env.full 设置 RAG_RETRIEVAL_TOKEN}
+    depends_on:
+      db:
+        condition: service_healthy
+      feature-rag:
+        condition: service_started
+    ports:
+      - "${APP_BIND:-127.0.0.1}:${APP_HOST_PORT:-8000}:8000"
+    stop_grace_period: 20s
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 40s
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+  feature-rag:
+    build:
+      context: ./knowledge_base
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+        TORCH_INDEX_URL: ${TORCH_INDEX_URL:-https://download.pytorch.org/whl/cpu}
+    image: feature-knowledge-rag:${APP_VERSION:-local}
+    restart: unless-stopped
+    environment:
+      MILVUS_URL: ${MILVUS_URL:?请在 .env.full 设置可达的 MILVUS_URL}
+      FEATURE_CHUNKS_COLLECTION: ${FEATURE_CHUNKS_COLLECTION:-kb_feature_chunks_evidence_20261205}
+      RAG_RETRIEVAL_TOKEN: ${RAG_RETRIEVAL_TOKEN:-}
+      KNOWLEDGE_ENV: ${KNOWLEDGE_ENV:-dev}
+      BGE_M3_PATH: /models/bge-m3
+      BGE_DEVICE: ${BGE_DEVICE:-cpu}
+      BGE_FP16: ${BGE_FP16:-False}
+      FEATURE_QUALIFIER_PREFIXES: ${FEATURE_QUALIFIER_PREFIXES:-}
+    volumes:
+      - ${BGE_MODEL_HOST_PATH:?请在 .env.full 设置 BGE_MODEL_HOST_PATH}:/models/bge-m3:ro
+      - ${KB_LOG_DIR:-./data/kb-logs}:/app/kb/logs
+    ports:
+      - "127.0.0.1:${RAG_HOST_PORT:-8009}:8009"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8009/health', timeout=3)
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}

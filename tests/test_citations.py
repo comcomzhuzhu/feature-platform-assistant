@@ -9,6 +9,7 @@ from feature_assistant.models.enums import KnowledgeSourceType
 from feature_assistant.schemas import AssistantReply, Citation
 from feature_assistant.services.answer_service import AnswerService
 from feature_assistant.worker.run_worker import RunWorker
+from tests.fake_agent_service import FakeAgentServiceClient
 
 
 class _StaticRetrieval:
@@ -58,8 +59,8 @@ async def test_fabricated_citation_rejected() -> None:
 async def test_valid_citation_is_persisted(client: AsyncClient, ask) -> None:
     worker = RunWorker(
         SessionFactory,
-        AnswerService(_StaticRetrieval(), _ValidModel()),
         get_settings(),
+        FakeAgentServiceClient(AnswerService(_StaticRetrieval(), _ValidModel())),
     )
     asked = await ask("user_gender 的取值？")
     assert await worker.run_once() is True
