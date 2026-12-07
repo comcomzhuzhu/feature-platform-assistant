@@ -26,6 +26,10 @@ ROOT = Path(__file__).resolve().parents[1]
 CASES_PATH = ROOT / "expected" / "retrieval_cases.jsonl"
 DEFAULT_REPORT = ROOT / "expected" / "last_retrieval_report.json"
 
+# 评测只访问内网 RAG；显式禁用环境变量代理，避免 Clash 等把内网请求
+# 转给上游并返回 502。
+_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
 # L1 只覆盖检索层，不涉及模型与 Agent 契约；显式标注而不是省略字段。
 NOT_APPLICABLE = "not_applicable"
 
@@ -183,7 +187,7 @@ def main() -> int:
         )
         entry = {"id": case["id"], "scenario": case["scenario"]}
         try:
-            with urllib.request.urlopen(request, timeout=args.timeout) as response:
+            with _OPENER.open(request, timeout=args.timeout) as response:
                 payload = json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")[:500]
