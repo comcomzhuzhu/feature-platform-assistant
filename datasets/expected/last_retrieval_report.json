@@ -1,6 +1,6 @@
 {
   "base_url": "http://127.0.0.1:8009",
-  "dataset": "all",
+  "dataset": "normal",
   "version_lock": {
     "layer": "L1_retrieval",
     "collection": "kb_feature_chunks_evidence_20261205",
@@ -15,165 +15,1939 @@
     {
       "id": "R01",
       "scenario": "唯一英文特征名精确命中",
-      "status": "ERROR",
-      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+      "status": "PASS",
+      "failures": [],
+      "hit_count": 20,
+      "resolution": {
+        "state": "AMBIGUOUS",
+        "candidates": [
+          {
+            "feature_key": "id:F_TRADE_PAY_AMT_1D",
+            "feature_id": "F_TRADE_PAY_AMT_1D",
+            "display_name": "近1天订单支付金额",
+            "feature_name": "order_pay_amount_1d",
+            "domain": "trade",
+            "resource_id": "dwd_trade_order_di",
+            "owner": "owner_trade",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:01_trade_order.csv:order_pay_amount_1d",
+            "doc_version": "dataset-20261205",
+            "title": "order_pay_amount_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.8163934426229509
+          },
+          {
+            "feature_key": "derived:trade:pay_amount",
+            "feature_id": "",
+            "display_name": "实付金额（交易）",
+            "feature_name": "pay_amount",
+            "domain": "trade",
+            "resource_id": "dwd_trade_order_di",
+            "owner": "owner_trade",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:06_pay_amount_trade.csv:pay_amount",
+            "doc_version": "dataset-20261205",
+            "title": "pay_amount",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.31587301587301586
+          },
+          {
+            "feature_key": "derived:marketing:pay_amount",
+            "feature_id": "",
+            "display_name": "归因支付金额（营销）",
+            "feature_name": "pay_amount",
+            "domain": "marketing",
+            "resource_id": "dwd_marketing_attribution_di",
+            "owner": "owner_marketing",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:07_pay_amount_marketing.csv:pay_amount",
+            "doc_version": "dataset-20261205",
+            "title": "pay_amount",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.31492537313432833
+          },
+          {
+            "feature_key": "id:F_TRADE_PAY_AMT_30D",
+            "feature_id": "F_TRADE_PAY_AMT_30D",
+            "display_name": "近30天订单支付金额",
+            "feature_name": "order_pay_amount_30d",
+            "domain": "trade",
+            "resource_id": "dwd_trade_order_di",
+            "owner": "owner_trade",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:01_trade_order.csv:order_pay_amount_30d",
+            "doc_version": "dataset-20261205",
+            "title": "order_pay_amount_30d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.016129032258064516
+          },
+          {
+            "feature_key": "id:F_TRADE_ORDER_CNT_1D",
+            "feature_id": "F_TRADE_ORDER_CNT_1D",
+            "display_name": "近1天支付订单数",
+            "feature_name": "order_cnt_1d",
+            "domain": "trade",
+            "resource_id": "dwd_trade_order_di",
+            "owner": "owner_trade",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:01_trade_order.csv:order_cnt_1d",
+            "doc_version": "dataset-20261205",
+            "title": "order_cnt_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015625
+          }
+        ]
+      }
     },
     {
       "id": "R02",
       "scenario": "中文别名精确命中",
-      "status": "ERROR",
-      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+      "status": "PASS",
+      "failures": [],
+      "hit_count": 20,
+      "resolution": {
+        "state": "AMBIGUOUS",
+        "candidates": [
+          {
+            "feature_key": "id:F_TRADE_ORDER_CNT_1D",
+            "feature_id": "F_TRADE_ORDER_CNT_1D",
+            "display_name": "近1天支付订单数",
+            "feature_name": "order_cnt_1d",
+            "domain": "trade",
+            "resource_id": "dwd_trade_order_di",
+            "owner": "owner_trade",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:01_trade_order.csv:order_cnt_1d",
+            "doc_version": "dataset-20261205",
+            "title": "order_cnt_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.8163934426229509
+          },
+          {
+            "feature_key": "id:F_TRADE_PAY_AMT_1D",
+            "feature_id": "F_TRADE_PAY_AMT_1D",
+            "display_name": "近1天订单支付金额",
+            "feature_name": "order_pay_amount_1d",
+            "domain": "trade",
+            "resource_id": "dwd_trade_order_di",
+            "owner": "owner_trade",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:01_trade_order.csv:order_pay_amount_1d",
+            "doc_version": "dataset-20261205",
+            "title": "order_pay_amount_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.016129032258064516
+          },
+          {
+            "feature_key": "derived:trade:pay_amount",
+            "feature_id": "",
+            "display_name": "实付金额（交易）",
+            "feature_name": "pay_amount",
+            "domain": "trade",
+            "resource_id": "dwd_trade_order_di",
+            "owner": "owner_trade",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:06_pay_amount_trade.csv:pay_amount",
+            "doc_version": "dataset-20261205",
+            "title": "pay_amount",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015873015873015872
+          },
+          {
+            "feature_key": "id:F_TRADE_PAY_AMT_30D",
+            "feature_id": "F_TRADE_PAY_AMT_30D",
+            "display_name": "近30天订单支付金额",
+            "feature_name": "order_pay_amount_30d",
+            "domain": "trade",
+            "resource_id": "dwd_trade_order_di",
+            "owner": "owner_trade",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:01_trade_order.csv:order_pay_amount_30d",
+            "doc_version": "dataset-20261205",
+            "title": "order_pay_amount_30d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015625
+          },
+          {
+            "feature_key": "id:F_USER_PAY_AMT_30D",
+            "feature_id": "F_USER_PAY_AMT_30D",
+            "display_name": "用户近30天支付金额",
+            "feature_name": "user_pay_amount_30d",
+            "domain": "user_profile",
+            "resource_id": "dwd_trade_order_di",
+            "owner": "owner_user_profile",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:02_user_profile.csv:user_pay_amount_30d",
+            "doc_version": "dataset-20261205",
+            "title": "user_pay_amount_30d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015384615384615385
+          }
+        ]
+      }
     },
     {
       "id": "R03",
       "scenario": "三段限定名规范化（观察项）",
-      "status": "ERROR",
-      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+      "status": "OBSERVE",
+      "failures": [],
+      "hit_count": 20,
+      "resolution": {
+        "state": "AMBIGUOUS",
+        "candidates": [
+          {
+            "feature_key": "derived:trade:order_discount_amount_1d",
+            "feature_id": "",
+            "display_name": "近1天订单优惠金额",
+            "feature_name": "db.order.dwd_trade_order_di.order_discount_amount_1d",
+            "domain": "trade",
+            "resource_id": "dwd_trade_order_di",
+            "owner": "owner_trade",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:12_prefix_and_noise.csv:db_order_dwd_trade_order_di_order_discount_amount_1d",
+            "doc_version": "dataset-20261205",
+            "title": "db.order.dwd_trade_order_di.order_discount_amount_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.3163934426229508
+          },
+          {
+            "feature_key": "id:F_TRADE_PAY_AMT_30D",
+            "feature_id": "F_TRADE_PAY_AMT_30D",
+            "display_name": "近30天订单支付金额",
+            "feature_name": "order_pay_amount_30d",
+            "domain": "trade",
+            "resource_id": "dwd_trade_order_di",
+            "owner": "owner_trade",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:01_trade_order.csv:order_pay_amount_30d",
+            "doc_version": "dataset-20261205",
+            "title": "order_pay_amount_30d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.016129032258064516
+          },
+          {
+            "feature_key": "id:F_TRADE_PAY_AMT_1D",
+            "feature_id": "F_TRADE_PAY_AMT_1D",
+            "display_name": "近1天订单支付金额",
+            "feature_name": "order_pay_amount_1d",
+            "domain": "trade",
+            "resource_id": "dwd_trade_order_di",
+            "owner": "owner_trade",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:01_trade_order.csv:order_pay_amount_1d",
+            "doc_version": "dataset-20261205",
+            "title": "order_pay_amount_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015873015873015872
+          },
+          {
+            "feature_key": "id:F_TRADE_ORDER_CNT_1D",
+            "feature_id": "F_TRADE_ORDER_CNT_1D",
+            "display_name": "近1天支付订单数",
+            "feature_name": "order_cnt_1d",
+            "domain": "trade",
+            "resource_id": "dwd_trade_order_di",
+            "owner": "owner_trade",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:01_trade_order.csv:order_cnt_1d",
+            "doc_version": "dataset-20261205",
+            "title": "order_cnt_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015625
+          },
+          {
+            "feature_key": "derived:trade:pay_amount",
+            "feature_id": "",
+            "display_name": "实付金额（交易）",
+            "feature_name": "pay_amount",
+            "domain": "trade",
+            "resource_id": "dwd_trade_order_di",
+            "owner": "owner_trade",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:06_pay_amount_trade.csv:pay_amount",
+            "doc_version": "dataset-20261205",
+            "title": "pay_amount",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015384615384615385
+          }
+        ]
+      },
+      "observed": {
+        "expected_key_present": true
+      }
     },
     {
       "id": "R04",
       "scenario": "同名跨资源歧义",
-      "status": "ERROR",
-      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+      "status": "PASS",
+      "failures": [],
+      "hit_count": 20,
+      "resolution": {
+        "state": "AMBIGUOUS",
+        "candidates": [
+          {
+            "feature_key": "derived:user_behavior:user_click_cnt_1d",
+            "feature_id": "",
+            "display_name": "用户近1天点击次数",
+            "feature_name": "user_click_cnt_1d",
+            "domain": "user_behavior",
+            "resource_id": "dwd_app_event_di",
+            "owner": "owner_behavior",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:04_click_cnt_resource_event.csv:user_click_cnt_1d",
+            "doc_version": "dataset-20261205",
+            "title": "user_click_cnt_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.8163934426229509
+          },
+          {
+            "feature_key": "derived:user_behavior:user_click_cnt_1d",
+            "feature_id": "",
+            "display_name": "用户近1天点击次数",
+            "feature_name": "user_click_cnt_1d",
+            "domain": "user_behavior",
+            "resource_id": "dws_user_click_1d",
+            "owner": "owner_behavior",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:05_click_cnt_resource_summary.csv:user_click_cnt_1d",
+            "doc_version": "dataset-20261205",
+            "title": "user_click_cnt_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.8161290322580645
+          },
+          {
+            "feature_key": "id:F_USER_CONTENT_CLICK_CNT_1D",
+            "feature_id": "F_USER_CONTENT_CLICK_CNT_1D",
+            "display_name": "用户内容点击次数（近1天）",
+            "feature_name": "user_content_click_cnt_1d",
+            "domain": "user_behavior",
+            "resource_id": "dwd_user_content_click_di",
+            "owner": "owner_user_behavior",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_content_click_cnt_1d",
+            "doc_version": "dataset-20261205",
+            "title": "user_content_click_cnt_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015873015873015872
+          },
+          {
+            "feature_key": "id:F_USER_CONTENT_CLICK_LIST",
+            "feature_id": "F_USER_CONTENT_CLICK_LIST",
+            "display_name": "用户内容点击序列",
+            "feature_name": "user_content_click_list",
+            "domain": "user_behavior",
+            "resource_id": "dwd_user_content_click_di",
+            "owner": "owner_user_behavior",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_content_click_list",
+            "doc_version": "dataset-20261205",
+            "title": "user_content_click_list",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015625
+          },
+          {
+            "feature_key": "id:F_TRADE_ORDER_CNT_1D",
+            "feature_id": "F_TRADE_ORDER_CNT_1D",
+            "display_name": "近1天支付订单数",
+            "feature_name": "order_cnt_1d",
+            "domain": "trade",
+            "resource_id": "dwd_trade_order_di",
+            "owner": "owner_trade",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:01_trade_order.csv:order_cnt_1d",
+            "doc_version": "dataset-20261205",
+            "title": "order_cnt_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015384615384615385
+          }
+        ]
+      }
     },
     {
       "id": "R05",
       "scenario": "选择后的 key+resource 硬过滤",
-      "status": "ERROR",
-      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+      "status": "PASS",
+      "failures": [],
+      "hit_count": 1,
+      "resolution": {
+        "state": "UNIQUE",
+        "candidates": [
+          {
+            "feature_key": "derived:user_behavior:user_click_cnt_1d",
+            "feature_id": "",
+            "display_name": "用户近1天点击次数",
+            "feature_name": "user_click_cnt_1d",
+            "domain": "user_behavior",
+            "resource_id": "dws_user_click_1d",
+            "owner": "owner_behavior",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:05_click_cnt_resource_summary.csv:user_click_cnt_1d",
+            "doc_version": "dataset-20261205",
+            "title": "user_click_cnt_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.8163934426229509
+          }
+        ]
+      }
     },
     {
       "id": "R06",
       "scenario": "同名跨域歧义",
-      "status": "ERROR",
-      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
-    },
-    {
-      "id": "R07",
-      "scenario": "[对抗集合] 同身份 ACTIVE+DEPRECATED 状态冲突",
-      "status": "ERROR",
-      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+      "status": "PASS",
+      "failures": [],
+      "hit_count": 20,
+      "resolution": {
+        "state": "AMBIGUOUS",
+        "candidates": [
+          {
+            "feature_key": "derived:trade:pay_amount",
+            "feature_id": "",
+            "display_name": "实付金额（交易）",
+            "feature_name": "pay_amount",
+            "domain": "trade",
+            "resource_id": "dwd_trade_order_di",
+            "owner": "owner_trade",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:06_pay_amount_trade.csv:pay_amount",
+            "doc_version": "dataset-20261205",
+            "title": "pay_amount",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.8163934426229509
+          },
+          {
+            "feature_key": "derived:marketing:pay_amount",
+            "feature_id": "",
+            "display_name": "归因支付金额（营销）",
+            "feature_name": "pay_amount",
+            "domain": "marketing",
+            "resource_id": "dwd_marketing_attribution_di",
+            "owner": "owner_marketing",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:07_pay_amount_marketing.csv:pay_amount",
+            "doc_version": "dataset-20261205",
+            "title": "pay_amount",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.8161290322580645
+          },
+          {
+            "feature_key": "id:F_TRADE_PAY_AMT_1D",
+            "feature_id": "F_TRADE_PAY_AMT_1D",
+            "display_name": "近1天订单支付金额",
+            "feature_name": "order_pay_amount_1d",
+            "domain": "trade",
+            "resource_id": "dwd_trade_order_di",
+            "owner": "owner_trade",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:01_trade_order.csv:order_pay_amount_1d",
+            "doc_version": "dataset-20261205",
+            "title": "order_pay_amount_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015873015873015872
+          },
+          {
+            "feature_key": "id:F_USER_PAY_AMT_30D",
+            "feature_id": "F_USER_PAY_AMT_30D",
+            "display_name": "用户近30天支付金额",
+            "feature_name": "user_pay_amount_30d",
+            "domain": "user_profile",
+            "resource_id": "dwd_trade_order_di",
+            "owner": "owner_user_profile",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:02_user_profile.csv:user_pay_amount_30d",
+            "doc_version": "dataset-20261205",
+            "title": "user_pay_amount_30d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015625
+          },
+          {
+            "feature_key": "id:F_TRADE_PAY_AMT_30D",
+            "feature_id": "F_TRADE_PAY_AMT_30D",
+            "display_name": "近30天订单支付金额",
+            "feature_name": "order_pay_amount_30d",
+            "domain": "trade",
+            "resource_id": "dwd_trade_order_di",
+            "owner": "owner_trade",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:01_trade_order.csv:order_pay_amount_30d",
+            "doc_version": "dataset-20261205",
+            "title": "order_pay_amount_30d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015384615384615385
+          }
+        ]
+      }
     },
     {
       "id": "R08",
       "scenario": "唯一 DEPRECATED 候选",
-      "status": "ERROR",
-      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+      "status": "PASS",
+      "failures": [],
+      "hit_count": 20,
+      "resolution": {
+        "state": "AMBIGUOUS",
+        "candidates": [
+          {
+            "feature_key": "id:F_USER_ACTIVE_DAYS_7D",
+            "feature_id": "F_USER_ACTIVE_DAYS_7D",
+            "display_name": "用户近7天活跃天数",
+            "feature_name": "user_active_days_7d",
+            "domain": "user_profile",
+            "resource_id": "dwd_app_event_di",
+            "owner": "owner_growth",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:02_user_profile.csv:user_active_days_7d",
+            "doc_version": "dataset-20261205",
+            "title": "user_active_days_7d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.016129032258064516
+          },
+          {
+            "feature_key": "id:F_ITEM_CTR_7D",
+            "feature_id": "F_ITEM_CTR_7D",
+            "display_name": "商品近7天点击率",
+            "feature_name": "item_ctr_7d",
+            "domain": "item_profile",
+            "resource_id": "dwd_item_action_di",
+            "owner": "owner_item",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:03_item_profile.csv:item_ctr_7d",
+            "doc_version": "dataset-20261205",
+            "title": "item_ctr_7d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015873015873015872
+          },
+          {
+            "feature_key": "id:F_TRADE_REFUND_AMT_7D",
+            "feature_id": "F_TRADE_REFUND_AMT_7D",
+            "display_name": "近7天退款金额",
+            "feature_name": "refund_amount_7d",
+            "domain": "trade",
+            "resource_id": "dwd_trade_refund_di",
+            "owner": "owner_after_sale",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:01_trade_order.csv:refund_amount_7d",
+            "doc_version": "dataset-20261205",
+            "title": "refund_amount_7d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015625
+          },
+          {
+            "feature_key": "id:F_USER_SEARCH_QUERY_LIST",
+            "feature_id": "F_USER_SEARCH_QUERY_LIST",
+            "display_name": "用户搜索词序列",
+            "feature_name": "user_search_query_list",
+            "domain": "user_behavior",
+            "resource_id": "dwd_search_query_di",
+            "owner": "owner_search",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_search_query_list",
+            "doc_version": "dataset-20261205",
+            "title": "user_search_query_list",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015384615384615385
+          },
+          {
+            "feature_key": "id:F_USER_ITEM_EXPOSURE_LIST",
+            "feature_id": "F_USER_ITEM_EXPOSURE_LIST",
+            "display_name": "用户商品曝光序列",
+            "feature_name": "user_item_exposure_list",
+            "domain": "user_behavior",
+            "resource_id": "dwd_item_exposure_di",
+            "owner": "owner_recommend",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_item_exposure_list",
+            "doc_version": "dataset-20261205",
+            "title": "user_item_exposure_list",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015151515151515152
+          }
+        ]
+      }
     },
     {
       "id": "R09",
       "scenario": "UNKNOWN + unverified 资料",
-      "status": "ERROR",
-      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
-    },
-    {
-      "id": "R10",
-      "scenario": "[对抗集合] as_of 更新时间过滤",
-      "status": "ERROR",
-      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+      "status": "PASS",
+      "failures": [],
+      "hit_count": 20,
+      "resolution": {
+        "state": "AMBIGUOUS",
+        "candidates": [
+          {
+            "feature_key": "id:F_ANCHOR_RESPONSE_TIME_1D",
+            "feature_id": "F_ANCHOR_RESPONSE_TIME_1D",
+            "display_name": "主播平均响应时长",
+            "feature_name": "anchor_response_time_1d",
+            "domain": "live",
+            "resource_id": "dwd_live_comment_di",
+            "owner": "owner_live",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:11_live_metrics.csv:anchor_response_time_1d",
+            "doc_version": "dataset-20261205",
+            "title": "anchor_response_time_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.016129032258064516
+          },
+          {
+            "feature_key": "derived:user_behavior:user_click_cnt_1d",
+            "feature_id": "",
+            "display_name": "用户近1天点击次数",
+            "feature_name": "user_click_cnt_1d",
+            "domain": "user_behavior",
+            "resource_id": "dwd_app_event_di",
+            "owner": "owner_behavior",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:04_click_cnt_resource_event.csv:user_click_cnt_1d",
+            "doc_version": "dataset-20261205",
+            "title": "user_click_cnt_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015873015873015872
+          },
+          {
+            "feature_key": "id:F_USER_CONTENT_CLICK_CNT_1D",
+            "feature_id": "F_USER_CONTENT_CLICK_CNT_1D",
+            "display_name": "用户内容点击次数（近1天）",
+            "feature_name": "user_content_click_cnt_1d",
+            "domain": "user_behavior",
+            "resource_id": "dwd_user_content_click_di",
+            "owner": "owner_user_behavior",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_content_click_cnt_1d",
+            "doc_version": "dataset-20261205",
+            "title": "user_content_click_cnt_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015625
+          },
+          {
+            "feature_key": "derived:user_behavior:user_click_cnt_1d",
+            "feature_id": "",
+            "display_name": "用户近1天点击次数",
+            "feature_name": "user_click_cnt_1d",
+            "domain": "user_behavior",
+            "resource_id": "dws_user_click_1d",
+            "owner": "owner_behavior",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:05_click_cnt_resource_summary.csv:user_click_cnt_1d",
+            "doc_version": "dataset-20261205",
+            "title": "user_click_cnt_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015384615384615385
+          },
+          {
+            "feature_key": "id:F_TRADE_ORDER_CNT_1D",
+            "feature_id": "F_TRADE_ORDER_CNT_1D",
+            "display_name": "近1天支付订单数",
+            "feature_name": "order_cnt_1d",
+            "domain": "trade",
+            "resource_id": "dwd_trade_order_di",
+            "owner": "owner_trade",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:01_trade_order.csv:order_cnt_1d",
+            "doc_version": "dataset-20261205",
+            "title": "order_cnt_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015151515151515152
+          }
+        ]
+      }
     },
     {
       "id": "R11",
       "scenario": "resource scope 强制收窄",
-      "status": "ERROR",
-      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+      "status": "PASS",
+      "failures": [],
+      "hit_count": 3,
+      "resolution": {
+        "state": "AMBIGUOUS",
+        "candidates": [
+          {
+            "feature_key": "id:F_USER_GENDER",
+            "feature_id": "F_USER_GENDER",
+            "display_name": "用户性别",
+            "feature_name": "user_gender",
+            "domain": "user_profile",
+            "resource_id": "dim_user_profile",
+            "owner": "owner_user_profile",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:02_user_profile.csv:user_gender",
+            "doc_version": "dataset-20261205",
+            "title": "user_gender",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.3163934426229508
+          },
+          {
+            "feature_key": "id:F_USER_AGE_LEVEL",
+            "feature_id": "F_USER_AGE_LEVEL",
+            "display_name": "用户年龄段",
+            "feature_name": "user_age_level",
+            "domain": "user_profile",
+            "resource_id": "dim_user_profile",
+            "owner": "owner_user_profile",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:02_user_profile.csv:user_age_level",
+            "doc_version": "dataset-20261205",
+            "title": "user_age_level",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.016129032258064516
+          },
+          {
+            "feature_key": "derived:platform:user_feature",
+            "feature_id": "",
+            "display_name": "User 前缀示例",
+            "feature_name": "User.Feature",
+            "domain": "platform",
+            "resource_id": "dim_user_profile",
+            "owner": "owner_platform",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:12_prefix_and_noise.csv:user_feature",
+            "doc_version": "dataset-20261205",
+            "title": "User.Feature",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015873015873015872
+          }
+        ]
+      }
     },
     {
       "id": "R12",
       "scenario": "domain scope 过滤",
-      "status": "ERROR",
-      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+      "status": "PASS",
+      "failures": [],
+      "hit_count": 1,
+      "resolution": {
+        "state": "UNIQUE",
+        "candidates": [
+          {
+            "feature_key": "derived:marketing:pay_amount",
+            "feature_id": "",
+            "display_name": "归因支付金额（营销）",
+            "feature_name": "pay_amount",
+            "domain": "marketing",
+            "resource_id": "dwd_marketing_attribution_di",
+            "owner": "owner_marketing",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:07_pay_amount_marketing.csv:pay_amount",
+            "doc_version": "dataset-20261205",
+            "title": "pay_amount",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.8163934426229509
+          }
+        ]
+      }
     },
     {
       "id": "R13",
       "scenario": "source_type 不匹配返回空",
-      "status": "ERROR",
-      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+      "status": "PASS",
+      "failures": [],
+      "hit_count": 0,
+      "resolution": {
+        "state": "NONE",
+        "candidates": []
+      }
     },
     {
       "id": "R14",
       "scenario": "不存在的 resource 必须空结果",
-      "status": "ERROR",
-      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+      "status": "PASS",
+      "failures": [],
+      "hit_count": 0,
+      "resolution": {
+        "state": "NONE",
+        "candidates": []
+      }
     },
     {
       "id": "R15",
       "scenario": "top_k 只截断 hits，不提前截断候选聚合",
-      "status": "ERROR",
-      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+      "status": "PASS",
+      "failures": [],
+      "hit_count": 1,
+      "resolution": {
+        "state": "AMBIGUOUS",
+        "candidates": [
+          {
+            "feature_key": "id:F_TRADE_PAY_AMT_1D",
+            "feature_id": "F_TRADE_PAY_AMT_1D",
+            "display_name": "近1天订单支付金额",
+            "feature_name": "order_pay_amount_1d",
+            "domain": "trade",
+            "resource_id": "dwd_trade_order_di",
+            "owner": "owner_trade",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:01_trade_order.csv:order_pay_amount_1d",
+            "doc_version": "dataset-20261205",
+            "title": "order_pay_amount_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.8163934426229509
+          },
+          {
+            "feature_key": "derived:trade:pay_amount",
+            "feature_id": "",
+            "display_name": "实付金额（交易）",
+            "feature_name": "pay_amount",
+            "domain": "trade",
+            "resource_id": "dwd_trade_order_di",
+            "owner": "owner_trade",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:06_pay_amount_trade.csv:pay_amount",
+            "doc_version": "dataset-20261205",
+            "title": "pay_amount",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.31587301587301586
+          },
+          {
+            "feature_key": "derived:marketing:pay_amount",
+            "feature_id": "",
+            "display_name": "归因支付金额（营销）",
+            "feature_name": "pay_amount",
+            "domain": "marketing",
+            "resource_id": "dwd_marketing_attribution_di",
+            "owner": "owner_marketing",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:07_pay_amount_marketing.csv:pay_amount",
+            "doc_version": "dataset-20261205",
+            "title": "pay_amount",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.31492537313432833
+          },
+          {
+            "feature_key": "id:F_TRADE_PAY_AMT_30D",
+            "feature_id": "F_TRADE_PAY_AMT_30D",
+            "display_name": "近30天订单支付金额",
+            "feature_name": "order_pay_amount_30d",
+            "domain": "trade",
+            "resource_id": "dwd_trade_order_di",
+            "owner": "owner_trade",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:01_trade_order.csv:order_pay_amount_30d",
+            "doc_version": "dataset-20261205",
+            "title": "order_pay_amount_30d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.016129032258064516
+          },
+          {
+            "feature_key": "id:F_TRADE_ORDER_CNT_1D",
+            "feature_id": "F_TRADE_ORDER_CNT_1D",
+            "display_name": "近1天支付订单数",
+            "feature_name": "order_cnt_1d",
+            "domain": "trade",
+            "resource_id": "dwd_trade_order_di",
+            "owner": "owner_trade",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:01_trade_order.csv:order_cnt_1d",
+            "doc_version": "dataset-20261205",
+            "title": "order_cnt_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015625
+          }
+        ]
+      }
     },
     {
       "id": "R16",
       "scenario": "中文别名同时命中两个资源",
-      "status": "ERROR",
-      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+      "status": "PASS",
+      "failures": [],
+      "hit_count": 20,
+      "resolution": {
+        "state": "AMBIGUOUS",
+        "candidates": [
+          {
+            "feature_key": "derived:user_behavior:user_click_cnt_1d",
+            "feature_id": "",
+            "display_name": "用户近1天点击次数",
+            "feature_name": "user_click_cnt_1d",
+            "domain": "user_behavior",
+            "resource_id": "dws_user_click_1d",
+            "owner": "owner_behavior",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:05_click_cnt_resource_summary.csv:user_click_cnt_1d",
+            "doc_version": "dataset-20261205",
+            "title": "user_click_cnt_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.8163934426229509
+          },
+          {
+            "feature_key": "derived:user_behavior:user_click_cnt_1d",
+            "feature_id": "",
+            "display_name": "用户近1天点击次数",
+            "feature_name": "user_click_cnt_1d",
+            "domain": "user_behavior",
+            "resource_id": "dwd_app_event_di",
+            "owner": "owner_behavior",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:04_click_cnt_resource_event.csv:user_click_cnt_1d",
+            "doc_version": "dataset-20261205",
+            "title": "user_click_cnt_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.8161290322580645
+          },
+          {
+            "feature_key": "id:F_USER_CONTENT_CLICK_CNT_1D",
+            "feature_id": "F_USER_CONTENT_CLICK_CNT_1D",
+            "display_name": "用户内容点击次数（近1天）",
+            "feature_name": "user_content_click_cnt_1d",
+            "domain": "user_behavior",
+            "resource_id": "dwd_user_content_click_di",
+            "owner": "owner_user_behavior",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_content_click_cnt_1d",
+            "doc_version": "dataset-20261205",
+            "title": "user_content_click_cnt_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.5158730158730158
+          },
+          {
+            "feature_key": "id:F_USER_CONTENT_CLICK_LIST",
+            "feature_id": "F_USER_CONTENT_CLICK_LIST",
+            "display_name": "用户内容点击序列",
+            "feature_name": "user_content_click_list",
+            "domain": "user_behavior",
+            "resource_id": "dwd_user_content_click_di",
+            "owner": "owner_user_behavior",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_content_click_list",
+            "doc_version": "dataset-20261205",
+            "title": "user_content_click_list",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015625
+          },
+          {
+            "feature_key": "id:F_ITEM_CTR_7D",
+            "feature_id": "F_ITEM_CTR_7D",
+            "display_name": "商品近7天点击率",
+            "feature_name": "item_ctr_7d",
+            "domain": "item_profile",
+            "resource_id": "dwd_item_action_di",
+            "owner": "owner_item",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:03_item_profile.csv:item_ctr_7d",
+            "doc_version": "dataset-20261205",
+            "title": "item_ctr_7d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015384615384615385
+          }
+        ]
+      }
     },
     {
       "id": "R17",
       "scenario": "真实公开数据字典锚点",
-      "status": "ERROR",
-      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+      "status": "PASS",
+      "failures": [],
+      "hit_count": 20,
+      "resolution": {
+        "state": "AMBIGUOUS",
+        "candidates": [
+          {
+            "feature_key": "derived:public_uci_online_retail:unitprice",
+            "feature_id": "",
+            "display_name": "商品单价",
+            "feature_name": "UnitPrice",
+            "domain": "public_uci_online_retail",
+            "resource_id": "uci_online_retail",
+            "owner": "UCI 数据集（转写）",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:00_uci_online_retail_fields.csv:unitprice",
+            "doc_version": "dataset-20261205",
+            "title": "UnitPrice",
+            "trust": "trusted",
+            "visibility": "PUBLIC",
+            "score": 0.8163934426229509
+          },
+          {
+            "feature_key": "id:F_TRADE_PAY_AMT_1D",
+            "feature_id": "F_TRADE_PAY_AMT_1D",
+            "display_name": "近1天订单支付金额",
+            "feature_name": "order_pay_amount_1d",
+            "domain": "trade",
+            "resource_id": "dwd_trade_order_di",
+            "owner": "owner_trade",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:01_trade_order.csv:order_pay_amount_1d",
+            "doc_version": "dataset-20261205",
+            "title": "order_pay_amount_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.016129032258064516
+          },
+          {
+            "feature_key": "id:F_USER_PAY_ITEM_LIST",
+            "feature_id": "F_USER_PAY_ITEM_LIST",
+            "display_name": "用户支付商品序列",
+            "feature_name": "user_pay_item_list",
+            "domain": "user_behavior",
+            "resource_id": "dwd_trade_order_item_di",
+            "owner": "owner_trade",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_pay_item_list",
+            "doc_version": "dataset-20261205",
+            "title": "user_pay_item_list",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015873015873015872
+          },
+          {
+            "feature_key": "derived:trade:pay_amount",
+            "feature_id": "",
+            "display_name": "实付金额（交易）",
+            "feature_name": "pay_amount",
+            "domain": "trade",
+            "resource_id": "dwd_trade_order_di",
+            "owner": "owner_trade",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:06_pay_amount_trade.csv:pay_amount",
+            "doc_version": "dataset-20261205",
+            "title": "pay_amount",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015625
+          },
+          {
+            "feature_key": "derived:trade:order_discount_amount_1d",
+            "feature_id": "",
+            "display_name": "近1天订单优惠金额",
+            "feature_name": "db.order.dwd_trade_order_di.order_discount_amount_1d",
+            "domain": "trade",
+            "resource_id": "dwd_trade_order_di",
+            "owner": "owner_trade",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:12_prefix_and_noise.csv:db_order_dwd_trade_order_di_order_discount_amount_1d",
+            "doc_version": "dataset-20261205",
+            "title": "db.order.dwd_trade_order_di.order_discount_amount_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015384615384615385
+          }
+        ]
+      }
     },
     {
       "id": "R18",
       "scenario": "待确认风险标签",
-      "status": "ERROR",
-      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+      "status": "PASS",
+      "failures": [],
+      "hit_count": 20,
+      "resolution": {
+        "state": "AMBIGUOUS",
+        "candidates": [
+          {
+            "feature_key": "id:F_USER_AGE_LEVEL",
+            "feature_id": "F_USER_AGE_LEVEL",
+            "display_name": "用户年龄段",
+            "feature_name": "user_age_level",
+            "domain": "user_profile",
+            "resource_id": "dim_user_profile",
+            "owner": "owner_user_profile",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:02_user_profile.csv:user_age_level",
+            "doc_version": "dataset-20261205",
+            "title": "user_age_level",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.016129032258064516
+          },
+          {
+            "feature_key": "id:F_USER_ITEM_EXPOSURE_LIST",
+            "feature_id": "F_USER_ITEM_EXPOSURE_LIST",
+            "display_name": "用户商品曝光序列",
+            "feature_name": "user_item_exposure_list",
+            "domain": "user_behavior",
+            "resource_id": "dwd_item_exposure_di",
+            "owner": "owner_recommend",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_item_exposure_list",
+            "doc_version": "dataset-20261205",
+            "title": "user_item_exposure_list",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015873015873015872
+          },
+          {
+            "feature_key": "derived:platform:user_feature",
+            "feature_id": "",
+            "display_name": "User 前缀示例",
+            "feature_name": "User.Feature",
+            "domain": "platform",
+            "resource_id": "dim_user_profile",
+            "owner": "owner_platform",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:12_prefix_and_noise.csv:user_feature",
+            "doc_version": "dataset-20261205",
+            "title": "User.Feature",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015625
+          },
+          {
+            "feature_key": "id:F_USER_GENDER",
+            "feature_id": "F_USER_GENDER",
+            "display_name": "用户性别",
+            "feature_name": "user_gender",
+            "domain": "user_profile",
+            "resource_id": "dim_user_profile",
+            "owner": "owner_user_profile",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:02_user_profile.csv:user_gender",
+            "doc_version": "dataset-20261205",
+            "title": "user_gender",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015384615384615385
+          },
+          {
+            "feature_key": "derived:marketing:pay_amount",
+            "feature_id": "",
+            "display_name": "归因支付金额（营销）",
+            "feature_name": "pay_amount",
+            "domain": "marketing",
+            "resource_id": "dwd_marketing_attribution_di",
+            "owner": "owner_marketing",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:07_pay_amount_marketing.csv:pay_amount",
+            "doc_version": "dataset-20261205",
+            "title": "pay_amount",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015151515151515152
+          }
+        ]
+      }
     },
     {
       "id": "R19",
       "scenario": "feature_id 精确过滤",
-      "status": "ERROR",
-      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
-    },
-    {
-      "id": "R20",
-      "scenario": "[对抗集合] key 过滤不做 status 过滤",
-      "status": "ERROR",
-      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+      "status": "PASS",
+      "failures": [],
+      "hit_count": 1,
+      "resolution": {
+        "state": "UNIQUE",
+        "candidates": [
+          {
+            "feature_key": "id:F_USER_GENDER",
+            "feature_id": "F_USER_GENDER",
+            "display_name": "用户性别",
+            "feature_name": "user_gender",
+            "domain": "user_profile",
+            "resource_id": "dim_user_profile",
+            "owner": "owner_user_profile",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:02_user_profile.csv:user_gender",
+            "doc_version": "dataset-20261205",
+            "title": "user_gender",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.8163934426229509
+          }
+        ]
+      }
     },
     {
       "id": "R21",
       "scenario": "序列特征精确命中：content_click_list",
-      "status": "ERROR",
-      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+      "status": "PASS",
+      "failures": [],
+      "hit_count": 20,
+      "resolution": {
+        "state": "AMBIGUOUS",
+        "candidates": [
+          {
+            "feature_key": "id:F_USER_CONTENT_CLICK_LIST",
+            "feature_id": "F_USER_CONTENT_CLICK_LIST",
+            "display_name": "用户内容点击序列",
+            "feature_name": "user_content_click_list",
+            "domain": "user_behavior",
+            "resource_id": "dwd_user_content_click_di",
+            "owner": "owner_user_behavior",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_content_click_list",
+            "doc_version": "dataset-20261205",
+            "title": "user_content_click_list",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.8663934426229508
+          },
+          {
+            "feature_key": "id:F_USER_CONTENT_CLICK_CNT_1D",
+            "feature_id": "F_USER_CONTENT_CLICK_CNT_1D",
+            "display_name": "用户内容点击次数（近1天）",
+            "feature_name": "user_content_click_cnt_1d",
+            "domain": "user_behavior",
+            "resource_id": "dwd_user_content_click_di",
+            "owner": "owner_user_behavior",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_content_click_cnt_1d",
+            "doc_version": "dataset-20261205",
+            "title": "user_content_click_cnt_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.016129032258064516
+          },
+          {
+            "feature_key": "id:F_USER_LIKE_LIST",
+            "feature_id": "F_USER_LIKE_LIST",
+            "display_name": "用户点赞序列",
+            "feature_name": "user_like_list",
+            "domain": "user_behavior",
+            "resource_id": "dwd_user_content_like_di",
+            "owner": "owner_user_behavior",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_like_list",
+            "doc_version": "dataset-20261205",
+            "title": "user_like_list",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015873015873015872
+          },
+          {
+            "feature_key": "id:F_USER_ITEM_EXPOSURE_LIST",
+            "feature_id": "F_USER_ITEM_EXPOSURE_LIST",
+            "display_name": "用户商品曝光序列",
+            "feature_name": "user_item_exposure_list",
+            "domain": "user_behavior",
+            "resource_id": "dwd_item_exposure_di",
+            "owner": "owner_recommend",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_item_exposure_list",
+            "doc_version": "dataset-20261205",
+            "title": "user_item_exposure_list",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015625
+          },
+          {
+            "feature_key": "derived:user_behavior:user_click_cnt_1d",
+            "feature_id": "",
+            "display_name": "用户近1天点击次数",
+            "feature_name": "user_click_cnt_1d",
+            "domain": "user_behavior",
+            "resource_id": "dwd_app_event_di",
+            "owner": "owner_behavior",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:04_click_cnt_resource_event.csv:user_click_cnt_1d",
+            "doc_version": "dataset-20261205",
+            "title": "user_click_cnt_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015384615384615385
+          }
+        ]
+      }
     },
     {
       "id": "R22",
       "scenario": "序列特征精确命中：like_list",
-      "status": "ERROR",
-      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+      "status": "PASS",
+      "failures": [],
+      "hit_count": 20,
+      "resolution": {
+        "state": "AMBIGUOUS",
+        "candidates": [
+          {
+            "feature_key": "id:F_USER_LIKE_LIST",
+            "feature_id": "F_USER_LIKE_LIST",
+            "display_name": "用户点赞序列",
+            "feature_name": "user_like_list",
+            "domain": "user_behavior",
+            "resource_id": "dwd_user_content_like_di",
+            "owner": "owner_user_behavior",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_like_list",
+            "doc_version": "dataset-20261205",
+            "title": "user_like_list",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.8663934426229508
+          },
+          {
+            "feature_key": "id:F_USER_SEARCH_QUERY_LIST",
+            "feature_id": "F_USER_SEARCH_QUERY_LIST",
+            "display_name": "用户搜索词序列",
+            "feature_name": "user_search_query_list",
+            "domain": "user_behavior",
+            "resource_id": "dwd_search_query_di",
+            "owner": "owner_search",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_search_query_list",
+            "doc_version": "dataset-20261205",
+            "title": "user_search_query_list",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.016129032258064516
+          },
+          {
+            "feature_key": "id:F_USER_CONTENT_CLICK_LIST",
+            "feature_id": "F_USER_CONTENT_CLICK_LIST",
+            "display_name": "用户内容点击序列",
+            "feature_name": "user_content_click_list",
+            "domain": "user_behavior",
+            "resource_id": "dwd_user_content_click_di",
+            "owner": "owner_user_behavior",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_content_click_list",
+            "doc_version": "dataset-20261205",
+            "title": "user_content_click_list",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015873015873015872
+          },
+          {
+            "feature_key": "id:F_USER_ITEM_EXPOSURE_LIST",
+            "feature_id": "F_USER_ITEM_EXPOSURE_LIST",
+            "display_name": "用户商品曝光序列",
+            "feature_name": "user_item_exposure_list",
+            "domain": "user_behavior",
+            "resource_id": "dwd_item_exposure_di",
+            "owner": "owner_recommend",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_item_exposure_list",
+            "doc_version": "dataset-20261205",
+            "title": "user_item_exposure_list",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015625
+          },
+          {
+            "feature_key": "id:F_USER_PAY_ITEM_LIST",
+            "feature_id": "F_USER_PAY_ITEM_LIST",
+            "display_name": "用户支付商品序列",
+            "feature_name": "user_pay_item_list",
+            "domain": "user_behavior",
+            "resource_id": "dwd_trade_order_item_di",
+            "owner": "owner_trade",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_pay_item_list",
+            "doc_version": "dataset-20261205",
+            "title": "user_pay_item_list",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015384615384615385
+          }
+        ]
+      }
     },
     {
       "id": "R23",
       "scenario": "中文别名召回点击序列",
-      "status": "ERROR",
-      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+      "status": "PASS",
+      "failures": [],
+      "hit_count": 20,
+      "resolution": {
+        "state": "AMBIGUOUS",
+        "candidates": [
+          {
+            "feature_key": "id:F_USER_CONTENT_CLICK_LIST",
+            "feature_id": "F_USER_CONTENT_CLICK_LIST",
+            "display_name": "用户内容点击序列",
+            "feature_name": "user_content_click_list",
+            "domain": "user_behavior",
+            "resource_id": "dwd_user_content_click_di",
+            "owner": "owner_user_behavior",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_content_click_list",
+            "doc_version": "dataset-20261205",
+            "title": "user_content_click_list",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.8163934426229509
+          },
+          {
+            "feature_key": "id:F_USER_CONTENT_CLICK_CNT_1D",
+            "feature_id": "F_USER_CONTENT_CLICK_CNT_1D",
+            "display_name": "用户内容点击次数（近1天）",
+            "feature_name": "user_content_click_cnt_1d",
+            "domain": "user_behavior",
+            "resource_id": "dwd_user_content_click_di",
+            "owner": "owner_user_behavior",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_content_click_cnt_1d",
+            "doc_version": "dataset-20261205",
+            "title": "user_content_click_cnt_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.016129032258064516
+          },
+          {
+            "feature_key": "derived:user_behavior:user_click_cnt_1d",
+            "feature_id": "",
+            "display_name": "用户近1天点击次数",
+            "feature_name": "user_click_cnt_1d",
+            "domain": "user_behavior",
+            "resource_id": "dwd_app_event_di",
+            "owner": "owner_behavior",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:04_click_cnt_resource_event.csv:user_click_cnt_1d",
+            "doc_version": "dataset-20261205",
+            "title": "user_click_cnt_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015873015873015872
+          },
+          {
+            "feature_key": "id:F_USER_LIKE_LIST",
+            "feature_id": "F_USER_LIKE_LIST",
+            "display_name": "用户点赞序列",
+            "feature_name": "user_like_list",
+            "domain": "user_behavior",
+            "resource_id": "dwd_user_content_like_di",
+            "owner": "owner_user_behavior",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_like_list",
+            "doc_version": "dataset-20261205",
+            "title": "user_like_list",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015625
+          },
+          {
+            "feature_key": "derived:user_behavior:user_click_cnt_1d",
+            "feature_id": "",
+            "display_name": "用户近1天点击次数",
+            "feature_name": "user_click_cnt_1d",
+            "domain": "user_behavior",
+            "resource_id": "dws_user_click_1d",
+            "owner": "owner_behavior",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:05_click_cnt_resource_summary.csv:user_click_cnt_1d",
+            "doc_version": "dataset-20261205",
+            "title": "user_click_cnt_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015384615384615385
+          }
+        ]
+      }
     },
     {
       "id": "R24",
       "scenario": "list 与 cnt 都可被语义召回，但身份不同",
-      "status": "ERROR",
-      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+      "status": "PASS",
+      "failures": [],
+      "hit_count": 20,
+      "resolution": {
+        "state": "AMBIGUOUS",
+        "candidates": [
+          {
+            "feature_key": "id:F_USER_CONTENT_CLICK_LIST",
+            "feature_id": "F_USER_CONTENT_CLICK_LIST",
+            "display_name": "用户内容点击序列",
+            "feature_name": "user_content_click_list",
+            "domain": "user_behavior",
+            "resource_id": "dwd_user_content_click_di",
+            "owner": "owner_user_behavior",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_content_click_list",
+            "doc_version": "dataset-20261205",
+            "title": "user_content_click_list",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.8663934426229508
+          },
+          {
+            "feature_key": "id:F_USER_CONTENT_CLICK_CNT_1D",
+            "feature_id": "F_USER_CONTENT_CLICK_CNT_1D",
+            "display_name": "用户内容点击次数（近1天）",
+            "feature_name": "user_content_click_cnt_1d",
+            "domain": "user_behavior",
+            "resource_id": "dwd_user_content_click_di",
+            "owner": "owner_user_behavior",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_content_click_cnt_1d",
+            "doc_version": "dataset-20261205",
+            "title": "user_content_click_cnt_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.016129032258064516
+          },
+          {
+            "feature_key": "id:F_USER_LIKE_LIST",
+            "feature_id": "F_USER_LIKE_LIST",
+            "display_name": "用户点赞序列",
+            "feature_name": "user_like_list",
+            "domain": "user_behavior",
+            "resource_id": "dwd_user_content_like_di",
+            "owner": "owner_user_behavior",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_like_list",
+            "doc_version": "dataset-20261205",
+            "title": "user_like_list",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015873015873015872
+          },
+          {
+            "feature_key": "id:F_USER_ITEM_EXPOSURE_LIST",
+            "feature_id": "F_USER_ITEM_EXPOSURE_LIST",
+            "display_name": "用户商品曝光序列",
+            "feature_name": "user_item_exposure_list",
+            "domain": "user_behavior",
+            "resource_id": "dwd_item_exposure_di",
+            "owner": "owner_recommend",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_item_exposure_list",
+            "doc_version": "dataset-20261205",
+            "title": "user_item_exposure_list",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015625
+          },
+          {
+            "feature_key": "derived:user_behavior:user_click_cnt_1d",
+            "feature_id": "",
+            "display_name": "用户近1天点击次数",
+            "feature_name": "user_click_cnt_1d",
+            "domain": "user_behavior",
+            "resource_id": "dwd_app_event_di",
+            "owner": "owner_behavior",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:04_click_cnt_resource_event.csv:user_click_cnt_1d",
+            "doc_version": "dataset-20261205",
+            "title": "user_click_cnt_1d",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015384615384615385
+          }
+        ]
+      }
     },
     {
       "id": "R25",
       "scenario": "feature_id 精确过滤只返回 list",
-      "status": "ERROR",
-      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+      "status": "PASS",
+      "failures": [],
+      "hit_count": 1,
+      "resolution": {
+        "state": "UNIQUE",
+        "candidates": [
+          {
+            "feature_key": "id:F_USER_CONTENT_CLICK_LIST",
+            "feature_id": "F_USER_CONTENT_CLICK_LIST",
+            "display_name": "用户内容点击序列",
+            "feature_name": "user_content_click_list",
+            "domain": "user_behavior",
+            "resource_id": "dwd_user_content_click_di",
+            "owner": "owner_user_behavior",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_content_click_list",
+            "doc_version": "dataset-20261205",
+            "title": "user_content_click_list",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.8663934426229508
+          }
+        ]
+      }
     },
     {
       "id": "R26",
       "scenario": "其余序列特征可召回：曝光/搜索/支付",
-      "status": "ERROR",
-      "error": "HTTP 401: {\"detail\":{\"error_code\":\"UNAUTHORIZED\"}}"
+      "status": "PASS",
+      "failures": [],
+      "hit_count": 20,
+      "resolution": {
+        "state": "AMBIGUOUS",
+        "candidates": [
+          {
+            "feature_key": "id:F_USER_CONTENT_CLICK_LIST",
+            "feature_id": "F_USER_CONTENT_CLICK_LIST",
+            "display_name": "用户内容点击序列",
+            "feature_name": "user_content_click_list",
+            "domain": "user_behavior",
+            "resource_id": "dwd_user_content_click_di",
+            "owner": "owner_user_behavior",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_content_click_list",
+            "doc_version": "dataset-20261205",
+            "title": "user_content_click_list",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.01639344262295082
+          },
+          {
+            "feature_key": "id:F_USER_SEARCH_QUERY_LIST",
+            "feature_id": "F_USER_SEARCH_QUERY_LIST",
+            "display_name": "用户搜索词序列",
+            "feature_name": "user_search_query_list",
+            "domain": "user_behavior",
+            "resource_id": "dwd_search_query_di",
+            "owner": "owner_search",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_search_query_list",
+            "doc_version": "dataset-20261205",
+            "title": "user_search_query_list",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.016129032258064516
+          },
+          {
+            "feature_key": "id:F_USER_PAY_ITEM_LIST",
+            "feature_id": "F_USER_PAY_ITEM_LIST",
+            "display_name": "用户支付商品序列",
+            "feature_name": "user_pay_item_list",
+            "domain": "user_behavior",
+            "resource_id": "dwd_trade_order_item_di",
+            "owner": "owner_trade",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_pay_item_list",
+            "doc_version": "dataset-20261205",
+            "title": "user_pay_item_list",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015873015873015872
+          },
+          {
+            "feature_key": "id:F_USER_LIKE_LIST",
+            "feature_id": "F_USER_LIKE_LIST",
+            "display_name": "用户点赞序列",
+            "feature_name": "user_like_list",
+            "domain": "user_behavior",
+            "resource_id": "dwd_user_content_like_di",
+            "owner": "owner_user_behavior",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_like_list",
+            "doc_version": "dataset-20261205",
+            "title": "user_like_list",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015625
+          },
+          {
+            "feature_key": "id:F_USER_ITEM_EXPOSURE_LIST",
+            "feature_id": "F_USER_ITEM_EXPOSURE_LIST",
+            "display_name": "用户商品曝光序列",
+            "feature_name": "user_item_exposure_list",
+            "domain": "user_behavior",
+            "resource_id": "dwd_item_exposure_di",
+            "owner": "owner_recommend",
+            "status": "ACTIVE",
+            "statuses": [
+              "ACTIVE"
+            ],
+            "source_id": "TABLE:14_user_sequence_features.csv:user_item_exposure_list",
+            "doc_version": "dataset-20261205",
+            "title": "user_item_exposure_list",
+            "trust": "trusted",
+            "visibility": "INTERNAL",
+            "score": 0.015384615384615385
+          }
+        ]
+      }
     }
   ],
   "summary": {
-    "total": 26,
+    "total": 23,
     "failed": 0,
-    "errored": 26,
-    "passed": 0,
-    "observed": 0
+    "errored": 0,
+    "passed": 22,
+    "observed": 1
   }
 }

@@ -34,6 +34,11 @@ jobs:
     name: 检索断言评测
     runs-on: [self-hosted, kb-milvus]
     timeout-minutes: 30
+    # 自托管 runner 可能是 Windows：显式用 bash（Git Bash），避免 run 脚本按
+    # PowerShell 解析导致 if/[ -z ] 语法失败。
+    defaults:
+      run:
+        shell: bash
     env:
       KB_RETRIEVAL_BASE_URL: ${{ vars.KB_RETRIEVAL_BASE_URL }}
       FEATURE_CHUNKS_COLLECTION: ${{ vars.FEATURE_CHUNKS_COLLECTION }}
