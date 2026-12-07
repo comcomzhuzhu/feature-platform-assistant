@@ -562,11 +562,17 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
       `counters` / `timings` 由字典改为序列列表。指标端点现在**需要内部 token**，
       原无鉴权调用会返回 401。
     - 可观测剩余 P0：AI-Service 侧补模型调用指标（耗时、token、失败率）——**已于 2026-12-07 完成**，见下一条。
-    - 可观测 P1：引入时序库承接指标（进程内仅作导出源）；配置告警与跨 run 聚合查询；
-      真实 E2E 验证。
-    - 评测剩余 P0：L1 门禁需自托管 runner（标签 `kb-milvus`）与仓库变量
-      `KB_RETRIEVAL_BASE_URL` / `FEATURE_CHUNKS_COLLECTION` / `FEATURE_SOURCE_VERSION`，
-      当前未实跑；`last_smoke_report.json` 为旧产物、无 `version_lock`，需重跑。
+    - 可观测 P1：引入时序库承接指标（进程内仅作导出源）——**导出端点已于第 12 项完成**；
+      剩余：配置告警与跨 run 聚合查询、真实 E2E 验证。
+    - 评测剩余 P0（2026-12-07 已完成）：自托管 runner（标签 `kb-milvus`，Windows，已注册为服务）
+      与仓库变量 `KB_RETRIEVAL_BASE_URL` / `FEATURE_CHUNKS_COLLECTION` / `FEATURE_SOURCE_VERSION` /
+      `PYTHON_EXE`、密钥 `RAG_RETRIEVAL_TOKEN` 均已配置，L1 门禁在 `main` 上实跑通过
+      （normal：total=23 passed=22 failed=0 errorored=0 observed=1）。
+      排障固化的三条 runner 环境约束：① 无 Git Bash，脚本统一用 PowerShell 且 `run` 块必须纯 ASCII
+      （Windows PowerShell 5.1 按 ANSI 读临时脚本，中文会破坏引号）；② 内网 RAG 必须绕过代理
+      （`check_retrieval.py` 显式禁用 `ProxyHandler`，否则全部 502）；③ 解释器用仓库变量
+      `PYTHON_EXE` 指定，避免 `python` 命中 Microsoft Store 占位 stub。
+    - 评测剩余 P0：`last_smoke_report.json` 仍是旧产物、无 `version_lock`，需用 `smoke_retrieval.py` 重跑。
     - 评测 P1：实现 L1 指标聚合（Recall@k、过滤正确率、歧义正确率）；积累 50–100 条真实脱敏
       样本并人工标注；建 L3 端到端录制回放评测；KB 支持 `source_type=SOP` 后建 L4 评测。
     - 依据：`discuss/20261207-observability-review-and-spec.md`、
@@ -586,6 +592,10 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
     - **未实测**：真实 Prometheus 抓取与叠加层启动，需在部署环境验证。
     - **剩余**：RAG 检索与权威目录调用仍只有事件、无指标；无 histogram bucket（算不了 P95）；
       无告警规则与看板；`ratios` 需在时序库侧重算。
+    - **对抗层缺口**：`datasets/adversarial_csv/`（08/09 同身份 ACTIVE+DEPRECATED）尚未导入
+      `kb_feature_chunks_adversarial_20261205`，`R07`/`R10`/`R20` 目前无法评测；
+      要跑需先 `--kind adversarial` 导入，再把 RAG 的 `FEATURE_CHUNKS_COLLECTION`
+      临时切到该集合执行 `--dataset adversarial`。
     - 变更记录：`discuss/20261207-metrics-prometheus-integration.md`；规范见 `docs/DESIGN.md` §13.3.3。
 
 ### P1
