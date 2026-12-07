@@ -3,8 +3,9 @@
 > 版本：2026-11-26 v3（数据与会话模型重新设计：脱离 EcommerceAssistant，参考 OpenAI Assistants / Temporal / Chatwoot / Intercom / Zammad / FastGPT）
 > 实现状态：数据模型 v2（6 表）+ 工单群绑定及 union 身份字段已落库；飞书事件接入、requester 全收 / 其他人 @、回答投递与重试、
 > 工单群绑定（回调 + 群事件 + 首条消息收敛）、空闲单卡关单已实现；
-> 网页转人工与双向桥接、交互卡片（提醒 / 满意度）保留为 P2 旧链路；
-> 真实检索、事件加密/签名与流式更新仍未实现。
+> 独立 AI-Service、真实 HTTP RAG、OpenAI 兼容结构化生成、事件加密/签名与内部诊断已接入；
+> 用户反馈 2026-12-07 基础飞书联调已跑通。网页转人工与双向桥接、交互卡片（提醒 / 满意度）保留为 P2 旧链路；
+> 流式更新、完整知识治理与持续质量评测仍未完成。
 > 迁移与取舍见 [20261126-data-model-redesign.md](../discuss/20261126-data-model-redesign.md)，落地记录见
 > [20261126-data-model-v2-implementation.md](../discuss/20261126-data-model-v2-implementation.md)。
 > 调研依据：[20261125-vendor-ai-research-initial.md](../discuss/20261125-vendor-ai-research-initial.md)、
@@ -218,8 +219,9 @@ routers ── dependencies ── services（auth / conversation / run / answer
 reply 到触发消息形成线程；收到消息异步加 `Typing` 表情回执。
 AI 回答以卡片发送：多条输入时用折叠面板展示“已综合 N 条消息”，正文按 ≤2000 字分段，
 引用以可点击链接展示，底部带「有帮助 / 没帮助」按钮；用户点击后写回回答消息的 `feedback`。
-模型会收到带编号的输入消息（`[M1] 发送者：摘要`）与来源列表（`[S1] 标题（版本）`），
-system prompt 要求分别用 `[M序号]`、`[S序号]` 标注；服务端只保留回答中实际标注 `[S序号]` 的引用。
+模型会收到带编号的输入消息（`[M1] 发送者：摘要`）与结构化证据列表（evidence id、标题、片段、版本、来源类型）。
+当前结构化 DraftBuilder 只输出 claims 与 evidence_ids，不输出自由引用标记；服务端校验证据后，
+由 renderer 按实际引用生成回答编号，并移除模型文本自带的 `[S#]` 与 URL。
 文本仍用于告知、提醒与失败提示。
 交互卡片用于三类服务动作：
 
@@ -360,8 +362,10 @@ AI-Service HttpRagRetrieval ← /retrieve（名称直查 + 混合召回 + scope�
 ### 5.7 生成后校验
 
 ```text
-AssistantReply → 结构校验 → 引用必须 ⊆ 本次检索结果 → 回答非空且不过短
-  →（可选）grounded/置信度 → 不通过：拒答文案 + 转工单入口；不落半可信回答
+当前主链路：AnswerDraft → Pydantic 结构校验 → claim/evidence 兼容与版本/可见性/trust 校验
+  →（预算内一次修复）→ 确定性 renderer；失败输出 DEGRADED，不落半可信回答。
+旧 AnswerService：AssistantReply → 引用 ⊆ 本次检索 + 非空校验（非 worker 主链路）。
+grounded/置信度、自动拒答转工单入口仍待拍板，不是当前已实现步骤。
 ```
 
 ## 6. 数据模型（已落库，6 张主表 + 1 张输入快照表 + 4 张 Agent Runtime 表）
@@ -633,17 +637,26 @@ AI-Service `SearchKnowledgeInput(query, filters, feature_key, resource_id)` →
 | 平台代码 | CODE | repo + path | commit |
 | 特征 SQL | SQL | 库表/任务 id | 任务版本/上线日期 |
 
-当前只有 `citations` 快照字段；`knowledge_sources` / `knowledge_documents` 在接入真实检索时
-通过新迁移新增，避免提前固化切片/权限 schema。
+当前虽已接入外部特征 RAG，但数据库仍只有 `citations` 等证据快照字段；
+`knowledge_sources` / `knowledge_documents` 尚未建表。是否需要知识源登记、版本与权限 schema，
+待增量同步和治理需求明确后通过新迁移设计，不提前固化。
 
 ### 7.3 上下文组装
 
-token 预算 + 旧轮摘要压缩；不采用「只保留最近 N 轮」。历史来自 messages + turns，
-不再只取历史问题文本。
+当前 Session 查询同一会话最近 10 个已完成/被取代轮次，组装为最多 20 条 user/assistant
+历史消息；被取代轮次只带问题、不带废弃回答。本轮 `turn_messages` 另作为带 `[M序号]`
+的 inputs 传入。尚未实现 token 预算、按消息全量重建历史或旧轮摘要压缩。
+
+RAG 检索 query 只由本轮 `merged_question` 和识别出的 `feature_ref` 构成，不自动使用
+history 改写 query；因此历史主要影响模型生成，不必然改善省略式追问的召回。
 
 ### 7.4 生成后校验
 
-结构校验 → 引用 ⊆ 本次检索 → 非空/不过短 →（可选）grounded/置信度 → 失败拒答 + 转工单。
+当前主链路为 `AnswerDraft` Pydantic 结构校验 → claim/evidence id 存在性与类型兼容 →
+source_version/visibility/trust 校验 → 版本文本等专项校验 → 确定性 renderer。
+首次失败可在预算内修复一次，仍失败则返回稳定错误码的 DEGRADED，不保存半可信答案。
+grounded/置信度模型与自动转工单策略尚未实现；旧 `AnswerService` 的“引用 ⊆ 本次检索 +
+非空”校验仅保留在非主链路旧代码中。
 
 ## 8. 安全与身份
 
@@ -651,13 +664,16 @@ token 预算 + 旧轮摘要压缩；不采用「只保留最近 N 轮」。历�
 - 角色（算法/运营/产品/值班/管理员）与资源级 ACL 尚未实现；`AUTH_MODE=jwt` 不做角色限制，所有用户使用同一默认权限码/来源范围。
 - `AUTH_MODE=dev_header` 仅限本地；生产应使用 `jwt` 或置于已鉴权网关后。
 - 生产启动 fail-closed：`INTERNAL_SERVICE_TOKEN`/`JWT_SECRET`/`DATABASE_URL` 为空或含 `CHANGE_ME` 时拒绝启动，且 `JWT_ISSUE_ENABLED` 必须为 false。
-- 飞书（Phase 1）：open_id 映射；校验 tenant_key；群内权限由飞书群控制。
+- 飞书（Phase 1）：使用 open_id/union_id 识别与映射；群内权限由飞书群控制。
+  **当前代码尚未校验 `tenant_key`**；HTTP 入口依赖 verification token（配置时）与
+  `X-Lark-Signature`/Encrypt Key，长连接由 SDK 鉴权。是否增加租户白名单待安全决策。
 - 信任层（P1）：PII 脱敏、提示注入检测、输出安全检查、审计。
 - 知识源权限：visibility_scope 在检索阶段过滤，不依赖模型。
 
 ## 9. 测试策略
 
-当前 281 个用例，临时 SQLite（仅测试）+ 真实 Alembic 迁移建表，覆盖：
+测试使用临时 SQLite（仅测试）+ 真实 Alembic 迁移建表。2026-12-07 最新指标变更记录为
+沙箱外 **473 passed**（以下为主要用例族，不是实时总数）：
 
 | 用例族 | 覆盖 |
 | --- | --- |
@@ -701,7 +717,7 @@ token 预算 + 旧轮摘要压缩；不采用「只保留最近 N 轮」。历�
 | 临时目录 | 项目根目录启动时固定到 `qoder/tmp`，环境变量与实际临时文件落点一致 |
 | 迁移 | Alembic 升级后表/列/部分唯一索引与模型一致 |
 
-2026-12-05 新增特征消歧/token/Web/飞书/评测导出的独立离线测试；因本机沙箱 Alembic SQLite DDL 限制，这些流程测试使用内存 SQLite `create_all + --noconftest`，定向结果见 `discuss/20261205-feature-disambiguation.md`。2026-12-07 沙箱外完整 pytest 已达 451 passed，真实飞书基础问答由用户确认跑通。尚未覆盖：卡片与权限全场景、知识回流、多进程并发、PostgreSQL 专项回归与持续质量评测。
+2026-12-05 新增特征消歧/token/Web/飞书/评测导出的独立离线测试；因本机沙箱 Alembic SQLite DDL 限制，这些流程测试使用内存 SQLite `create_all + --noconftest`，定向结果见 `discuss/20261205-feature-disambiguation.md`。2026-12-07 后续可观测/评测与 Prometheus 变更记录分别为沙箱外 464、473 passed；真实飞书基础问答由用户确认跑通。CI 工作流已添加但尚未实际执行。尚未覆盖：卡片与权限全场景、知识回流、多进程并发、PostgreSQL 专项回归、L3/L4 与持续质量评测。
 
 ## 10. 已知限制
 
@@ -725,9 +741,11 @@ token 预算 + 旧轮摘要压缩；不采用「只保留最近 N 轮」。历�
 - 表情回执需要 `im:message.reaction` 类权限，未授权时静默失败；
 - 姓名查询依赖 `contact:user.base:readonly`，未授权时回退 open_id；
 - 回答卡片一次性发送，未实现流式增量更新；长回答按 ≤2000 字分段；
-- 指标为进程内计数，单实例、重启清零；已加内部 token 鉴权与有界维度，但**未接时序库**，
-  仍无法告警与看趋势；AI-Service 侧无指标模块；
-- `CLOSED` 为终态不可重开，飞书用户需在新线程重新提问；
+- 指标为进程内计数，单实例、重启清零；已加内部 token 鉴权与有界维度，Session 与 AI-Service
+  均提供 Prometheus `/metrics`；可选 Prometheus 叠加层尚未在真实环境验证，无告警/Grafana 看板，
+  RAG/目录调用也尚无独立指标；
+- `CLOSED` 为终态不可重开；群会话按 `chat_id` 复用，因此同一工单群的新线程也不能重新提问，
+  当前需新工单群或另行设计“关单后重开/新建轮次”策略（待产品决策）；
 - 值班同学读取会话的权限未实现（当前 API 严格按 owner 校验）；
 - 无聚合指标看板、完整评测平台、信任层、限流、审计；已有 run 诊断 API 和失败轨迹 PENDING 评测候选导出，尚无真实 50–100 条人工标注集；
   CI 已接入 ruff + pytest + L2 目录评测，L1 检索门禁需自托管 runner；
@@ -763,9 +781,9 @@ CSAT 时机、两段式超时与转人工桥接的源码级依据见
 
 | 优先级 | 事项 |
 | --- | --- |
-| P0 | 数据模型 v2 迁移（已完成）；消息/提交幂等（已完成）；生成后校验（已完成）；EXPIRED 清理（已完成）；飞书工单群模型：建群回调绑定、无绑定群不建会话、仅空闲卡关单（**Phase 1–3 已实施**，见 [20261202-ticket-group-binding-design.md](../discuss/20261202-ticket-group-binding-design.md) 与 [20261202-ticket-group-binding.md](../discuss/20261202-ticket-group-binding.md)）；知识源登记与真实检索；真实模型（provider 已装配）；引用策略拍板 |
-| P1 | 飞书流式更新；卡片联调；指标与离线评测（按需新增 run_steps）；信任层；工单分类终版 |
-| P2 | 网页聊天窗与转人工（登录 + `feishu_open_id`；本服务建群 + 绑定；P2 再定同步/异步与轮询）；SSO + 角色；知识回流闭环；流式卡片 |
+| P0 | 数据模型 v2、幂等、EXPIRED 清理、飞书工单群 Phase 1–3（均已完成）；真实 RAG/模型已接通，当前重点是知识源登记/增量同步、检索质量、模型稳定性与真实失败样本评测；引用策略拍板；生产安全与 CLOSED 重开口径待决策 |
+| P1 | 飞书流式更新与卡片全场景验收；指标/离线评测持续补齐（按需新增 run_steps）；信任层；工单分类终版；日志脱敏规范落地 |
+| P2 | 完整网页聊天窗与 SSO + 角色；既有转人工/双向桥接与 Web UI 整合；知识回流闭环；流式卡片 |
 
 ### 12.2 升级信号
 
@@ -785,7 +803,7 @@ CSAT 时机、两段式超时与转人工桥接的源码级依据见
 | 信号 | 载体 | 回答的问题 | 保留期 | 禁止 |
 | --- | --- | --- | --- | --- |
 | 事件 | `run_events` 表 | 单次 run 内部发生了什么、哪条校验拦截、修复是否成功 | 与 run 同生命周期 | 高频遥测、完整 prompt/响应正文 |
-| 指标 | 进程内聚合 → Prometheus 抓取（`GET /metrics`） | 趋势、成功率、耗时分布、是否退化 | 长期（跨重启） | 携带用户/会话标识 |
+| 指标 | 进程内聚合 → 可选 Prometheus 抓取（`GET /metrics`） | 计数、成功率、总耗时/平均值与退化趋势；当前无 histogram 分位数 | 部署 Prometheus 后可跨重启；否则仅进程内 | 携带用户/会话标识 |
 | 日志 | 标准输出 / 日志平台 | 上下文与异常栈 | 短期 | token、密钥、完整证据正文、用户隐私 |
 
 硬约束：**能在指标里回答的问题不要写事件；能在事件里回答的问题不要写日志。**
@@ -816,8 +834,8 @@ CSAT 时机、两段式超时与转人工桥接的源码级依据见
 2. **必备维度**：run 相关指标必须可按 `channel`（`feishu` / `web`）与 `outcome_type` 分组；
    模型相关必须可按 `model` 与 `prompt_version` 分组。维度基数必须**有界**（枚举），
    禁止把 `run_id` / `turn_id` / `trace_id` / 用户标识放进维度。
-3. **持久化**：进程内聚合只作**导出源**，不作查询源；生产由时序库抓取 `GET /metrics` 承接，
-   使指标跨重启可查。替换时保持 `snapshot()` 字段兼容。
+3. **持久化**：进程内聚合只作**导出源**，不作长期查询源；可选 Prometheus 叠加层抓取
+   `GET /metrics` 承接跨重启趋势，未部署时重启清零。替换时保持 `snapshot()` 字段兼容。
 4. **派生比率**：`snapshot()` 中的 `*_rate` 属派生值，禁止再被 `incr`；比率必须能由原始计数器重算。
 5. **鉴权**：指标端点与诊断端点同级保护，必须挂内部 token 校验，不得裸露在公网。
 
@@ -856,6 +874,11 @@ reset() -> None
 
 `prompt_version` 取 `ai_service.telemetry.PROMPT_VERSION`（部署期常量）；`model` 取 `Run.model`；
 `outcome_type` 取 `AgentOutcome.outcome_type`。
+
+**口径边界**：`runs_succeeded` / `run_success_rate` 表示 Agent **正常完成结算**（包括
+`ANSWER`、`CLARIFY`、`DEGRADED`、`DECLINE` 等），不是“事实回答成功/用户满意”；
+`runs_failed` 主要统计执行失败与最终失败。回答质量必须按 `outcome_type`、claim 校验和
+人工标注另行统计，不能把该比率当作答案合格率。
 
 当前指标全集（Session 侧）：
 计数 `turns_created` / `runs_succeeded` / `runs_failed` / `runs_retried` / `handoffs_created` /
@@ -940,13 +963,15 @@ AI-Service 侧指标（`ai_service/metrics.py`，不依赖 Session 侧任何模�
 
 | 层 | 对象 | 依赖 | 判定方式 | 现状 |
 | --- | --- | --- | --- | --- |
-| L1 检索 | `knowledge_base` `POST /retrieve` | 起 KB 服务 | 确定性断言（命中/过滤/歧义/冲突/状态） | 已有 |
+| L1 检索 | `knowledge_base` `POST /retrieve` | KB + BGE-M3 + Milvus（无需生成式 LLM） | 确定性断言（命中/过滤/歧义/冲突/状态） | 已有；自托管门禁未实跑 |
 | L2 权威目录 | `query_feature` 工具与目录适配器 | **无需真实后端**（契约夹具） | 确定性断言（resolve/合法否定/覆盖不足/404 不当否定） | 已有（`tests/test_catalog_eval.py` C01–C10） |
 | L3 Agent 端到端 | Session + AI-Service + 模型 | 固定模型版本 + 录制回放 | 意图分流、工具选择、claim 引用正确性、拒答/降级/转人工 | 缺失 |
 | L4 SOP | SOP 集合 + 意图路由 + 模板渲染 | KB 支持 `source_type=SOP` | 场景路由正确、固定分节齐全、缺字段如实待确认 | 缺失 |
 
-硬约束：**L1/L2 必须无模型依赖且可离线跑**（确定性、CI 门禁）；L3 允许依赖模型，
-但必须固定模型与 prompt 版本，并对核心样本重复运行以暴露非确定性。
+硬约束：**L1/L2 不得依赖生成式 LLM，判定必须确定**；L2 使用契约夹具，可完全离线。
+L1 仍需要已启动的 knowledge_base、BGE-M3 与 Milvus，不是“无模型/无外部服务”，
+因此放在自托管 runner。L3 允许依赖模型，但必须固定模型与 prompt 版本，并对核心样本
+重复运行以暴露非确定性。
 
 ### 14.2 指标
 

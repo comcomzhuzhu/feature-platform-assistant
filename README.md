@@ -34,7 +34,7 @@
 | Turn 输入快照：回答前列出本轮覆盖的消息（多人标注、80 字摘要） | 已完成 |
 | 飞书生命周期：撤回过滤、转人工暂停、图片桥接、Typing 回执 | 已完成 |
 | 回答卡片与反馈按钮（有帮助 / 没帮助） | 已完成 |
-| 进程内指标 `/api/v1/metrics` 与 run 结算耗时日志 | 已完成 |
+| 进程内指标、`/api/v1/metrics` 与 Prometheus `/metrics` | 已完成；内部 token 鉴权，可选 Prometheus 叠加层，真实抓取待验证 |
 | 回答卡片折叠摘要、引用消息编号、发起人优先 reply、通讯录姓名 | 已完成 |
 | 消息追溯 `/api/v1/chat/traces/{message_id}` | 已完成 |
 | 回答投递：reply 到线程、失败退避重试、作废轮次不再发送、`SENDING` 抢占防重复 | 已完成 |
@@ -52,9 +52,10 @@
 | 引用强制策略（无引用时拒答/转工单） | 待拍板 |
 | 飞书流式更新 | 未开始（事件加密已支持） |
 | 网页聊天窗口、SSO/JWT | JWT 已支持；完整 Web UI/SSO 对接未开始 |
-| 指标看板、完整评测平台、审计 | 未开始；已有诊断 API 与评测候选导出 |
+| 告警/Grafana、完整评测平台、审计 | 未建设；已有 Prometheus 导出、L1/L2 评测、CI 工作流与诊断/候选导出 |
 
-质量门禁：`ruff` 全绿；2026-12-07 沙箱外完整 `pytest` 451 passed（见同日 `observed_at` 修复记录）。
+质量门禁：`ruff` 全绿；2026-12-07 最新指标变更记录为沙箱外 `pytest` 473 passed。
+CI 工作流已添加（ruff + pytest + L2 目录评测，L1 走自托管 Milvus runner），但尚未实际执行验证。
 真实环境已完成基础飞书问答联调；“有没有用户分享特征 / 分享视频的”降级案例仍待按
 `merged_question → RAG 命中/过滤 → 模型 → claim 校验` 取证，详见
 [联调进展与待定位案例](discuss/20261207-feishu-e2e-retrieval-triage.md)。
@@ -184,8 +185,9 @@ bash deploy.sh
 > 0.2.3 起，飞书群必须先通过绑定回调（`FEISHU_PLATFORM_CALLBACK_SECRET`）绑定；
 > 未绑定群只登记 `PENDING` 工单，不创建会话、不回复。已有群升级前需补一次绑定回调。
 >
-> 生产启动会拒绝空值或 `CHANGE_ME_*` 占位密钥（`INTERNAL_SERVICE_TOKEN`、`JWT_SECRET`、`DATABASE_URL`），
-> 并要求 `JWT_ISSUE_ENABLED=false`；复制模板后先替换占位值，否则服务拒绝启动。
+> 生产启动会校验 `INTERNAL_SERVICE_TOKEN` 与 `DATABASE_URL`，拒绝空值或 `CHANGE_ME_*`；
+> `AUTH_MODE=jwt` 时还要求真实 `JWT_SECRET` 且 `JWT_ISSUE_ENABLED=false`。
+> 当前代码尚未禁止 production 使用 `dev_header`，该安全策略待决策，公网前必须自行确保网关/JWT。
 
 版本：Python 3.13 / PostgreSQL 16 / Compose v2；依赖锁定在 `requirements.lock`。
 app 容器启动前自动执行 `alembic upgrade head`；AI-Service 以同一镜像的独立 `ai-service` 容器运行，不执行迁移、不连接数据库。app 的 worker 只能单实例运行。
@@ -221,7 +223,7 @@ python -m alembic revision --autogenerate -m "描述"          # 模型改动后
 3. 在本项目 `.env`/生产环境配置 `AGENT_SEARCH_KNOWLEDGE_ENABLED=true`、`RAG_BASE_URL`、`RAG_RETRIEVAL_TOKEN`。候选选择 token 复用 `INTERNAL_SERVICE_TOKEN` 派生，默认 10 分钟有效，可用 `FEATURE_SELECTION_TTL_SECONDS` 调整。
 4. 配置 `MODEL_PROVIDER=openai_compatible`、`MODEL_BASE_URL`、`MODEL_API_KEY`、`MODEL_NAME`，重启 AI-Service。模型只生成结构化 claims，最终引用由服务端校验和渲染。
 
-完整资料格式、列映射、错误码与限制见 [RAG 接入记录](discuss/20261204-feature-knowledge-rag.md) 和 `knowledge_base/docs/2026-12-04-feature-knowledge-rag.md`。已用独立冒烟集合和脱敏样例验证真实 BGE-M3/Milvus 检索及 qwen-flash + AgentDriver 生成；真实内部资料、Session/PostgreSQL/飞书端到端和 10 条样本质量评测仍待验收。无证据时会安全降级，不会断言特征不存在。
+完整资料格式、列映射、错误码与限制见 [RAG 接入记录](discuss/20261204-feature-knowledge-rag.md)。早期已用独立冒烟集合和脱敏样例验证真实 BGE-M3/Milvus 检索及 qwen-flash + AgentDriver 生成；2026-12-07 真实 Session/PostgreSQL/飞书基础问答已由用户确认跑通。真实内部资料覆盖、L1/L2 持续门禁、L3 端到端与质量评测仍待补；无证据时安全降级，不会断言特征不存在。
 
 ## 5. 目录结构
 
@@ -283,7 +285,8 @@ dewu-feature-platform-assistant/
 | --- | --- | --- |
 | GET | `/healthz` | 健康检查（含数据库连通性） |
 | POST | `/api/v1/auth/token` | 本地 JWT 签发：`{"user_id":"algo-a"}` → Bearer token |
-| GET | `/api/v1/metrics` | 进程内计数、时延与成功率快照（单实例、重启清零） |
+| GET | `/api/v1/metrics` | 进程内计数、时延与成功率快照（单实例、重启清零）；需 `INTERNAL_SERVICE_TOKEN` |
+| GET | `/metrics` | Prometheus text exposition；需同一内部 token；可选 Prometheus 叠加层抓取 |
 | GET | `/api/v1/chat/traces/{message_id}` | 按飞书/内部消息 id 追溯 turn → run（用户归属校验） |
 | GET | `/internal/v1/agent/diagnostics?run_id=...` 或 `?trace_id=...` | 内部排障：跨 attempt 事件、校验/repair、模型/RAG 摘要、claims/citations；需 `INTERNAL_SERVICE_TOKEN`，二选一参数 |
 | POST | `/api/v1/chat/messages` | 提交提问，返回 202 与 `turn_id` / `run_id` |
@@ -438,22 +441,22 @@ python -m pytest
 ## 11. 已知限制
 
 - worker 内嵌、单实例；多副本前需先切队列并补并发约束。
-- 身份为 `dev_header`，任何请求头都可伪造，公网暴露前必须接 SSO 或置于已鉴权网关后。
-- 检索与模型默认 placeholder，回答以「【占位回答】」开头，`citations` 恒为 `[]`。
+- 身份支持 `dev_header` / `disabled` / JWT；`dev_header` 信任 `X-User-Id`，仅限受控内网或鉴权网关后，公网暴露前必须切换 JWT/网关。
+- 主链路已接入外部 RAG 与 OpenAI 兼容结构化模型；只有显式使用 `MODEL_PROVIDER=placeholder` 时才不生成事实答案。
 - 飞书 HTTP 加密事件已支持：配置 `FEISHU_ENCRYPT_KEY` 后校验签名并解密；长连接模式由 SDK 内置加密。流式更新未实现；未配置应用凭据时回答与卡片停留在 `PENDING`。
-- 交互卡片字段按飞书开放平台文档实现，尚未在测试企业联调；`card.action.trigger` 的实际回调结构需核验。
+- 交互卡片与基础问答已完成真实租户初步联调；候选/反馈/关单等按钮全场景、非发起人、过期 token 与异常回调仍需逐项验收。
 - 转人工桥接依赖通知卡片发送成功并写入 `handoff_ref`；发送失败时工单已建，但网页消息暂时无法转投。
 - 自动转人工后 web 与群聊都暂停 AI；群聊发送 `/收集` 可恢复。未配置 `FEISHU_HANDOFF_CHAT_ID` 时，web 转人工只建工单、不发群卡片；群聊直接在当前群提示。
-- 会话 `CLOSED` 为终态，无法重开；飞书用户需在新线程重新提问，已有消息与提示会落库留痕。
+- 会话 `CLOSED` 为终态且当前不能重开；由于群会话按 `chat_id` 复用，同一工单群即使在新线程发问也仍会被拒绝，需新建工单群或后续调整关单后重开策略。
 - web 会话行锁依赖一次 UPDATE 获取写锁；单实例另有会话级 asyncio 锁，SQLite 跨会话高并发仍可能 `database is locked`（已设 5 秒 busy timeout），生产建议 PostgreSQL。
 - 非转人工线程里的图片/文件只回复「暂不支持」；转人工线程以 `[图片]/[文件]` 占位桥接，附件本体不在网页展示。
 - 飞书未提供公开的“消息编辑”事件，编辑内容不会实时同步；撤回事件已处理。
 - 表情回执需要 `im:message.reaction` 类权限，未授权时静默失败。
 - 多人摘要优先显示 `sender_name`；飞书事件默认不带姓名，未接通讯录或未授权时显示 open_id。
 - 回答卡片为一次性发送，暂不支持流式增量更新；长回答按 ≤2000 字分段渲染。
-- 折叠面板使用 1.0 卡片结构，需在测试企业确认渲染效果；回执 `Typing` 需表情回复权限。
+- 折叠摘要已在基础联调中出现；不同客户端、复杂折叠内容与全部按钮交互仍需覆盖。回执 `Typing` 需表情回复权限。
 - 投递 `SENDING` 租约为 2 分钟，发送超过该时长可能被重新领取并重复发送一次（至少一次语义）。
-- 回答上下文取最近 10 轮完整问答，尚未做 token 预算与摘要压缩。
+- 回答上下文取同一会话最近 10 轮完整问答，尚未做 token 预算与摘要压缩；RAG query 不自动使用历史改写，省略式追问可能召回不足。
 - 值班同学读取会话的权限未实现（当前 API 严格按 owner 校验）。
 - 指标为进程内聚合、单实例重启清零；长期趋势需叠加 Prometheus（见 §4.2），无告警与看板。
 - 评测只覆盖 L1 检索与 L2 权威目录；L3 端到端与 L4 SOP 未建。无限流、审计。

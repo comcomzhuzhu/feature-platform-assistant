@@ -311,7 +311,8 @@ Authorization: Bearer <INTERNAL_SERVICE_TOKEN>
 
 - AI-Service `/metrics` 为进程内计数与 count/sum 汇总，重启清零；
 - 只允许 `model/prompt_version/result/direction` 有界标签；
-- 当前没有 OTel、跨服务聚合告警或质量看板；
+- 已有可选 Prometheus 叠加层承接长期指标，但真实抓取未验证；当前没有 OTel、告警规则、
+  Grafana 看板或跨服务质量看板；
 - trace header 向 RAG/模型传播，诊断仍以 PostgreSQL `run_events` 与内部 API 为完整来源。
 
 ## 9. 配置速查
@@ -333,6 +334,7 @@ Authorization: Bearer <INTERNAL_SERVICE_TOKEN>
 | `RAG_RETRIEVAL_TIMEOUT_SECONDS` | 8 |
 | `RAG_RETRIEVAL_CONNECT_TIMEOUT_SECONDS` | 3 |
 | `RAG_TRUST_ENV_PROXY` | false；避免公司代理拦截内网请求 |
+| `RAG_ENV_FILE`、`RAG_MILVUS_URL`、`RAG_BGE_*` | 仅 Windows external RAG 入口使用；共享部署 env 与 Windows GPU 专用配置，详见部署手册 |
 | `AGENT_QUERY_FEATURE_ENABLED` | false；启用 HTTP 目录适配器，不代表真实后端或通用存在性回答已就绪 |
 | `CATALOG_BASE_URL/CATALOG_READ_TOKEN` | 启用目录时必填 |
 | `MODEL_PROVIDER` | `placeholder/openai_compatible` |
@@ -352,7 +354,7 @@ domain/resource/source type scope；修改后需重建/重建容器使 env 生�
 4. SOP 只有固定模板与未找到提醒，独立 SOP 集合、检索与正式内容尚未接入；
 5. `FEATURE_GAP`、`FEATURE_CHANGE` 与自动需求/开发工作流未开放；
 6. 不存在“RAG 无命中即特征不存在”的结论，也没有完整知识源登记/增量同步；
-7. 无 OTel/Prometheus 长期聚合、质量看板、自动评测调度；
+7. 无 OTel、告警/看板与自动质量评测调度；Prometheus 仅提供可选部署叠加层，且 RAG/目录调用尚无指标；
 8. AI-Service 无业务 DB； attempt 防重以 Session dispatch marker 为权威，进程内 registry 只防并发；
 9. 当前生产身份是服务间共享 token + Session 注入的 principal，**不是**对用户 delegation JWT 的端到端验证；
 10. 真实飞书基础问答已由用户确认跑通（2026-12-07），但召回率、知识覆盖、复杂卡片和跨线程质量仍需真实样本评测。

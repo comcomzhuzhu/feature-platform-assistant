@@ -10,6 +10,7 @@
 | `feature_assistant/` | 生产代码：路由、服务、模型、worker、渠道接入、基础设施 | **是** |
 | `feature_assistant/routers/` | HTTP 入口，只做参数校验与调用服务 | **是** |
 | `feature_assistant/services/` | 业务逻辑：会话、轮次、执行、回答、工单 | **是** |
+| `ai_service/` | 独立 Agent 执行服务：意图、Phase Driver、工具、RAG/目录、模型与 claims | **是** |
 | `feature_assistant/channels/feishu/` | 飞书事件解析、触发判定、回复投递 | **是** |
 | `feature_assistant/models/` | ORM 表与枚举 | **是** |
 | `feature_assistant/infrastructure/` | 数据库、模型 provider、检索 provider | **是** |
@@ -32,7 +33,7 @@
 
 ## 2. 写代码必须写文档（Definition of Done）
 
-任何对 `feature_assistant/`、`migrations/` 的新增或修改，必须在**同一次变更**里完成：
+任何对 `feature_assistant/`、`ai_service/`、`migrations/` 的新增或修改，必须在**同一次变更**里完成：
 
 1. 代码；
 2. **新增**一份 `discuss/YYYYMMDD_topic.md`，写清：范围、公开接口、输入输出、数据契约、限制、实测状态；
@@ -41,7 +42,7 @@
 5. 至少跑通：
 
 ```powershell
-.\.venv\Scripts\python.exe -m ruff check feature_assistant tests
+.\.venv\Scripts\python.exe -m ruff check feature_assistant ai_service tests
 .\.venv\Scripts\python.exe -m pytest
 ```
 
@@ -127,6 +128,7 @@
 
 | 日期 | 原因 |
 | --- | --- |
+| 2026-12-07 | 补齐 `ai_service/` 目录边界与 DoD：AI-Service 代码变更同样需要变更文档、索引、测试和 ruff 检查 |
 | 2026-12-07 | 新增 `docs/FEATURES.md` 功能地图与 `docs/AI_SERVICE.md` 当前态设计，并纳入现行文档入口 |
 | 2026-12-07 | 纠正群聊会话口径：当前实现与 DESIGN 均为工单群 `chat_id` 级会话/收集窗口，`thread_ref` 不拆分会话；线程级改造需另行评审 |
 | 2026-11-27 | 运行时统一 PostgreSQL：默认连接串、依赖与文档切换到 asyncpg；SQLite 仅保留给 pytest 临时库 |

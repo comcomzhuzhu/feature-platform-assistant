@@ -21,14 +21,14 @@
 | --- | --- | --- |
 | [20261205-ai-agent-architecture-research.md](../discuss/20261205-ai-agent-architecture-research.md) | 外部调研与适配建议（未实施） | Agent 工作流、RAG、权威特征目录、引用校验、人工接管、观测与评测；含 GitHub 作者/Star 快照和分阶段建议 |
 | [20261203-agent-runtime-design.md](../discuss/20261203-agent-runtime-design.md) | 历史设计提案（部分内容已被后续裁决取代） | 原始 Runtime 方案；与最终裁决或实施契约冲突的部分不作为实现依据，保留供追溯 |
-| [20261203-agent-runtime-final-decision.md](../discuss/20261203-agent-runtime-final-decision.md) | 最终设计基线（尚未实现） | 交叉核对后的最终裁决：分层意图、Workflow Router、状态机可达性、事件所有权、RAG/HTTP 工具边界、证据判定与 MVP 落地顺序 |
+| [20261203-agent-runtime-final-decision.md](../discuss/20261203-agent-runtime-final-decision.md) | 历史设计基线（已被实施契约与当前代码取代） | 分层意图、Workflow Router、状态机、事件所有权、RAG/HTTP 工具边界、证据判定与 MVP 顺序；当前实现以 `AI_SERVICE.md` 为准 |
 | [20261203-agent-runtime-implementation-contract.md](../discuss/20261203-agent-runtime-implementation-contract.md) | 实施契约（已实现，含 §15.11 跨服务协议与 §15.11.9 消歧） | 定义 AgentRequest/AgentOutcome 等 Pydantic Schema、RunEvent/claims/citations/handoff_outbox Migration、finish_attempt 事务、EventSink/EventAck、at-most-once attempt 调度、HANDOFF 恢复、独立 AI-Service 端点/NDJSON/鉴权/超时与 Fake Tool Adapter 契约测试 |
-| [20261203-qoder-agent-runtime-implementation-contract-review.md](../discuss/20261203-qoder-agent-runtime-implementation-contract-review.md) | Qoder 评审反馈（尚未实施） | 对实施契约的独立评审：有条件通过；列出 AgentRequest、同 attempt 重试、ReplyType 状态映射、终端事件、HANDOFF 事务、Tool 权限、answer/claim 关系 7 个 P0 |
+| [20261203-qoder-agent-runtime-implementation-contract-review.md](../discuss/20261203-qoder-agent-runtime-implementation-contract-review.md) | 历史评审（P0 已在后续整改中处理） | AgentRequest、同 attempt 重试、ReplyType 映射、终端事件、HANDOFF 事务、Tool 权限、answer/claim 关系 7 项；整改见 20261204 review-fixes/review2-fixes |
 | [20261204-qoder-feature-knowledge-rag-review.md](../review/20261204-qoder-feature-knowledge-rag-review.md) | Qoder 评审（P1-1/P1-2 已核对修正，P2 待办） | 特征口径 RAG 评审；原 P1-1 噪声 feature_ref 已修，P1-2 信任边界已补文档；P2 优化项与真实资料/完整端到端验收仍待处理，核对结论见主变更文档 |
 | [20261205-qoder-union-identity-and-disambiguation-review.md](../review/20261205-qoder-union-identity-and-disambiguation-review.md) | Qoder 评审（P1/P2 已逐条核对并整改，4 项待决策） | union_id 身份 + 特征消歧/失败评测候选两功能评审：均代码有条件通过、生产验收 BLOCKED；事件入口 fail-open、绑定回调 TOCTOU、群会话越权注入、Driver 状态不确定、导出候选字段错配；评测闭环判定为「部分基础」。整改见 [20261205-qoder-review-remediation.md](../discuss/20261205-qoder-review-remediation.md) |
-| [20261203-agent-runtime-implementation-contract-review.md](../discuss/20261203-agent-runtime-implementation-contract-review.md) | 实施契约评审（反馈，尚未实施） | 逐条核对 P0 七项：3 项基本闭合、4 项部分闭合；列出 run/attempt/seq 冲突、结果落库、claim-evidence 矩阵、citations 迁移、Tool 认证等代码级缺口 |
+| [20261203-agent-runtime-implementation-contract-review.md](../discuss/20261203-agent-runtime-implementation-contract-review.md) | 历史评审（问题已在后续版本整改） | run/attempt/seq 冲突、结果落库、claim-evidence 矩阵、citations 迁移、Tool 认证等当时缺口；当前状态以代码和 `AI_SERVICE.md` 为准 |
 | [20261203-agent-runtime-ai-service-review.md](../discuss/20261203-agent-runtime-ai-service-review.md) | 实现评审（归档，2026-12-03 工作区快照） | 独立 AI-Service 后的契约复核：确认 outbox 恢复、旧 finish 删除等修复；列出导入边界、授权/证据元数据、验收测试缺口及 finish/事件/租约一致性问题，结论为暂不可按 §15.9/§15.11.8 验收 |
-| [20261203-agent-runtime-final-review.md](../discuss/20261203-agent-runtime-final-review.md) | 设计评审反馈（尚未实施） | 对最终版的交叉评审：可行性与实施边界判断、与仓库现状/前序设计的冲突、事件持久化/claim 落库/工具契约/单一 KB 的 P0–P2 修正项 |
+| [20261203-agent-runtime-final-review.md](../discuss/20261203-agent-runtime-final-review.md) | 历史评审反馈（后续已处理或明确推迟） | 可行性、实施边界、run 状态确定性、事件持久化/claim 落库/工具契约/单一 KB 等当时问题；剩余项以 HANDOFF 和 20261207 一致性审查为准 |
 | [20261203-agent-routing-research.md](../discuss/20261203-agent-routing-research.md) | 外部机制调研与设计修订 | LangBot、Dify、FastGPT、Chatwoot AI Agents、OpenAI Agents SDK、LangGraph 的意图路由、Agent Loop、工具和状态隔离机制；含核验声明与本项目建议 |
 | [20261203-ai-service-boundary-design.md](../discuss/20261203-ai-service-boundary-design.md) | 历史设计提案（已被 §15.11 实施契约取代） | AI-Service 边界、内部执行协议与分阶段任务；冲突部分以实施契约 §15.11 为准 |
 | [20261126-vendor-ai-research.md](../discuss/20261126-vendor-ai-research.md) | 设计依据 | 厂商公开实践调研、轻量方案复核、失效顺序、最小改进 |
@@ -43,6 +43,8 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261207-code-docs-consistency-review.md](../discuss/20261207-code-docs-consistency-review.md) | 代码↔文档一致性审查：修正上下文/claims/校验/指标/CI/CLOSED 等过时描述；完整报告见 `review/20261207-code-docs-consistency-review.md`，列出生产安全、关单重开、日志脱敏、EXISTENCE、旧 AnswerService 去留等待决策项 |
+| [FEATURES.md](FEATURES.md) / [AI_SERVICE.md](AI_SERVICE.md) | 2026-12-07 纯文档整理：新增功能地图与 AI-Service 当前态设计，汇总部署、日志、诊断、修复及历史功能入口；无服务代码或数据契约变更 |
 | [20261207-metrics-prometheus-integration.md](../discuss/20261207-metrics-prometheus-integration.md) | 指标对接时序库：Session 与 AI-Service 各自新增 `GET /metrics`（Prometheus text exposition，内部 token 保护）、计数器导出 `_total`、数值样本导出 `_count`/`_sum`、min/max 与比率不导出；新增 `ai_service/metrics.py` 与模型调用埋点（`model_calls`/`model_call_seconds`/`model_tokens`）；新增 `deploy/prometheus/prometheus.yml` 与可选叠加层 `docker-compose.prometheus.yml`；473 passed，真实抓取未实测 |
 | [20261207-observability-and-eval-implementation.md](../discuss/20261207-observability-and-eval-implementation.md) | 可观测与评测补齐实施：指标端点加内部 token 鉴权、指标 API 改带界维度（`channel`/`outcome_type`/`model`/`prompt_version`，`snapshot()` 改序列列表）、`feishu_ack_ms` → `feishu_ack_seconds`、新增 L2 目录评测 `tests/test_catalog_eval.py`（C01–C10）、L1 报告补 `version_lock`、新增 `ci.yml` 与 `eval-l1.yml`；含破坏性变更与 464 passed 实测 |
 | [20261207-eval-system-review-and-spec.md](../discuss/20261207-eval-system-review-and-spec.md) | 评测系统评审与规范（未改代码）：现状仅覆盖检索层（26 条断言 + 25 条冒烟），Agent 端到端/权威目录/SOP 零覆盖、无 CI、数据大部分合成、无相关性阈值、无质量指标实现与版本锁；定义 L1–L4 分层、指标口径、数据集与判定规范、CI 与脱敏要求；规范已固化到 `DESIGN.md` §14 |

@@ -71,7 +71,8 @@
 | 进程内 attempt 防重 | 已实现；重启防重仍靠 Session dispatch marker | `attempt_registry.py` |
 | run_events/claims/citations/outbox 落库 | 已实现 | 迁移 `e1a2b3c4d5f6`、`services/run_service.py` |
 | 内部 run/trace 诊断 API | 已实现 | `routers/internal_agent.py`、`services/run_diagnostics.py` |
-| 进程内指标与 `/metrics` | 已实现；长期聚合未建设 | `ai_service/metrics.py`、`feature_assistant/common/metrics.py` |
+| 进程内指标、JSON 快照与 Prometheus `/metrics` | 已实现；内部 token 鉴权；可选 Prometheus 叠加层，真实抓取未验证 | `ai_service/metrics.py`、`feature_assistant/common/metrics.py`、`docker-compose.prometheus.yml` |
+| CI 与 L1/L2 评测工作流 | 已添加；GitHub Actions 未实际运行，L1 自托管 runner 未验证 | `.github/workflows/ci.yml`、`eval-l1.yml`、`tests/test_catalog_eval.py` |
 | 失败轨迹脱敏 JSONL 导出 | 已实现只读 CLI；人工标注未规模化 | `feature_assistant/cli/export_eval_candidates.py` |
 | SOP 固定模板与未找到提醒 | 模板已实现；SOP 检索集合/正式内容未接入 | `ai_service/runtime/sop.py` |
 | 需求草拟 workflow | 已注册，但复用通用事实回答；无独立需求草稿生成器 | `runtime/driver.py`、`runtime/model_builder.py` |
@@ -175,7 +176,7 @@ curl -fsS "http://127.0.0.1:8000/internal/v1/agent/diagnostics?run_id=<run_id>" 
 | --- | --- | --- |
 | 静态检查 | `ruff check feature_assistant ai_service tests` 通过 | 不等于业务正确性 |
 | 单元/契约/定向回归 | 2026-12-07 本次文档整理前相关 27 项通过；此前日志定向 66 项通过 | 不能代替全量测试 |
-| 全量 pytest | 2026-12-07 修复记录为 451 passed | 本沙箱直接运行仍受已知 SQLite/Alembic DDL 限制，需在沙箱外执行 |
+| 全量 pytest | 2026-12-07 最新指标变更记录为 473 passed；此前 observed_at 修复为 451 passed | 本沙箱直接运行仍受已知 SQLite/Alembic DDL 限制，需在沙箱外执行；以最新代码实跑结果为准 |
 | 真实 RAG/模型/PostgreSQL | 真实链路已跑通；曾修复 observed_at 结算问题 | 知识覆盖和回答质量不是“跑通”即可证明 |
 | 飞书 | 用户反馈联调评测已调通、初步体验正常 | 全部按钮、权限异常、群生命周期、复杂多轮/跨线程待覆盖 |
 | Docker/部署 | 本机无 Docker，未执行真实镜像构建；脚本/YAML/zip 已检查 | Linux 构建与运行结果以部署机为准 |

@@ -468,14 +468,16 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
 - 完成可观测与评测两侧现状评审，缺口清单与规范已固化到 `docs/DESIGN.md` §13、§14；
   完整评审见 `discuss/20261207-observability-review-and-spec.md` 与
   `discuss/20261207-eval-system-review-and-spec.md`。本轮**未改代码**。
-- 可观测结论：事件/诊断 API 已成熟（`agent-run-observability` 规格 R1–R4 评审通过），
+- 评审当时的可观测结论：事件/诊断 API 已成熟（`agent-run-observability` 规格 R1–R4 评审通过），
   缺口集中在**指标层**——`GET /api/v1/metrics` 无鉴权、指标单实例重启清零、无有界维度、
-  AI-Service 侧无指标、无跨 run 聚合。
-- 评测结论：**只覆盖检索层**（`check_retrieval.py` 26 条 + `smoke_retrieval.py` 25 条），
+  AI-Service 侧无指标、无跨 run 聚合。后续已补鉴权/有界维度/Prometheus 与 AI 模型指标，见第 11、12 条。
+- 评审当时的评测结论：**只覆盖检索层**（`check_retrieval.py` 26 条 + `smoke_retrieval.py` 25 条），
   Agent 端到端、权威目录、SOP 三层零覆盖；无 CI；数据大部分合成；无相关性阈值；
   质量指标（Recall@k / 引用正确率 / faithfulness）只有文档没有实现；无模型与集合版本锁。
-- 已明确分层：L1 检索（已有）/ L2 权威目录（缺失，可离线）/ L3 Agent 端到端（缺失，需固定模型）/
-  L4 SOP（缺失，依赖 KB 支持 `source_type=SOP`）。L1/L2 必须无模型依赖且进 CI 门禁。
+  后续已补 L2 目录用例、版本锁和 CI 工作流，但 L3/L4 与质量指标仍缺。
+- 已明确分层：L1 检索（已有，需 KB/BGE/Milvus）/ L2 权威目录（已有，可离线）/
+  L3 Agent 端到端（缺失，需固定模型）/ L4 SOP（缺失，依赖 KB 支持 `source_type=SOP`）。
+  L1/L2 不依赖生成式 LLM；L1 由自托管 runner 执行。
 
 ## 2. 待办
 
@@ -652,11 +654,11 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
 - 工单群绑定回调 nonce 缓存为进程内字典，多实例部署前需换共享缓存或粘性路由；
   未配置 `FEISHU_PLATFORM_CALLBACK_SECRET` 时回调一律 401。
 - `FEISHU_BOT_OPEN_ID` 必须配置，否则群聊 @ 不会触发；表情回执使用合法 `Typing`，需要 `im:message.reaction` 权限。
-- 飞书没有公开的“消息编辑”事件；卡片反馈/回执需在测试企业联调确认权限与真实字段。
-- `/api/v1/metrics` 为进程内计数，单实例、重启清零，多实例不聚合。
+- 飞书没有公开的“消息编辑”事件；基础卡片/问答已初步联调，候选、反馈、关单等按钮全场景与异常回调仍需验收。
+- `/api/v1/metrics` 与 `/metrics` 均需内部 token；指标为进程内计数，单实例、重启清零，多实例不聚合。Prometheus 可选叠加层尚未实测，无告警/看板。
 - web 会话行锁依赖一次 UPDATE 获取写锁；pytest 的 SQLite 为单写，跨会话高并发仍可能 `database is locked`（已设 5 秒 busy timeout）；运行时 PostgreSQL 不受此项限制。
 - 投递 `SENDING` 租约固定 2 分钟；发送超过该时长会被重新领取并可能重复发送一次（至少一次）。
-- 非转人工线程里的图片/文件只回复「暂不支持」；转人工线程以 `[图片]/[文件]` 占位桥接。`CLOSED` 为终态不可重开。
+- 非转人工线程里的图片/文件只回复「暂不支持」；转人工线程以 `[图片]/[文件]` 占位桥接。`CLOSED` 为终态不可重开；群会话按 `chat_id` 复用，关单后同一工单群的新线程也不能重新提问，重开策略待产品决策。
 - owner 免 @ 依赖敏感权限 `im:message.group_msg`；不再需要群白名单。没有绑定工单的群只登记 PENDING，
   否则会对所有群的首条非 @ 消息创建会话。
 - 事件入口二选一：默认 HTTP 回调需公网 Request URL；`FEISHU_LONG_CONNECTION_ENABLED=true`
@@ -668,9 +670,11 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
 - RAG 检索 query 只用本轮 `merged_question` 和显式 `feature_ref`，不会自动利用历史改写 query；
   追问中的省略表达可能召回不足。是否增加受控 query 改写需结合真实失败样本评估。
 - 无 RAG 命中只代表当前资料未能核实；`coverage.complete=false`，不能据此断言特征不存在。
-  存在性肯定/否定需要启用权威目录并满足完整 coverage；RAG 不能替代该结论。
+  存在性结论需要权威目录与完整 coverage；通用 EXISTENCE 答案生成当前未开放，不能认为启用
+  `query_feature` 后就能回答所有“有没有”。
 - 工单分类为独立枚举；早期占位回答逻辑已被 AI-Service 的确定性降级/claims 渲染取代。
-- 项目无 CI 配置。
+- 已有 `.github/workflows/ci.yml`（ruff + pytest + L2）与 `eval-l1.yml`（自托管 `kb-milvus` runner）；
+  工作流尚未在真实 GitHub Actions 执行，L1 runner/变量未验证，不能把配置文件存在当成 CI 已通过。
 
 ## 5. 关键文件索引
 
