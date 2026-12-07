@@ -31,6 +31,8 @@ qoder/
 .trae/attachments/
 # 个人待办笔记（含真实回调密钥等生产凭据，禁止入库）
 discuss/human/
+# Prometheus 抓取用的内部 token 文件（禁止入库）
+deploy/prometheus/credentials/
 # 工单机器人本地脚本中硬编码的真实凭据与群/用户 id，禁止入库
 deploy/ticket_bot/listen_bot2.py
 deploy/ticket_bot/probe_owner.py

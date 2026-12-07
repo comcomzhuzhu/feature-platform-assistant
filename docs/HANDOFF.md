@@ -560,7 +560,7 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
     - **破坏性变更**：`metrics.incr/observe` 签名加 `**labels`；`snapshot()` 的
       `counters` / `timings` 由字典改为序列列表。指标端点现在**需要内部 token**，
       原无鉴权调用会返回 401。
-    - 可观测剩余 P0：AI-Service 侧补模型调用指标（耗时、token、失败率）。
+    - 可观测剩余 P0：AI-Service 侧补模型调用指标（耗时、token、失败率）——**已于 2026-12-07 完成**，见下一条。
     - 可观测 P1：引入时序库承接指标（进程内仅作导出源）；配置告警与跨 run 聚合查询；
       真实 E2E 验证。
     - 评测剩余 P0：L1 门禁需自托管 runner（标签 `kb-milvus`）与仓库变量
@@ -571,6 +571,21 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
     - 依据：`discuss/20261207-observability-review-and-spec.md`、
       `discuss/20261207-eval-system-review-and-spec.md`、
       `discuss/20261207-observability-and-eval-implementation.md`。
+
+12. **指标对接时序库 + AI-Service 模型指标（2026-12-07，已实施）**
+    - **已做**：Session 与 AI-Service 各自新增 `GET /metrics`（Prometheus text exposition，
+      内部 token 保护，与 `/api/v1/metrics` 同源）；计数器导出为 `<name>_total`，
+      数值样本导出为 `<name>_count` / `<name>_sum`，min/max 与派生比率不导出；
+      `metrics.incr/observe` 新增指标名校验（非法名抛 `ValueError`）；
+      新增 `ai_service/metrics.py` 与模型调用埋点（`model_calls` / `model_call_seconds` /
+      `model_tokens`，维度 `model` + `prompt_version` + `result` / `direction`）；
+      新增 `deploy/prometheus/prometheus.yml` 与可选叠加层 `docker-compose.prometheus.yml`
+      （默认 compose 不变，token 走 `credentials_file`，不入库）。
+      实测：ruff 通过，`pytest -q` **473 passed**（新增 9 条）。
+    - **未实测**：真实 Prometheus 抓取与叠加层启动，需在部署环境验证。
+    - **剩余**：RAG 检索与权威目录调用仍只有事件、无指标；无 histogram bucket（算不了 P95）；
+      无告警规则与看板；`ratios` 需在时序库侧重算。
+    - 变更记录：`discuss/20261207-metrics-prometheus-integration.md`；规范见 `docs/DESIGN.md` §13.3.3。
 
 ### P1
 
@@ -597,7 +612,8 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
     - 已完成（2026-12-05）：内部 `GET /internal/v1/agent/diagnostics?run_id=...|trace_id=...`；
       校验 FAIL/REPAIRED/DEGRADED、模型 usage/耗时、RAG 过滤/coverage/候选摘要事件；trace header。
     - 剩余：统一结构化日志采集、跨 run 聚合、引用命中率/修复成功率/误拒率/工单转化率指标、
-      Prometheus/OTel 与告警；如需按模型/时间大规模查询，再评估 `run_steps` 或指标存储，当前不预建表。
+      告警规则与看板；Prometheus 导出端点已就绪（见 P0 第 12 条），OTel 追踪仍待评估；
+      如需按模型/时间大规模查询，再评估 `run_steps` 或指标存储，当前不预建表。
     - 诊断接口使用共享内部 token，不是 admin 用户角色；不得暴露公网。真实双服务与飞书基础链路已跑通；
       下一步用内部诊断接口批量导出失败样本，统计 RAG 无命中、过滤、模型与 claim 校验原因。
 17. **失败轨迹评测闭环**：只读脱敏 JSONL 导出已实现；下一步在有 PostgreSQL 只读权限的环境导出真实样本，

@@ -7,8 +7,9 @@ import logging
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 
+from ai_service import metrics as ai_metrics
 from ai_service.attempt_registry import AttemptAlreadyExecuting, AttemptRegistry
 from ai_service.cancellation import HttpLeaseChecker
 from ai_service.contracts.agent import (
@@ -145,6 +146,15 @@ async def _emit_lease_failure(
 @app.get("/healthz")
 async def healthz() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/metrics", dependencies=[Depends(require_internal_token)])
+async def prometheus_metrics() -> Response:
+    """Prometheus text exposition 导出，供时序库抓取；需内部 token。"""
+    return Response(
+        content=ai_metrics.render_prometheus(),
+        media_type=ai_metrics.PROMETHEUS_CONTENT_TYPE,
+    )
 
 
 @app.post(

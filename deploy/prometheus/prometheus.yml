@@ -1,0 +1,24 @@
+# Prometheus 抓取配置：Session 服务与 AI-Service 的 /metrics。
+# 用法：docker compose -f docker-compose.yml -f docker-compose.prometheus.yml up -d
+#
+# 两个端点都受 INTERNAL_SERVICE_TOKEN 保护，抓取端必须带 Bearer token。
+# token 不写在本文件里：放到 credentials_file 指向的宿主机文件，
+# 该目录已被 .gitignore 排除（deploy/prometheus/credentials/）。
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+scrape_configs:
+  - job_name: feature-assistant
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/credentials/internal_service_token
+    static_configs:
+      - targets: ["app:8000"]
+
+  - job_name: ai-service
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/credentials/internal_service_token
+    static_configs:
+      - targets: ["ai-service:8100"]

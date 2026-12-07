@@ -41,6 +41,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261207-metrics-prometheus-integration.md](../discuss/20261207-metrics-prometheus-integration.md) | 指标对接时序库：Session 与 AI-Service 各自新增 `GET /metrics`（Prometheus text exposition，内部 token 保护）、计数器导出 `_total`、数值样本导出 `_count`/`_sum`、min/max 与比率不导出；新增 `ai_service/metrics.py` 与模型调用埋点（`model_calls`/`model_call_seconds`/`model_tokens`）；新增 `deploy/prometheus/prometheus.yml` 与可选叠加层 `docker-compose.prometheus.yml`；473 passed，真实抓取未实测 |
 | [20261207-observability-and-eval-implementation.md](../discuss/20261207-observability-and-eval-implementation.md) | 可观测与评测补齐实施：指标端点加内部 token 鉴权、指标 API 改带界维度（`channel`/`outcome_type`/`model`/`prompt_version`，`snapshot()` 改序列列表）、`feishu_ack_ms` → `feishu_ack_seconds`、新增 L2 目录评测 `tests/test_catalog_eval.py`（C01–C10）、L1 报告补 `version_lock`、新增 `ci.yml` 与 `eval-l1.yml`；含破坏性变更与 464 passed 实测 |
 | [20261207-eval-system-review-and-spec.md](../discuss/20261207-eval-system-review-and-spec.md) | 评测系统评审与规范（未改代码）：现状仅覆盖检索层（26 条断言 + 25 条冒烟），Agent 端到端/权威目录/SOP 零覆盖、无 CI、数据大部分合成、无相关性阈值、无质量指标实现与版本锁；定义 L1–L4 分层、指标口径、数据集与判定规范、CI 与脱敏要求；规范已固化到 `DESIGN.md` §14 |
 | [20261207-observability-review-and-spec.md](../discuss/20261207-observability-review-and-spec.md) | 可观测系统评审与规范（未改代码）：事件与诊断 API 已成熟，缺口集中在指标层（`/api/v1/metrics` 无鉴权、单实例重启清零、无有界维度、AI-Service 侧无指标、无跨 run 聚合）；定义三类信号边界、指标命名与维度、事件与脱敏、trace 与诊断 API 规范；规范已固化到 `DESIGN.md` §13 |

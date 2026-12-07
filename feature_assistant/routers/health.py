@@ -1,6 +1,6 @@
 """健康检查与轻量指标。"""
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy import text
 
 from feature_assistant import __version__
@@ -39,3 +39,15 @@ async def metrics_snapshot() -> dict[str, object]:
     与诊断接口同级保护：指标会暴露业务量与运行状况，不裸露在公网。
     """
     return metrics.snapshot()
+
+
+@router.get("/metrics", dependencies=[Depends(require_internal_token_dependency)])
+async def prometheus_metrics() -> Response:
+    """Prometheus text exposition 导出，供时序库抓取。
+
+    与 `/api/v1/metrics` 同源同鉴权：抓取端必须带内部 token，缺失或错误返回 401。
+    """
+    return Response(
+        content=metrics.render_prometheus(),
+        media_type=metrics.PROMETHEUS_CONTENT_TYPE,
+    )

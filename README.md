@@ -179,6 +179,18 @@ bash deploy.sh
 app 容器启动前自动执行 `alembic upgrade head`；AI-Service 以同一镜像的独立 `ai-service` 容器运行，不执行迁移、不连接数据库。app 的 worker 只能单实例运行。
 详见 [部署包说明](discuss/20261127-vm-docker-deployment.md) 与 [部署说明](discuss/20261126-docker-deploy.md)。
 
+可选叠加 Prometheus 承接长期指标（默认部署不变）：
+
+```bash
+mkdir -p /opt/feature-assistant/prometheus deploy/prometheus/credentials
+printf '%s' "$INTERNAL_SERVICE_TOKEN" > deploy/prometheus/credentials/internal_service_token
+docker compose -f docker-compose.yml -f docker-compose.prometheus.yml up -d
+```
+
+两个服务各自暴露 `GET /metrics`（Prometheus text exposition，需 `INTERNAL_SERVICE_TOKEN`）；
+指标只在进程内聚合、重启清零，不叠加时无长期趋势。详见
+[指标对接变更记录](discuss/20261207-metrics-prometheus-integration.md)。
+
 ### 4.3 数据库迁移
 
 ```powershell
@@ -431,4 +443,5 @@ python -m pytest
 - 投递 `SENDING` 租约为 2 分钟，发送超过该时长可能被重新领取并重复发送一次（至少一次语义）。
 - 回答上下文取最近 10 轮完整问答，尚未做 token 预算与摘要压缩。
 - 值班同学读取会话的权限未实现（当前 API 严格按 owner 校验）。
-- 无指标、评测集、限流、审计；无 CI。
+- 指标为进程内聚合、单实例重启清零；长期趋势需叠加 Prometheus（见 §4.2），无告警与看板。
+- 评测只覆盖 L1 检索与 L2 权威目录；L3 端到端与 L4 SOP 未建。无限流、审计。

@@ -8,12 +8,14 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from datetime import datetime
 from typing import Any
 
 import httpx
 from pydantic import ValidationError
 
+from ai_service import metrics
 from ai_service.contracts.agent import (
     AgentRequest,
     AnswerDraft,
@@ -23,7 +25,11 @@ from ai_service.contracts.agent import (
 from ai_service.runtime.driver import DraftBuildError, DraftBuilder
 from ai_service.runtime.intent import IntentResult
 from ai_service.settings import AIServiceSettings
-from ai_service.telemetry import ModelCallMetadata, current_trace_context
+from ai_service.telemetry import (
+    PROMPT_VERSION,
+    ModelCallMetadata,
+    current_trace_context,
+)
 from ai_service.utils import utcnow
 
 _ALLOWED_KINDS = {
@@ -125,10 +131,60 @@ class OpenAICompatibleStructuredDraftBuilder(DraftBuilder):
         intent: IntentResult,
         evidence: list[Evidence],
     ) -> tuple[AnswerDraft | None, ModelCallMetadata]:
-        """返回草稿及本次真实调用 usage；异常时由 Driver 记录失败元数据。"""
-        metadata = ModelCallMetadata(model=self._model_name)
+        """返回草稿及本次真实调用 usage；异常时由 Driver 记录失败元数据。
+
+        同时记录模型调用指标（次数、耗时、token）；无证据时不发起调用，也不记指标。
+        """
         if not evidence:
-            return None, metadata
+            return None, ModelCallMetadata(model=self._model_name)
+        started = time.perf_counter()
+        try:
+            draft, metadata = await self._call_model(
+                request=request, intent=intent, evidence=evidence
+            )
+        except Exception:
+            # 指标不得改变调用语义：只记录后原样抛出。
+            self._record_call(
+                self._model_name, "error", time.perf_counter() - started, None
+            )
+            raise
+        self._record_call(metadata.model, "ok", time.perf_counter() - started, metadata)
+        return draft, metadata
+
+    @staticmethod
+    def _record_call(
+        model: str,
+        result: str,
+        elapsed: float,
+        metadata: ModelCallMetadata | None,
+    ) -> None:
+        """记录一次模型调用指标；token 缺失时不写 0，避免污染用量口径。"""
+        labels = {"model": model, "prompt_version": PROMPT_VERSION, "result": result}
+        metrics.incr("model_calls", **labels)
+        metrics.observe("model_call_seconds", elapsed, **labels)
+        if metadata is None:
+            return
+        for direction, tokens in (
+            ("input", metadata.input_tokens),
+            ("output", metadata.output_tokens),
+        ):
+            if tokens is not None:
+                metrics.incr(
+                    "model_tokens",
+                    tokens,
+                    model=model,
+                    prompt_version=PROMPT_VERSION,
+                    direction=direction,
+                )
+
+    async def _call_model(
+        self,
+        *,
+        request: AgentRequest,
+        intent: IntentResult,
+        evidence: list[Evidence],
+    ) -> tuple[AnswerDraft | None, ModelCallMetadata]:
+        """执行一次真实模型调用并解析草稿；指标由调用方记录。"""
         request_timeout = self._timeout_for_deadline(request.deadline_at)
         payload = self._request_payload(request, intent, evidence)
         headers = {

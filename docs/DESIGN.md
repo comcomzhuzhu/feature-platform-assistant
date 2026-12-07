@@ -781,7 +781,7 @@ CSAT 时机、两段式超时与转人工桥接的源码级依据见
 | 信号 | 载体 | 回答的问题 | 保留期 | 禁止 |
 | --- | --- | --- | --- | --- |
 | 事件 | `run_events` 表 | 单次 run 内部发生了什么、哪条校验拦截、修复是否成功 | 与 run 同生命周期 | 高频遥测、完整 prompt/响应正文 |
-| 指标 | 进程内聚合 → 后续时序库 | 趋势、成功率、耗时分布、是否退化 | 长期（跨重启） | 携带用户/会话标识 |
+| 指标 | 进程内聚合 → Prometheus 抓取（`GET /metrics`） | 趋势、成功率、耗时分布、是否退化 | 长期（跨重启） | 携带用户/会话标识 |
 | 日志 | 标准输出 / 日志平台 | 上下文与异常栈 | 短期 | token、密钥、完整证据正文、用户隐私 |
 
 硬约束：**能在指标里回答的问题不要写事件；能在事件里回答的问题不要写日志。**
@@ -812,8 +812,8 @@ CSAT 时机、两段式超时与转人工桥接的源码级依据见
 2. **必备维度**：run 相关指标必须可按 `channel`（`feishu` / `web`）与 `outcome_type` 分组；
    模型相关必须可按 `model` 与 `prompt_version` 分组。维度基数必须**有界**（枚举），
    禁止把 `run_id` / `turn_id` / `trace_id` / 用户标识放进维度。
-3. **持久化**：进程内聚合只作**导出源**，不作查询源；生产必须有时序库承接，使指标跨重启可查。
-   替换时保持 `snapshot()` 字段兼容。
+3. **持久化**：进程内聚合只作**导出源**，不作查询源；生产由时序库抓取 `GET /metrics` 承接，
+   使指标跨重启可查。替换时保持 `snapshot()` 字段兼容。
 4. **派生比率**：`snapshot()` 中的 `*_rate` 属派生值，禁止再被 `incr`；比率必须能由原始计数器重算。
 5. **鉴权**：指标端点与诊断端点同级保护，必须挂内部 token 校验，不得裸露在公网。
 
@@ -825,17 +825,21 @@ CSAT 时机、两段式超时与转人工桥接的源码级依据见
 incr(name: str, value: int = 1, **labels: object) -> None
 observe(name: str, value: float, **labels: object) -> None
 snapshot() -> dict[str, object]
+render_prometheus() -> str
 reset() -> None
 ```
 
 - `ALLOWED_LABELS = {channel, outcome_type, model, prompt_version}`；传入未登记的维度键
   **抛 `ValueError`**（编程错误由测试拦截，不静默丢弃）。
+- 指标名必须匹配 `^[a-zA-Z_:][a-zA-Z0-9_:]*$`，否则 `incr` / `observe` 抛 `ValueError`
+  （非法名字会让时序库拒绝整次抓取）。
 - 维度值归一保证基数有界：`channel` 输出 `feishu` / `web` / `unknown`
   （`feishu_group` 与 `feishu_p2p` 合并为 `feishu`）；`outcome_type` 只接受 `ReplyType` 值；
   `model` / `prompt_version` 截断到 64 字符；无法识别或缺失一律 `unknown`。
 - `snapshot()` 的 `counters` 与 `timings` 是**序列列表**，每项含 `name` / `labels` / `value`
   （时延另含 `count` / `avg` / `max` / `min`）；`ratios` 跨维度求和后计算。
-- `GET /api/v1/metrics` 已挂 `require_internal_token_dependency`，缺失或错误 token 返回 401。
+- `GET /api/v1/metrics` 与 `GET /metrics` 同源同鉴权，均挂 `require_internal_token_dependency`，
+  缺失或错误 token 返回 401。
 
 #### 13.3.2 维度落点
 
@@ -849,13 +853,48 @@ reset() -> None
 `prompt_version` 取 `ai_service.telemetry.PROMPT_VERSION`（部署期常量）；`model` 取 `Run.model`；
 `outcome_type` 取 `AgentOutcome.outcome_type`。
 
-当前指标全集（均在 Session 侧）：
+当前指标全集（Session 侧）：
 计数 `turns_created` / `runs_succeeded` / `runs_failed` / `runs_retried` / `handoffs_created` /
 `handoff_outbox_succeeded` / `handoff_outbox_failed` / `handoff_outbox_lease_exhausted` /
 `delivery_sent` / `delivery_failed` / `delivery_cancelled` / `events_received` / `events_recalled` /
 `events_ignored` / `events_unsupported` / `events_failed` / `events_pending_group` / `csat_submitted`；
 时延与数值 `collect_seconds` / `queue_seconds` / `generate_seconds` / `feishu_ack_seconds` / `csat_score`；
 派生比率 `run_success_rate` / `delivery_success_rate` / `handoff_rate`。
+
+#### 13.3.3 时序库导出（已实现）
+
+两个服务各自暴露 `GET /metrics`（Prometheus text exposition，内部 token 保护）：
+
+| 服务 | 端点 | 渲染实现 |
+| --- | --- | --- |
+| Session | `GET /metrics` | `feature_assistant/common/metrics.py` `render_prometheus()` |
+| AI-Service | `GET /metrics` | `ai_service/metrics.py` `render_prometheus()` |
+
+导出契约（两侧一致）：
+
+1. 计数器 `<name>` → `<name>_total`（`# TYPE ... counter`）；
+   数值样本 `<name>` → `<name>_count` + `<name>_sum`（`# TYPE ... summary`）。
+2. **不导出** min/max 与派生比率：比率必须由原始计数器在时序库侧重算，避免两处口径。
+3. 标签值转义 `\` / `"` / 换行；无维度时不输出空花括号；无样本时返回空串。
+4. 响应类型 `text/plain; version=0.0.4; charset=utf-8`。
+5. 抓取端用 `authorization.credentials_file` 带 Bearer token；**配置文件内不得写密钥**。
+
+AI-Service 侧指标（`ai_service/metrics.py`，不依赖 Session 侧任何模块）：
+
+| 指标 | 类型 | 维度 |
+| --- | --- | --- |
+| `model_calls` | counter | `model` + `prompt_version` + `result`（`ok` / `error`） |
+| `model_call_seconds` | summary | 同上 |
+| `model_tokens` | counter | `model` + `prompt_version` + `direction`（`input` / `output`） |
+
+- 埋点在 `OpenAICompatibleStructuredDraftBuilder.build_with_metadata`；无证据不调用也不记指标；
+  失败路径只记录后原样抛出，不改变错误码与调用语义。
+- token 仅在 usage 存在时记录，缺失不写 0。
+- RAG 检索与权威目录调用仍只有事件，无指标（待补）。
+
+部署：可选叠加层 `docker-compose.prometheus.yml` + `deploy/prometheus/prometheus.yml`，
+默认 `docker-compose.yml` 不变；详见
+[20261207-metrics-prometheus-integration.md](../discuss/20261207-metrics-prometheus-integration.md)。
 
 ### 13.4 脱敏与隐私
 

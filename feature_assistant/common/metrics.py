@@ -1,10 +1,12 @@
 """进程内轻量指标。
 
 单实例、重启清零，只作为**导出源**，不作为查询源；生产由时序库承接长期指标。
+导出有两条出口：``snapshot()``（JSON 诊断）与 ``render_prometheus()``（时序库抓取）。
 维度必须有界：只接受 ``ALLOWED_LABELS`` 中的键，值归一到固定集合或截断长度；
 禁止把 run/turn/trace 标识或用户标识放进维度。
 """
 
+import re
 from collections import Counter
 from dataclasses import dataclass
 
@@ -12,6 +14,11 @@ from ai_service.contracts.agent import ReplyType
 from feature_assistant.models.enums import ChannelType
 
 UNKNOWN = "unknown"
+
+# Prometheus text exposition 的响应类型；抓取端按此解析。
+PROMETHEUS_CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
+
+_METRIC_NAME_PATTERN = re.compile(r"^[a-zA-Z_:][a-zA-Z0-9_:]*$")
 
 # 允许的维度键；新增维度必须同时更新 docs/DESIGN.md §13.3。
 ALLOWED_LABELS = frozenset({"channel", "outcome_type", "model", "prompt_version"})
@@ -57,6 +64,13 @@ def _normalize_value(key: str, value: object) -> str:
     return text[:_MAX_LABEL_VALUE_LENGTH]
 
 
+def _normalize_name(name: str) -> str:
+    """校验指标名符合 Prometheus 命名规则；非法名字会让整次抓取被时序库拒绝。"""
+    if not _METRIC_NAME_PATTERN.match(name):
+        raise ValueError(f"指标名不符合 Prometheus 命名规则：{name!r}")
+    return name
+
+
 def _normalize_labels(labels: dict[str, object]) -> tuple[tuple[str, str], ...]:
     """校验维度键并归一维度值；出现未登记的维度键直接报错，避免维度发散。"""
     unknown_keys = set(labels) - ALLOWED_LABELS
@@ -69,12 +83,12 @@ def _normalize_labels(labels: dict[str, object]) -> tuple[tuple[str, str], ...]:
 
 def incr(name: str, value: int = 1, **labels: object) -> None:
     """累加一个计数器；``labels`` 只能使用 ``ALLOWED_LABELS`` 中的键。"""
-    _counters[(name, _normalize_labels(labels))] += value
+    _counters[(_normalize_name(name), _normalize_labels(labels))] += value
 
 
 def observe(name: str, value: float, **labels: object) -> None:
     """记录一次耗时/数值样本（单位由调用方约定，耗时统一用秒）。"""
-    key = (name, _normalize_labels(labels))
+    key = (_normalize_name(name), _normalize_labels(labels))
     timing = _timings.get(key)
     if timing is None:
         _timings[key] = _Timing(
@@ -130,3 +144,44 @@ def reset() -> None:
     """清空计数器与时延样本（测试用）。"""
     _counters.clear()
     _timings.clear()
+
+
+def _escape_label_value(value: str) -> str:
+    """按 exposition 规范转义标签值中的反斜杠、换行与双引号。"""
+    return value.replace("\\", "\\\\").replace("\n", "\\n").replace('"', '\\"')
+
+
+def _render_labels(label_items: tuple[tuple[str, str], ...]) -> str:
+    """渲染标签集合；无维度时返回空串，不输出空花括号。"""
+    if not label_items:
+        return ""
+    inner = ",".join(
+        f'{key}="{_escape_label_value(value)}"' for key, value in label_items
+    )
+    return "{" + inner + "}"
+
+
+def render_prometheus() -> str:
+    """把进程内计数与数值样本渲染为 Prometheus text exposition format。
+
+    计数导出为 ``<name>_total``（counter）；数值样本导出为 ``<name>_count`` 与
+    ``<name>_sum``（summary）。min/max 与派生比率不导出，由时序库按原始样本重算，
+    保证口径唯一。无样本时返回空串。
+    """
+    lines: list[str] = []
+    for name in sorted({key[0] for key in _counters}):
+        lines.append(f"# HELP {name}_total 进程内计数器 {name}")
+        lines.append(f"# TYPE {name}_total counter")
+        for (metric_name, label_items), value in sorted(_counters.items()):
+            if metric_name == name:
+                lines.append(f"{name}_total{_render_labels(label_items)} {value}")
+    for name in sorted({key[0] for key in _timings}):
+        lines.append(f"# HELP {name} 进程内数值汇总 {name}")
+        lines.append(f"# TYPE {name} summary")
+        for (metric_name, label_items), timing in sorted(_timings.items()):
+            if metric_name != name:
+                continue
+            labels = _render_labels(label_items)
+            lines.append(f"{name}_count{labels} {timing.count}")
+            lines.append(f"{name}_sum{labels} {timing.total:.6f}")
+    return "\n".join(lines) + "\n" if lines else ""

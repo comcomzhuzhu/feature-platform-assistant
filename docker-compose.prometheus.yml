@@ -1,0 +1,35 @@
+# 可选叠加层：在默认部署之上增加 Prometheus，承接 /metrics 长期指标。
+# 用法：
+#   mkdir -p /opt/feature-assistant/prometheus
+#   chown 65534:65534 /opt/feature-assistant/prometheus
+#   mkdir -p deploy/prometheus/credentials
+#   printf '%s' "$INTERNAL_SERVICE_TOKEN" > deploy/prometheus/credentials/internal_service_token
+#   docker compose -f docker-compose.yml -f docker-compose.prometheus.yml up -d
+# 指标只在进程内聚合、重启清零；不叠加本层时 /metrics 仍可用，但没有长期趋势。
+name: feature-assistant
+
+services:
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/prometheus/credentials/internal_service_token:/etc/prometheus/credentials/internal_service_token:ro
+      - ${PROMETHEUS_DATA_DIR:-/opt/feature-assistant/prometheus}:/prometheus
+    # 默认只绑定本机；需要外部访问时交给 Nginx/Caddy 或改为 "9090:9090"。
+    ports:
+      - "127.0.0.1:9090:9090"
+    depends_on:
+      app:
+        condition: service_healthy
+      ai-service:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
