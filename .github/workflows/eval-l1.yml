@@ -50,8 +50,8 @@ jobs:
       RAG_RETRIEVAL_TOKEN: ${{ secrets.RAG_RETRIEVAL_TOKEN }}
       DATASET: ${{ github.event.inputs.dataset || 'normal' }}
       # 内网 RAG 不走代理；脚本内部也已禁用代理，这里是兜底。
+      # 注意：GitHub Actions 把 env 键视为大小写不敏感，不能同时写 NO_PROXY 与 no_proxy。
       NO_PROXY: "127.0.0.1,localhost,192.168.91.1"
-      no_proxy: "127.0.0.1,localhost,192.168.91.1"
     steps:
       - uses: actions/checkout@v4
 
