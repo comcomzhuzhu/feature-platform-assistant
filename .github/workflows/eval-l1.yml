@@ -95,9 +95,16 @@ jobs:
 
           $selected = $null
           foreach ($candidate in $candidates) {
-            if (-not (Get-Command $candidate -ErrorAction SilentlyContinue)) { continue }
+            $cmd = Get-Command $candidate -ErrorAction SilentlyContinue
+            if (-not $cmd) {
+              Write-Host "candidate '$candidate': NOT FOUND"
+              continue
+            }
+            Write-Host "candidate '$candidate': resolved to $($cmd.Source)"
             & $candidate -c "import sys" 2>$null | Out-Null
-            if ($LASTEXITCODE -eq 0) { $selected = $candidate; break }
+            $code = $LASTEXITCODE
+            Write-Host "candidate '$candidate': exit code $code"
+            if ($code -eq 0) { $selected = $candidate; break }
           }
           if (-not $selected) {
             Write-Host "::error::No usable Python found (tried PYTHON_EXE, python, python3, py). Add the real Python directory to PATH, or set repo variable PYTHON_EXE to the interpreter path."
