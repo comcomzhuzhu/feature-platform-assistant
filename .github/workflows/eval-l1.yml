@@ -13,6 +13,8 @@ name: L1 检索评测
 #      C:\Users\alex\miniconda3\python.exe；不配置时按 python/python3/py 探测。
 #
 # 自托管 runner 当前是 Windows，脚本统一用 PowerShell，不依赖 Git Bash。
+# 注意：run 块内必须是纯 ASCII——Windows PowerShell 5.1 按系统 ANSI 编码读取
+# 临时脚本，中文会被打乱并破坏引号，导致 ParserError。
 # 若 runner 或集合缺失，本工作流不会给出「通过」结论；不得把未跑记为通过。
 
 on:
@@ -53,15 +55,15 @@ jobs:
       - name: 校验版本锁配置
         run: |
           if (-not $env:FEATURE_CHUNKS_COLLECTION -or -not $env:FEATURE_SOURCE_VERSION) {
-            Write-Host "::error::缺少 FEATURE_CHUNKS_COLLECTION 或 FEATURE_SOURCE_VERSION，报告将不可复现。"
+            Write-Host "::error::FEATURE_CHUNKS_COLLECTION or FEATURE_SOURCE_VERSION is empty; the report would not be reproducible."
             exit 2
           }
 
       - name: 选择 Python 解释器
         run: |
-          # 优先用仓库变量指定的绝对路径；否则依次实跑候选解释器。
-          # Windows 的 python.exe 可能是 Microsoft Store 占位 stub，
-          # 能找到但执行无效，所以必须真正执行一次。
+          # Prefer the absolute path from repo variable PYTHON_EXE; then try candidates.
+          # A Windows python.exe may be the Microsoft Store stub: it resolves but
+          # does not execute, so every candidate must actually run once.
           $candidates = @()
           if ($env:PYTHON_EXE) { $candidates += $env:PYTHON_EXE }
           $candidates += @('python', 'python3', 'py')
@@ -73,10 +75,10 @@ jobs:
             if ($LASTEXITCODE -eq 0) { $selected = $candidate; break }
           }
           if (-not $selected) {
-            Write-Host "::error::runner 上找不到可用的 Python（已试 PYTHON_EXE、python、python3、py）。请把真实 Python 目录加入 PATH，或配置仓库变量 PYTHON_EXE 为解释器绝对路径。"
+            Write-Host "::error::No usable Python found (tried PYTHON_EXE, python, python3, py). Add the real Python directory to PATH, or set repo variable PYTHON_EXE to the interpreter path."
             exit 2
           }
-          Write-Host "使用解释器：$selected"
+          Write-Host "Using interpreter: $selected"
           "PY=$selected" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding ascii
 
       - name: 运行检索断言评测
