@@ -8,6 +8,7 @@
 > 2026-12-07 用户反馈真实部署的飞书联调评测已跑通、初步体验正常；知识覆盖、召回质量、
 > 复杂多轮/跨线程语义与完整卡片/权限场景仍需持续评测。网页转人工/双向桥接与 CSAT 为 P2 旧链路；SSO 尚未对接。
 > 本文用途：把「已定结论、待办、后续替换点」一次性交接给下一个会话/下一位开发者。代码是最终事实，本文与代码冲突时以代码为准。
+> 功能与代码入口总览见 [FEATURES.md](FEATURES.md)；AI-Service 专题见 [AI_SERVICE.md](AI_SERVICE.md)。
 
 ## 0. 如何接手
 
@@ -43,23 +44,21 @@ python -m feature_assistant.main
 
 ### 0.3 建议阅读顺序
 
-1. `docs/DESIGN.md`：设计文档 v3（数据模型 v2、渠道架构、功能流程、状态机、参考实现）
-2. `discuss/20261126-data-model-redesign.md`：模型重设计依据、取舍、迁移与不变式
-3. `discuss/20261126-data-model-v2-implementation.md`：本次落库记录（迁移、代码、测试结果）
-4. `discuss/20261126-vendor-ai-research.md`：厂商公开实践调研与轻量方案复核
-5. `discuss/20261126-channel-iteration-design.md`：渠道方案与飞书交互协议细节
-6. `discuss/20261126-thread-session-window.md`：飞书触发最终口径
-7. `discuss/20261126-csat-handoff-timeout-research.md` + `20261126-handoff-csat-reminder-implementation.md`：
-   转人工、两段式超时与满意度的调研与实现记录
-8. `README.md`：目标、边界、接口示例、文档地图
-9. 本文 `docs/HANDOFF.md`：已定结论、待办、替换点
-10. `AGENTS.md`：协作规范（写代码前必读）
-11. `feature_assistant/schemas/__init__.py`：数据契约（含 Citation / AssistantReply）
-12. `feature_assistant/schemas/agent_runtime.py` + `ai_service/contracts/agent.py`：Agent 双端契约
-13. `feature_assistant/models/models.py`：6 张表（DESIGN §6 已落库）
-14. `feature_assistant/services/run_service.py`：收集窗口 / 租约 / attempt / 结算
-15. `feature_assistant/services/agent_client.py` + `ai_service/`：跨服务 Agent 执行
-16. `feature_assistant/services/answer_service.py` + `infrastructure/`：检索与模型接入点
+1. `README.md`：目标、边界、快速开始、文档地图
+2. `docs/FEATURES.md`：功能 → 代码 → 设计记录 → 限制总览
+3. `docs/AI_SERVICE.md`：独立 AI-Service 当前态设计与配置/排障
+4. `docs/DESIGN.md`：总体设计（渠道架构、功能流程、数据模型、状态机、可观测、评测）
+5. 本文 `docs/HANDOFF.md`：已定结论、待办、替换点与已知坑
+6. `docs/CODE_GUIDE.md`：全部现行与历史文档索引
+7. `AGENTS.md`：协作规范（写代码前必读）
+8. `feature_assistant/schemas/__init__.py`：Web API 与候选选择契约
+9. `feature_assistant/schemas/agent_runtime.py` + `ai_service/contracts/agent.py`：Agent 双端契约
+10. `feature_assistant/models/models.py`：业务表与 Agent Runtime 扩展
+11. `feature_assistant/services/run_service.py`：收集窗口 / 租约 / attempt / 结算
+12. `feature_assistant/services/agent_client.py` + `ai_service/`：跨服务 Agent 执行
+13. `feature_assistant/agent/execution.py`：Session 侧可信 AgentRequest 组装
+14. `deploy/DEPLOY.flat.md`：部署、Windows RAG、验收与日志
+15. 需要追溯历史取舍时，再按 `CODE_GUIDE.md` 进入对应 `discuss/` 文档
 
 ## 1. 已定结论
 
@@ -624,11 +623,11 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
 
 | 位置 | 现状 | 替换为 | 约束 |
 | --- | --- | --- | --- |
-| `feature_assistant/infrastructure/model_client.py` | placeholder + `OpenAICompatibleChatModel` | 按实际模型服务调 prompt/超时/错误分类 | 必须返回 `AssistantReply`，引用只来自检索 |
-| `feature_assistant/infrastructure/retrieval.py`（`PlaceholderRetrieval`） | 返回空引用 | 混合检索（飞书/工单/代码/SQL） | 返回 `list[Citation]`，每条带 `doc_version` |
-| `feature_assistant/services/answer_service.py`（`build_answer_service`，约 L33） | 只允许 placeholder | 按 provider 配置装配实现 | 保持 `AnswerService.answer` 签名不变 |
-| `feature_assistant/common/settings.py`（`model_provider` / `retrieval_provider`，约 L47-48） | 仅 `placeholder` 字面量 | 扩展枚举与配置 | 新配置项同步写入 `.env.example` |
-| `feature_assistant/services/auth.py`（`resolve_current_user`，约 L15）、`dependencies.py`（`get_current_user`，约 L18） | dev header | 公司 SSO/JWT/网关身份，补角色 | 路由层依赖 `CurrentUser`，尽量不改路由 |
+| `ai_service/runtime/model_builder.py` | 当前主生成链路：OpenAI 兼容结构化 DraftBuilder | 按实际模型服务调 prompt/超时/错误分类/输出合格率 | 输出 `AnswerDraft`，经 evidence/claim 校验，不使用自由回答 |
+| `ai_service/retrieval.py` + 外部 Feature RAG | 当前主检索链路：HTTP RAG、scope/status/version/trust 过滤 | 提升 query 构造、召回与真实知识覆盖 | 证据必须有稳定版本与合法来源；无命中不能推出不存在 |
+| `feature_assistant/infrastructure/model_client.py`、`retrieval.py`、`services/answer_service.py` | 旧 AnswerService 路径：仅 placeholder retrieval；真实 ChatModel 仍可配置，但 worker 主链路已不走这里 | 若无调用方则后续删除，不再作为主链路扩展 | 不要误把旧 `AnswerService` 当成当前 AI-Service 编排入口 |
+| `feature_assistant/common/settings.py` 与 `ai_service/settings.py` | 双端共享同名环境变量、各自类型化配置 | 新增配置同步两个模板与部署文档 | 生产密钥 fail-closed；AI-Service 不读数据库 |
+| `feature_assistant/services/auth.py`、`routers/auth.py` | 已支持 dev_header/disabled/JWT HS256；生产模板默认 jwt，SSO 签发未对接 | 公司 SSO/网关身份，补角色与资源 ACL | 路由层依赖 `CurrentUser`；dev_header 不得直接暴露公网 |
 | `feature_assistant/infrastructure/db.py`（`init_db`） | schema 存在性 + `alembic_version` 与 head 一致性检查，不做建表 | 如需更细的列/索引校验可扩展 | 启动失败信息必须保留迁移指令 |
 | `feature_assistant/worker/run_worker.py`（`RunWorker`，约 L20） | 单进程轮询 + 调用独立 AI-Service | 队列消费者 | 复用 `RunService.claim_next` / `finish_attempt` |
 | `feature_assistant/models/models.py` | 模型 v2（6 表 + 部分唯一索引）已落库 | run_steps、知识源登记表按需迁移新增 | 不为未使用功能预建表 |
@@ -691,7 +690,8 @@ feature_assistant/models/models.py           6 张表（模型 v2）
 feature_assistant/models/enums.py            渠道/消息/轮次/执行/工单/知识源枚举
 feature_assistant/services/conversation_service.py  入站消息、COLLECTING 合并、web 作废、查询
 feature_assistant/services/run_service.py    收集窗口关闭、租约回收、attempt 领取、结算
-feature_assistant/services/answer_service.py 检索 + 模型编排 + 生成后校验
+feature_assistant/services/answer_service.py 旧 AnswerService 路径（非当前 worker 主链路）
+feature_assistant/agent/execution.py          当前 AgentRequest 组装（history/inputs/principal/scope/deadline）
 feature_assistant/services/ticket_service.py 工单只读查询（只展示 BOUND）
 feature_assistant/services/ticket_group_service.py 工单群 PENDING 收敛、回调绑定、关单
 feature_assistant/services/handoff_service.py 网页转人工与飞书线程双向桥接（P2 旧链路）
@@ -706,8 +706,9 @@ feature_assistant/channels/feishu/delivery.py 出站投递与退避重试
 feature_assistant/routers/channels.py        飞书事件回调入口
 feature_assistant/routers/internal_feishu.py 工单群绑定回调（服务间 HMAC）
 feature_assistant/infrastructure/db.py       引擎、会话、启动 schema 检查
-feature_assistant/infrastructure/model_client.py  模型占位（替换点）
-feature_assistant/infrastructure/retrieval.py     检索占位（替换点）
+ai_service/                                  当前独立执行服务（详见 docs/AI_SERVICE.md）
+feature_assistant/infrastructure/model_client.py  旧 AnswerService 模型客户端（非主链路）
+feature_assistant/infrastructure/retrieval.py     旧 AnswerService 检索占位（非主链路）
 alembic.ini                                  迁移配置（保持 ASCII）
 migrations/env.py                            迁移环境（读取 settings.database_url）
 migrations/versions/52d84575eeb7_initial_schema_v2_six_tables.py  模型 v2 初始 revision

@@ -8,8 +8,10 @@
 
 | 文档 | 状态 | 内容 |
 | --- | --- | --- |
-| [README.md](../README.md) | 现行 | 唯一入口：项目定位、当前状态、文档地图、快速开始、接口 |
-| [DESIGN.md](DESIGN.md) | 现行 | 设计文档 v3：分阶段范围、整体架构、飞书交互协议、功能流程、6 表模型、状态机、可观测规范（§13）、评测规范（§14）、参考实现、路线 |
+| [README.md](../README.md) | 现行 | 项目定位、当前状态、文档地图、快速开始、接口 |
+| [FEATURES.md](FEATURES.md) | 现行 | 功能地图：渠道/会话/AI-Service/RAG/部署的功能状态、代码入口、历史设计与限制；含本会话工作清单 |
+| [AI_SERVICE.md](AI_SERVICE.md) | 现行 | AI-Service 当前态设计：服务边界、execute/health/metrics、AgentRequest/Outcome、Phase Driver、工具、RAG/目录、模型/claims、事件诊断、配置与限制 |
+| [DESIGN.md](DESIGN.md) | 现行 | 总体设计 v3：分阶段范围、整体架构、飞书交互协议、功能流程、数据表、状态机、可观测规范（§13）、评测规范（§14）、参考实现、路线 |
 | [HANDOFF.md](HANDOFF.md) | 现行 | 交接：已定结论、待办、后续替换点、已知坑、关键文件索引 |
 | [CODE_GUIDE.md](CODE_GUIDE.md) | 现行 | 本索引 |
 

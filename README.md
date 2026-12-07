@@ -4,7 +4,7 @@
 > Agent Runtime 已拆为独立 AI-Service（契约 / Phase Driver / 跨服务事件 / claims / outbox / `finish_attempt`），并补齐导入边界、授权/来源范围与证据版本/可见性门禁；
 > 真实 HTTP RAG + OpenAI 兼容模型 + Windows 外部 RAG + PostgreSQL 的部署链路已在真实环境跑通，用户反馈飞书联调评测初步体验正常（2026-12-07）；
 > 知识覆盖、召回/回答正确率与复杂多轮/跨线程语义仍需用真实失败样本持续评测。网页转人工/双向桥接与 CSAT 保留为 P2 旧链路，网页前端未开始。
-> **唯一入口**：[设计文档](docs/DESIGN.md) ｜ [交接说明](docs/HANDOFF.md) ｜ [文档索引](docs/CODE_GUIDE.md) ｜ [协作规范](AGENTS.md) ｜ [历史变更](discuss/)
+> **唯一入口**：[功能地图](docs/FEATURES.md) ｜ [AI-Service 设计](docs/AI_SERVICE.md) ｜ [总体设计](docs/DESIGN.md) ｜ [交接说明](docs/HANDOFF.md) ｜ [文档索引](docs/CODE_GUIDE.md) ｜ [协作规范](AGENTS.md) ｜ [历史变更](discuss/)
 
 ## 1. 项目定位
 
@@ -63,10 +63,20 @@
 
 | 顺序 | 文档 | 作用 |
 | --- | --- | --- |
-| 1 | [设计文档](docs/DESIGN.md) | 阶段范围、架构与硬约束、飞书协议、功能流程、6 表模型、状态机、演进路线 |
-| 2 | [交接说明](docs/HANDOFF.md) | 已定结论、待办优先级、后续替换点、已知坑、关键文件索引 |
-| 3 | [文档索引](docs/CODE_GUIDE.md) | 全部文档入口与历史记录清单 |
-| 4 | [协作规范](AGENTS.md) | 目录边界、DoD、文档与环境规范、代码风格、数据库与安全约束 |
+| 1 | [功能地图](docs/FEATURES.md) | 按渠道、会话、AI、RAG、部署分类的“功能 → 代码 → 设计记录 → 限制”总入口 |
+| 2 | [AI-Service 当前态设计](docs/AI_SERVICE.md) | 服务边界、HTTP 接口、Phase Driver、契约、工具、模型/claims、事件、配置与排障 |
+| 3 | [总体设计](docs/DESIGN.md) | 阶段范围、架构与硬约束、飞书协议、功能流程、数据表、状态机、可观测与评测 |
+| 4 | [交接说明](docs/HANDOFF.md) | 已定结论、待办优先级、后续替换点、已知坑、关键文件索引 |
+| 5 | [文档索引](docs/CODE_GUIDE.md) | 全部现行文档与历史变更记录清单 |
+| 6 | [协作规范](AGENTS.md) | 目录边界、DoD、文档与环境规范、代码风格、数据库与安全约束 |
+| 7 | [部署手册](deploy/DEPLOY.flat.md) | Linux/Windows 分离部署、保留现有 env 的更新、验收与日志命令 |
+| 8 | [飞书案例排查](discuss/20261207-feishu-e2e-retrieval-triage.md) | 消息合并/跨线程历史/RAG/模型/校验分层取证 |
+
+<details>
+<summary>历史按轮次文档入口（旧清单序号保留，完整记录以 CODE_GUIDE 为准）</summary>
+
+| 顺序 | 文档 | 作用 |
+| --- | --- | --- |
 | 5 | [飞书触发最终版](discuss/20261126-thread-session-window.md) | 发起人免 @、线程级 session window、`/收集` 与 `/结束` |
 | 6 | [渠道方案与工单分类](discuss/20261126-channel-iteration-design.md) | 渠道对比、群聊交互协议、工单分类建议 |
 | 7 | [数据模型重设计](discuss/20261126-data-model-redesign.md) | 6 表取舍依据、迁移与不变式 |
@@ -93,6 +103,8 @@
 | 28 | [飞书回执参数修复](discuss/20261129-feishu-reaction-typing.md) | 回执改用合法 `Typing`，统一客户端默认值并补请求体测试 |
 | 29 | [提醒延迟与显式解决](discuss/20261129-reminder-delay-and-resolve-command.md) | 默认 3 小时、最低 2 小时提醒；支持 `/解决` 与 `@机器人 解决` |
 | 30 | [工单群绑定实施](discuss/20261202-ticket-group-binding.md) | Phase 1–3：绑定字段与回调鉴权、无绑定群不建会话、空闲单卡关单；删除手工建单与文字关单 |
+
+</details>
 
 `docs/` 只放与当前代码一致的文档；`discuss/` 是历史变更（只追加不改写）；`discuss/reference/` 是外部资料。
 

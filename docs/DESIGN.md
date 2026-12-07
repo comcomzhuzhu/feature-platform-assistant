@@ -90,8 +90,9 @@ routers ── dependencies ── services（auth / conversation / run / answer
 | `services/handoff` | 网页转人工、飞书线程桥接、网页/群消息互转 |
 | `services/ticket_group` | 工单群 PENDING 收敛、回调绑定、卡片/群事件关单 |
 | `services/csat` | 满意度调查发起与提交（工单群本阶段关闭）；`services/reminder` 负责空闲单卡 |
-| `worker` | 轮询领取、恢复过期租约、超时提醒、触发投递重试 |
-| `infrastructure` | 数据库、检索 provider、模型 provider |
+| `worker` | 轮询领取、恢复过期租约、超时提醒、触发投递重试；通过 HTTP 调用独立 AI-Service |
+| `ai_service/*`（独立进程） | 规则意图、静态 Workflow、Phase Driver、RAG/目录工具、结构化模型、claim 校验与事件上报；不连接业务数据库。详见 [AI_SERVICE.md](AI_SERVICE.md) |
+| `infrastructure` | 数据库及 Session 侧旧检索/模型 provider；当前主生成链路使用 AI-Service |
 
 ### 3.3 运行时与并发
 
@@ -612,6 +613,9 @@ Agent 执行在独立 AI-Service 中完成（`ai_service/`）：
 ## 7. AI 与检索
 
 ### 7.1 契约
+
+> AI-Service 的模块、HTTP 端点、Phase/预算、工具、配置、事件与限制已整理为专题文档：
+> [AI_SERVICE.md](AI_SERVICE.md)。功能与代码入口总览见 [FEATURES.md](FEATURES.md)。
 
 当前主链路为 `AgentRequest(question, history, inputs, feature_selection, scope)` →
 AI-Service `SearchKnowledgeInput(query, filters, feature_key, resource_id)` →

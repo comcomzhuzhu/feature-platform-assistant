@@ -68,7 +68,7 @@
 ## 3. 文档规范
 
 - 正文用中文；文件名用 ASCII 小写、数字、下划线或连字符。
-- 现行文档固定为 `README.md`、`docs/DESIGN.md`、`docs/HANDOFF.md`、`docs/CODE_GUIDE.md`。
+- 现行文档入口为 `README.md`、`docs/FEATURES.md`、`docs/AI_SERVICE.md`、`docs/DESIGN.md`、`docs/HANDOFF.md`、`docs/CODE_GUIDE.md`；新增当前态专题文档须在 CODE_GUIDE 登记。
 - 外部结论必须给来源与核验状态；不得编造 URL、编号或数字。
 - 每个关键选择写清：选了什么、为什么、放弃了什么、代价在哪。
 - 不确定的写「待确认」或「需讨论」，不要用猜测补全。
@@ -127,6 +127,7 @@
 
 | 日期 | 原因 |
 | --- | --- |
+| 2026-12-07 | 新增 `docs/FEATURES.md` 功能地图与 `docs/AI_SERVICE.md` 当前态设计，并纳入现行文档入口 |
 | 2026-12-07 | 纠正群聊会话口径：当前实现与 DESIGN 均为工单群 `chat_id` 级会话/收集窗口，`thread_ref` 不拆分会话；线程级改造需另行评审 |
 | 2026-11-27 | 运行时统一 PostgreSQL：默认连接串、依赖与文档切换到 asyncpg；SQLite 仅保留给 pytest 临时库 |
 | 2026-11-26 | 首版：参考 dewu-generative-recall 的 AGENTS 规范，建立目录边界、DoD、文档与环境规范 |
