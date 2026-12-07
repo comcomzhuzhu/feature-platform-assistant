@@ -9,7 +9,10 @@ name: L1 检索评测
 #   2. 被测集合已导入；
 #   3. 配置仓库变量 KB_RETRIEVAL_BASE_URL、FEATURE_CHUNKS_COLLECTION、
 #      FEATURE_SOURCE_VERSION，以及密钥 RAG_RETRIEVAL_TOKEN（仅本机访问时可留空）。
+#   4. 可选仓库变量 PYTHON_EXE：解释器绝对路径，例如
+#      C:\Users\alex\miniconda3\python.exe；不配置时按 python/python3/py 探测。
 #
+# 自托管 runner 当前是 Windows，脚本统一用 PowerShell，不依赖 Git Bash。
 # 若 runner 或集合缺失，本工作流不会给出「通过」结论；不得把未跑记为通过。
 
 on:
@@ -34,15 +37,14 @@ jobs:
     name: 检索断言评测
     runs-on: [self-hosted, kb-milvus]
     timeout-minutes: 30
-    # 自托管 runner 可能是 Windows：显式用 bash（Git Bash），避免 run 脚本按
-    # PowerShell 解析导致 if/[ -z ] 语法失败。
     defaults:
       run:
-        shell: bash
+        shell: powershell
     env:
       KB_RETRIEVAL_BASE_URL: ${{ vars.KB_RETRIEVAL_BASE_URL }}
       FEATURE_CHUNKS_COLLECTION: ${{ vars.FEATURE_CHUNKS_COLLECTION }}
       FEATURE_SOURCE_VERSION: ${{ vars.FEATURE_SOURCE_VERSION }}
+      PYTHON_EXE: ${{ vars.PYTHON_EXE }}
       RAG_RETRIEVAL_TOKEN: ${{ secrets.RAG_RETRIEVAL_TOKEN }}
       DATASET: ${{ github.event.inputs.dataset || 'normal' }}
     steps:
@@ -50,39 +52,44 @@ jobs:
 
       - name: 校验版本锁配置
         run: |
-          if [ -z "${FEATURE_CHUNKS_COLLECTION}" ] || [ -z "${FEATURE_SOURCE_VERSION}" ]; then
-            echo "::error::缺少 FEATURE_CHUNKS_COLLECTION 或 FEATURE_SOURCE_VERSION，报告将不可复现。"
+          if (-not $env:FEATURE_CHUNKS_COLLECTION -or -not $env:FEATURE_SOURCE_VERSION) {
+            Write-Host "::error::缺少 FEATURE_CHUNKS_COLLECTION 或 FEATURE_SOURCE_VERSION，报告将不可复现。"
             exit 2
-          fi
+          }
 
       - name: 选择 Python 解释器
         run: |
-          # Windows runner 的 python.exe 可能是 Microsoft Store 的占位 stub，
-          # 只靠 command -v 不可靠；这里实际执行一次校验，失败再换下一个。
-          PY=""
-          for candidate in python python3 py; do
-            if command -v "$candidate" >/dev/null 2>&1 \
-              && "$candidate" -c "import sys; print(sys.version)" >/dev/null 2>&1; then
-              PY="$candidate"
-              echo "使用解释器：$candidate"
-              break
-            fi
-          done
-          if [ -z "$PY" ]; then
-            echo "::error::runner 上找不到可用的 Python（试过 python/python3/py）。请把真实 Python 目录加入 PATH，并关闭 Windows 的 python.exe 应用执行别名。"
+          # 优先用仓库变量指定的绝对路径；否则依次实跑候选解释器。
+          # Windows 的 python.exe 可能是 Microsoft Store 占位 stub，
+          # 能找到但执行无效，所以必须真正执行一次。
+          $candidates = @()
+          if ($env:PYTHON_EXE) { $candidates += $env:PYTHON_EXE }
+          $candidates += @('python', 'python3', 'py')
+
+          $selected = $null
+          foreach ($candidate in $candidates) {
+            if (-not (Get-Command $candidate -ErrorAction SilentlyContinue)) { continue }
+            & $candidate -c "import sys" 2>$null | Out-Null
+            if ($LASTEXITCODE -eq 0) { $selected = $candidate; break }
+          }
+          if (-not $selected) {
+            Write-Host "::error::runner 上找不到可用的 Python（已试 PYTHON_EXE、python、python3、py）。请把真实 Python 目录加入 PATH，或配置仓库变量 PYTHON_EXE 为解释器绝对路径。"
             exit 2
-          fi
-          echo "PY=$PY" >> "$GITHUB_ENV"
+          }
+          Write-Host "使用解释器：$selected"
+          "PY=$selected" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding ascii
 
       - name: 运行检索断言评测
         run: |
-          "$PY" datasets/scripts/check_retrieval.py \
-            --base-url "${KB_RETRIEVAL_BASE_URL:-http://127.0.0.1:8009}" \
-            --token "${RAG_RETRIEVAL_TOKEN}" \
-            --collection "${FEATURE_CHUNKS_COLLECTION}" \
-            --source-version "${FEATURE_SOURCE_VERSION}" \
-            --dataset "${DATASET}" \
+          $baseUrl = if ($env:KB_RETRIEVAL_BASE_URL) { $env:KB_RETRIEVAL_BASE_URL } else { 'http://127.0.0.1:8009' }
+          & $env:PY datasets/scripts/check_retrieval.py `
+            --base-url $baseUrl `
+            --token $env:RAG_RETRIEVAL_TOKEN `
+            --collection $env:FEATURE_CHUNKS_COLLECTION `
+            --source-version $env:FEATURE_SOURCE_VERSION `
+            --dataset $env:DATASET `
             --report datasets/expected/last_retrieval_report.json
+          exit $LASTEXITCODE
 
       - name: 归档评测报告
         if: always()
