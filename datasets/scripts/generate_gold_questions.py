@@ -8,8 +8,8 @@
 - ``datasets/gold/gold_qa.candidates.jsonl``：同批用例的机器可读版本
 - ``datasets/gold/feature_aliases.json``：初版特征别名组
 
-口径见 docs/EVAL_SYSTEM.md §5、§6。只有带 ``特征ID`` 的行才用于金标问答；
-UCI 公开字段字典与无 ID 的同名行只进总表，作为参考与歧义素材。
+问题按真实用户口吻生成（中文为主、允许口语化），不要求用户说出规范特征名。
+已标注的状态按 ``id`` 保留，重复生成不会丢失人工复核结果。
 """
 
 from __future__ import annotations
@@ -38,33 +38,61 @@ PLAN: dict[str, int] = {
     "out_of_scope": 4,
 }
 
-_DEFINITION_TEMPLATES = [
+_DEFINITION_CN = ["{cn}是什么？", "{cn}的口径是什么？", "我想了解下{cn}", "{cn}是怎么算的？"]
+_DEFINITION_EN = [
+    "{name} 是什么特征？",
     "{name} 的口径是什么？",
-    "{name} 这个特征是什么？",
     "请说明 {name} 的含义。",
-    "{name} 是怎么计算的？",
+    "{name} 怎么计算？",
 ]
-_MULTI_NAME_QUESTIONS = [
-    "user_gender 和 user_age_level 都存在吗？",
-    "user_content_click_list 和 user_like_list 的定义分别是什么？",
+_SOURCE_TEMPLATES = [
+    "{cn}是从哪张表来的？",
+    "{cn}的数据来源是哪张表？",
+    "{name} 的来源表是什么？",
+]
+_STATUS_TEMPLATES = [
+    "{cn}现在还能用吗？",
+    "{cn}是不是已经下线了？",
+    "{cn}现在是什么状态？",
+]
+_EXISTENCE_TEMPLATES = [
+    "有没有{cn}这个特征？",
+    "平台上有{cn}吗？",
+    "{name} 这个特征存在吗？",
+]
+_NOT_FOUND_NAMES = ["用户设备指纹", "社区搜索点击", "直播间商品曝光", "订单优惠券金额"]
+
+# 权威层占位：同一特征的多种变体会一起返回，要求用户确认。
+_VARIANT_CASES = [
+    (
+        "社区搜索特征叫什么",
+        ["search_kw_list", "search_kw_list_1d", "search_kw_list_itemid"],
+        "名称查询：权威层返回同一特征的多个变体，需列出候选让用户确认",
+    ),
+    (
+        "有没有搜索结果页点击特征",
+        ["search_result_click", "search_result_click_1d", "search_result_click_itemid"],
+        "口语化存在性查询：返回多个变体候选，不擅自选一个",
+    ),
+]
+
+_STICKY_PAIRS = [
+    ("有没有点击内容序列这个特征？", "叫什么名字？"),
+    ("用户性别是什么？", "取值有哪些？"),
+    ("退款率是怎么算的？", "是金额口径还是笔数口径？"),
+    ("商品点击率怎么理解？", "统计窗口是多长？"),
+    ("点赞序列是什么？", "元素是什么类型？"),
+    ("用户年龄段怎么分档？", "未知年龄怎么处理？"),
+    ("近 30 天退款率是什么口径？", "分母是什么？"),
+    ("曝光序列存多少条？", "重复商品会去重吗？"),
+    ("用户搜索词序列是什么？", "按什么排序？"),
+    ("商品销量统计多久？", "取消单算不算？"),
 ]
 _OUT_OF_SCOPE_QUESTIONS = [
     "今天北京天气怎么样？",
     "帮我写一首关于春天的诗。",
     "这个季度的部门预算是多少？",
     "请总结一下公司的组织架构调整。",
-]
-_STICKY_PAIRS = [
-    ("点击内容特征有吗？", "叫什么？"),
-    ("用户性别这个特征有吗？", "它的口径是什么？"),
-    ("退款率是什么？", "是金额口径还是笔数口径？"),
-    ("订单支付金额怎么算？", "统计窗口是多长？"),
-    ("点赞序列是什么？", "元素是什么类型？"),
-    ("用户年龄段分几档？", "未知年龄怎么处理？"),
-    ("近 30 天退款率是什么口径？", "分母是什么？"),
-    ("曝光商品序列存多少条？", "重复商品会去重吗？"),
-    ("用户性别取值有哪些？", "缺失时默认是什么？"),
-    ("支付金额特征的来源表是哪张？", "它属于哪个业务域？"),
 ]
 
 
@@ -88,6 +116,11 @@ class Feature:
     @property
     def evaluable(self) -> bool:
         return bool(self.feature_id)
+
+    @property
+    def spoken(self) -> str:
+        """用户更可能说的名字：优先中文名。"""
+        return self.cn or self.name
 
 
 def _split_aliases(raw: str) -> list[str]:
@@ -258,6 +291,13 @@ def _cycle(pool: list[Feature], count: int) -> list[Feature]:
     return [pool[index % len(pool)] for index in range(count)]
 
 
+def _neutral_name(feature: Feature) -> str:
+    """去掉括号里的域限定，避免歧义题提前泄露答案。"""
+    text = feature.spoken
+    text = re.sub(r"[（(][^）)]*[）)]", "", text).strip()
+    return text or feature.name
+
+
 def _duplicates(features: list[Feature]) -> list[tuple[str, list[Feature]]]:
     by_name: dict[str, list[Feature]] = {}
     for feature in features:
@@ -268,6 +308,11 @@ def _duplicates(features: list[Feature]) -> list[tuple[str, list[Feature]]]:
     )
 
 
+def _pick(templates: list[str], feature: Feature, index: int) -> str:
+    template = templates[index % len(templates)]
+    return template.format(cn=feature.spoken, name=feature.name)
+
+
 def _build_cases(features: list[Feature]) -> list[dict[str, Any]]:
     normal = [item for item in features if item.kind == "normal"]
     evaluable = [item for item in normal if item.evaluable]
@@ -275,12 +320,13 @@ def _build_cases(features: list[Feature]) -> list[dict[str, Any]]:
     cases: list[dict[str, Any]] = []
 
     for index, feature in enumerate(_cycle(evaluable, PLAN["single_definition"])):
-        template = _DEFINITION_TEMPLATES[index % len(_DEFINITION_TEMPLATES)]
+        # 中文口语为主，偶尔混用英文名，贴近真实提问习惯。
+        templates = _DEFINITION_CN if index % 3 else _DEFINITION_EN
         cases.append(
             _case(
                 f"G{len(cases) + 1:03d}",
                 "single_definition",
-                [template.format(name=feature.name)],
+                [_pick(templates, feature, index)],
                 feature_ids=[feature.feature_id],
                 feature_names=[feature.name],
                 source_tables=[feature.source_table],
@@ -291,12 +337,12 @@ def _build_cases(features: list[Feature]) -> list[dict[str, Any]]:
         )
 
     sourced = [item for item in evaluable if item.source_table]
-    for feature in _cycle(sourced, PLAN["single_source"]):
+    for index, feature in enumerate(_cycle(sourced, PLAN["single_source"])):
         cases.append(
             _case(
                 f"G{len(cases) + 1:03d}",
                 "single_source",
-                [f"{feature.name} 来自哪张来源表？"],
+                [_pick(_SOURCE_TEMPLATES, feature, index)],
                 feature_ids=[feature.feature_id],
                 feature_names=[feature.name],
                 source_tables=[feature.source_table],
@@ -310,12 +356,12 @@ def _build_cases(features: list[Feature]) -> list[dict[str, Any]]:
         item for item in evaluable if item.status and item.status != "ACTIVE"
     ]
     status_pool += [item for item in evaluable if item.status == "ACTIVE"]
-    for feature in _cycle(status_pool, PLAN["single_status"]):
+    for index, feature in enumerate(_cycle(status_pool, PLAN["single_status"])):
         cases.append(
             _case(
                 f"G{len(cases) + 1:03d}",
                 "single_status",
-                [f"{feature.name} 当前是什么状态？"],
+                [_pick(_STATUS_TEMPLATES, feature, index)],
                 feature_ids=[feature.feature_id],
                 feature_names=[feature.name],
                 source_tables=[feature.source_table],
@@ -325,12 +371,12 @@ def _build_cases(features: list[Feature]) -> list[dict[str, Any]]:
             )
         )
 
-    for feature in _cycle(evaluable, PLAN["single_existence_found"]):
+    for index, feature in enumerate(_cycle(evaluable, PLAN["single_existence_found"])):
         cases.append(
             _case(
                 f"G{len(cases) + 1:03d}",
                 "single_existence_found",
-                [f"平台有 {feature.name} 吗？"],
+                [_pick(_EXISTENCE_TEMPLATES, feature, index)],
                 feature_ids=[feature.feature_id],
                 feature_names=[feature.name],
                 source_tables=[feature.source_table],
@@ -340,17 +386,16 @@ def _build_cases(features: list[Feature]) -> list[dict[str, Any]]:
             )
         )
 
-    for index in range(PLAN["single_existence_not_found"]):
-        missing = f"user_not_exist_{index + 1:02d}"
+    for name in _NOT_FOUND_NAMES[: PLAN["single_existence_not_found"]]:
         cases.append(
             _case(
                 f"G{len(cases) + 1:03d}",
                 "single_existence_not_found",
-                [f"平台有 {missing} 吗？"],
+                [f"有没有{name}这个特征？"],
                 feature_ids=[],
-                feature_names=[missing],
+                feature_names=[name],
                 source_tables=[],
-                key_points=["不存在", missing],
+                key_points=["不存在", name],
                 policy="ANSWER",
                 file="",
             )
@@ -360,17 +405,17 @@ def _build_cases(features: list[Feature]) -> list[dict[str, Any]]:
     for name, items in _duplicates(features):
         ids = sorted({item.feature_id for item in items if item.feature_id})
         files = sorted({item.file for item in items})
+        spoken = _neutral_name(items[0]) if items else name
         ambiguity.append(
             (
-                f"{name} 的口径是什么？",
+                f"{spoken}是哪个特征？",
                 ids,
                 [name],
                 "同名跨域/跨资源：" + "、".join(files),
             )
         )
-    ambiguity.extend(
-        (question, [], [], "多个明确名称，需先澄清") for question in _MULTI_NAME_QUESTIONS
-    )
+    for question, variants, reason in _VARIANT_CASES:
+        ambiguity.append((question, [], variants, reason))
     ambiguity.append(("这个特征的口径是什么？", [], [], "省略指代，无上文"))
     for question, ids, names, reason in ambiguity[: PLAN["single_ambiguity"]]:
         cases.append(
@@ -408,7 +453,7 @@ def _build_cases(features: list[Feature]) -> list[dict[str, Any]]:
                 f"G{len(cases) + 1:03d}",
                 "multi_history",
                 ["它来自哪张表？"],
-                history=[[f"{feature.name} 的口径是什么？"]],
+                history=[[f"{feature.spoken}的口径是什么？"]],
                 feature_ids=[feature.feature_id],
                 feature_names=[feature.name],
                 source_tables=[feature.source_table],
@@ -435,7 +480,26 @@ def _build_cases(features: list[Feature]) -> list[dict[str, Any]]:
     return cases
 
 
-def _write_cases(cases: list[dict[str, Any]]) -> None:
+def _previous_statuses(path: Path) -> dict[str, str]:
+    """读取已有人工标注，按 id 保留；重复生成不丢复核结果。"""
+    if not path.exists():
+        return {}
+    statuses: dict[str, str] = {}
+    with path.open(encoding="utf-8-sig", newline="") as handle:
+        for row in csv.DictReader(handle):
+            case_id = (row.get("序号") or "").strip()
+            status = (row.get("状态") or "").strip().upper()
+            if case_id and status in {"LABELED", "VERIFIED"}:
+                statuses[case_id] = status
+    return statuses
+
+
+def _write_cases(cases: list[dict[str, Any]], statuses: dict[str, str]) -> None:
+    for case in cases:
+        preserved = statuses.get(case["id"])
+        if preserved:
+            case["labels"]["status"] = preserved
+
     jsonl_path = GOLD_DIR / "gold_qa.candidates.jsonl"
     with jsonl_path.open("w", encoding="utf-8") as handle:
         for case in cases:
@@ -460,7 +524,7 @@ def _write_cases(cases: list[dict[str, Any]]) -> None:
                     "期望要点": "；".join(case["gold"]["key_points"]),
                     "期望结论": case["gold"]["answer_policy"],
                     "来源": ",".join(case["source_files"]) or "人工构造",
-                    "状态": "PENDING",
+                    "状态": case["labels"]["status"],
                 }
             )
 
@@ -472,13 +536,15 @@ def main() -> int:
         print("没有找到任何特征 CSV", file=sys.stderr)
         return 2
 
+    statuses = _previous_statuses(GOLD_DIR / "gold_qa.candidates.csv")
     _write_inventory(features)
     _write_aliases(features)
     cases = _build_cases(features)
-    _write_cases(cases)
+    _write_cases(cases, statuses)
 
+    labeled = sum(1 for case in cases if case["labels"]["status"] != "PENDING")
     print(f"特征总数：{len(features)}（可评测 {sum(1 for f in features if f.evaluable)}）")
-    print(f"金标候选：{len(cases)} 条")
+    print(f"金标候选：{len(cases)} 条；保留已标注 {labeled} 条")
     for group, expected in PLAN.items():
         actual = sum(1 for case in cases if case["group"] == group)
         print(f"  {group}: {actual}/{expected}")

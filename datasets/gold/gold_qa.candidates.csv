@@ -1,81 +1,81 @@
 ﻿序号,特征名,问题,期望要点,期望结论,来源,状态
-G001,order_pay_amount_1d,order_pay_amount_1d 的口径是什么？,"统计日成功支付订单的实付金额合计，剔除取消与全额退款订单；数据类型：DECIMAL(18,2)",ANSWER,01_trade_order.csv,PENDING
-G002,order_cnt_1d,order_cnt_1d 这个特征是什么？,统计日成功支付的订单数量，按订单去重，不包含取消单；数据类型：BIGINT,ANSWER,01_trade_order.csv,PENDING
-G003,refund_amount_7d,请说明 refund_amount_7d 的含义。,"统计日前 7 天内实际退款成功的金额合计，按退款完成时间统计；数据类型：DECIMAL(18,2)",ANSWER,01_trade_order.csv,PENDING
-G004,order_pay_amount_30d,order_pay_amount_30d 是怎么计算的？,"统计日前 30 天成功支付订单的实付金额合计，口径与 order_pay_amount_1d 一致；数据类型：DECIMAL(18,2)",ANSWER,01_trade_order.csv,PENDING
-G005,user_gender,user_gender 的口径是什么？,基于用户资料与授权信息得到的性别枚举，取值为 male/female/unknown；数据类型：STRING,ANSWER,02_user_profile.csv,PENDING
-G006,user_age_level,user_age_level 这个特征是什么？,将年龄映射为 18 岁以下、18-24、25-34、35-44、45 岁及以上、未知六档；数据类型：STRING,ANSWER,02_user_profile.csv,PENDING
-G007,user_pay_amount_30d,请说明 user_pay_amount_30d 的含义。,"按 user_id 汇总近 30 天成功支付订单实付金额，取消和全额退款订单不计入；数据类型：DECIMAL(18,2)",ANSWER,02_user_profile.csv,PENDING
-G008,user_active_days_7d,user_active_days_7d 是怎么计算的？,统计近 7 天内有至少一次有效启动或浏览行为的自然日数量，同一自然日多次访问只计 1 天；数据类型：INT,ANSWER,02_user_profile.csv,PENDING
-G009,item_like_cnt_7d,item_like_cnt_7d 的口径是什么？,统计期内用户对该商品或其内容的有效点赞次数，取消点赞会冲减；数据类型：BIGINT,ANSWER,03_item_profile.csv,PENDING
-G010,item_sales_cnt_30d,item_sales_cnt_30d 这个特征是什么？,统计期内成功支付订单中的商品件数，按商品维度汇总，取消与全额退款订单不计入；数据类型：BIGINT,ANSWER,03_item_profile.csv,PENDING
-G011,item_ctr_7d,请说明 item_ctr_7d 的含义。,商品曝光后被点击的次数除以曝光次数，按事件次数计算；数据类型：DOUBLE,ANSWER,03_item_profile.csv,PENDING
-G012,user_retention_7d,user_retention_7d 是怎么计算的？,新增用户在第 7 天仍有登录行为的比例；数据类型：DOUBLE,ANSWER,10_user_retention_deprecated.csv,PENDING
-G013,live_watch_duration_1d,live_watch_duration_1d 的口径是什么？,用户在直播间的有效观看总时长，单位秒；数据类型：BIGINT,ANSWER,11_live_metrics.csv,PENDING
-G014,anchor_response_time_1d,anchor_response_time_1d 这个特征是什么？,直播期间主播回复用户评论的平均秒数；数据类型：DOUBLE,ANSWER,11_live_metrics.csv,PENDING
-G015,risk_label_v2,请说明 risk_label_v2 的含义。,拟根据用户近 30 天退款、拒收与投诉行为生成风险等级；数据类型：STRING,ANSWER,13_unverified_metric.csv,PENDING
-G016,user_content_click_list,user_content_click_list 是怎么计算的？,按点击时间升序保存最近 100 个有效点击的内容 item_id，最新点击位于序列末尾；数据类型：ARRAY<BIGINT>,ANSWER,14_user_sequence_features.csv,PENDING
-G017,user_like_list,user_like_list 的口径是什么？,保存用户当前仍有效的点赞内容 item_id，按首次点赞时间升序排列，最近点赞位于末尾，最多 50 个；数据类型：ARRAY<BIGINT>,ANSWER,14_user_sequence_features.csv,PENDING
-G018,user_item_exposure_list,user_item_exposure_list 这个特征是什么？,按曝光时间升序保存最近 200 个有效曝光商品 item_id，最新曝光在末尾；数据类型：ARRAY<BIGINT>,ANSWER,14_user_sequence_features.csv,PENDING
-G019,user_search_query_list,请说明 user_search_query_list 的含义。,按搜索时间升序保存最近 50 次有效搜索的原始 query 文本，最新搜索在末尾；数据类型：ARRAY<STRING>,ANSWER,14_user_sequence_features.csv,PENDING
-G020,user_pay_item_list,user_pay_item_list 是怎么计算的？,按支付时间升序保存最近 50 个成功支付订单行中的商品 item_id，同一订单购买多件不同商品时按订单行排列，同一商品多件只记录一次 it；数据类型：ARRAY<BIGINT>,ANSWER,14_user_sequence_features.csv,PENDING
-G021,user_content_click_cnt_1d,user_content_click_cnt_1d 的口径是什么？,聚合统计值，不是序列；数据类型：BIGINT,ANSWER,14_user_sequence_features.csv,PENDING
-G022,order_pay_amount_1d,order_pay_amount_1d 这个特征是什么？,"统计日成功支付订单的实付金额合计，剔除取消与全额退款订单；数据类型：DECIMAL(18,2)",ANSWER,01_trade_order.csv,PENDING
-G023,order_cnt_1d,请说明 order_cnt_1d 的含义。,统计日成功支付的订单数量，按订单去重，不包含取消单；数据类型：BIGINT,ANSWER,01_trade_order.csv,PENDING
-G024,refund_amount_7d,refund_amount_7d 是怎么计算的？,"统计日前 7 天内实际退款成功的金额合计，按退款完成时间统计；数据类型：DECIMAL(18,2)",ANSWER,01_trade_order.csv,PENDING
-G025,order_pay_amount_30d,order_pay_amount_30d 的口径是什么？,"统计日前 30 天成功支付订单的实付金额合计，口径与 order_pay_amount_1d 一致；数据类型：DECIMAL(18,2)",ANSWER,01_trade_order.csv,PENDING
-G026,user_gender,user_gender 这个特征是什么？,基于用户资料与授权信息得到的性别枚举，取值为 male/female/unknown；数据类型：STRING,ANSWER,02_user_profile.csv,PENDING
-G027,order_pay_amount_1d,order_pay_amount_1d 来自哪张来源表？,来源表：dwd_trade_order_di,ANSWER,01_trade_order.csv,PENDING
-G028,order_cnt_1d,order_cnt_1d 来自哪张来源表？,来源表：dwd_trade_order_di,ANSWER,01_trade_order.csv,PENDING
-G029,refund_amount_7d,refund_amount_7d 来自哪张来源表？,来源表：dwd_trade_refund_di,ANSWER,01_trade_order.csv,PENDING
-G030,order_pay_amount_30d,order_pay_amount_30d 来自哪张来源表？,来源表：dwd_trade_order_di,ANSWER,01_trade_order.csv,PENDING
-G031,user_gender,user_gender 来自哪张来源表？,来源表：dim_user_profile,ANSWER,02_user_profile.csv,PENDING
-G032,user_age_level,user_age_level 来自哪张来源表？,来源表：dim_user_profile,ANSWER,02_user_profile.csv,PENDING
-G033,user_pay_amount_30d,user_pay_amount_30d 来自哪张来源表？,来源表：dwd_trade_order_di,ANSWER,02_user_profile.csv,PENDING
-G034,user_active_days_7d,user_active_days_7d 来自哪张来源表？,来源表：dwd_app_event_di,ANSWER,02_user_profile.csv,PENDING
-G035,refund_rate_30d,refund_rate_30d 当前是什么状态？,状态：ACTIVE,ANSWER,08_refund_rate_active.csv,PENDING
-G036,refund_rate_30d,refund_rate_30d 当前是什么状态？,状态：DEPRECATED,ANSWER,09_refund_rate_deprecated.csv,PENDING
-G037,user_retention_7d,user_retention_7d 当前是什么状态？,状态：DEPRECATED,ANSWER,10_user_retention_deprecated.csv,PENDING
-G038,live_watch_duration_1d,live_watch_duration_1d 当前是什么状态？,状态：UNKNOWN,ANSWER,11_live_metrics.csv,PENDING
-G039,order_pay_amount_1d,order_pay_amount_1d 当前是什么状态？,状态：ACTIVE,ANSWER,01_trade_order.csv,PENDING
-G040,order_cnt_1d,order_cnt_1d 当前是什么状态？,状态：ACTIVE,ANSWER,01_trade_order.csv,PENDING
-G041,order_pay_amount_1d,平台有 order_pay_amount_1d 吗？,存在；F_TRADE_PAY_AMT_1D,ANSWER,01_trade_order.csv,PENDING
-G042,order_cnt_1d,平台有 order_cnt_1d 吗？,存在；F_TRADE_ORDER_CNT_1D,ANSWER,01_trade_order.csv,PENDING
-G043,refund_amount_7d,平台有 refund_amount_7d 吗？,存在；F_TRADE_REFUND_AMT_7D,ANSWER,01_trade_order.csv,PENDING
-G044,order_pay_amount_30d,平台有 order_pay_amount_30d 吗？,存在；F_TRADE_PAY_AMT_30D,ANSWER,01_trade_order.csv,PENDING
-G045,user_gender,平台有 user_gender 吗？,存在；F_USER_GENDER,ANSWER,02_user_profile.csv,PENDING
-G046,user_age_level,平台有 user_age_level 吗？,存在；F_USER_AGE_LEVEL,ANSWER,02_user_profile.csv,PENDING
-G047,user_pay_amount_30d,平台有 user_pay_amount_30d 吗？,存在；F_USER_PAY_AMT_30D,ANSWER,02_user_profile.csv,PENDING
-G048,user_active_days_7d,平台有 user_active_days_7d 吗？,存在；F_USER_ACTIVE_DAYS_7D,ANSWER,02_user_profile.csv,PENDING
-G049,item_like_cnt_7d,平台有 item_like_cnt_7d 吗？,存在；F_ITEM_LIKE_CNT_7D,ANSWER,03_item_profile.csv,PENDING
-G050,item_sales_cnt_30d,平台有 item_sales_cnt_30d 吗？,存在；F_ITEM_SALES_CNT_30D,ANSWER,03_item_profile.csv,PENDING
-G051,user_not_exist_01,平台有 user_not_exist_01 吗？,不存在；user_not_exist_01,ANSWER,人工构造,PENDING
-G052,user_not_exist_02,平台有 user_not_exist_02 吗？,不存在；user_not_exist_02,ANSWER,人工构造,PENDING
-G053,user_not_exist_03,平台有 user_not_exist_03 吗？,不存在；user_not_exist_03,ANSWER,人工构造,PENDING
-G054,user_not_exist_04,平台有 user_not_exist_04 吗？,不存在；user_not_exist_04,ANSWER,人工构造,PENDING
-G055,pay_amount,pay_amount 的口径是什么？,澄清；同名跨域/跨资源：06_pay_amount_trade.csv、07_pay_amount_marketing.csv,CLARIFY,人工构造,PENDING
-G056,refund_rate_30d,refund_rate_30d 的口径是什么？,澄清；同名跨域/跨资源：08_refund_rate_active.csv、09_refund_rate_deprecated.csv,CLARIFY,人工构造,PENDING
-G057,user_click_cnt_1d,user_click_cnt_1d 的口径是什么？,澄清；同名跨域/跨资源：04_click_cnt_resource_event.csv、05_click_cnt_resource_summary.csv,CLARIFY,人工构造,PENDING
-G058,-,user_gender 和 user_age_level 都存在吗？,澄清；多个明确名称，需先澄清,CLARIFY,人工构造,PENDING
-G059,-,user_content_click_list 和 user_like_list 的定义分别是什么？,澄清；多个明确名称，需先澄清,CLARIFY,人工构造,PENDING
-G060,-,这个特征的口径是什么？,澄清；省略指代，无上文,CLARIFY,人工构造,PENDING
-G061,-,点击内容特征有吗？ ｜ 叫什么？,同轮合并；点击内容特征有吗？；叫什么？,ANSWER,人工构造,PENDING
-G062,-,用户性别这个特征有吗？ ｜ 它的口径是什么？,同轮合并；用户性别这个特征有吗？；它的口径是什么？,ANSWER,人工构造,PENDING
-G063,-,退款率是什么？ ｜ 是金额口径还是笔数口径？,同轮合并；退款率是什么？；是金额口径还是笔数口径？,ANSWER,人工构造,PENDING
-G064,-,订单支付金额怎么算？ ｜ 统计窗口是多长？,同轮合并；订单支付金额怎么算？；统计窗口是多长？,ANSWER,人工构造,PENDING
-G065,-,点赞序列是什么？ ｜ 元素是什么类型？,同轮合并；点赞序列是什么？；元素是什么类型？,ANSWER,人工构造,PENDING
-G066,-,用户年龄段分几档？ ｜ 未知年龄怎么处理？,同轮合并；用户年龄段分几档？；未知年龄怎么处理？,ANSWER,人工构造,PENDING
+G001,order_pay_amount_1d,order_pay_amount_1d 是什么特征？,"统计日成功支付订单的实付金额合计，剔除取消与全额退款订单；数据类型：DECIMAL(18,2)",ANSWER,01_trade_order.csv,LABELED
+G002,order_cnt_1d,近1天支付订单数的口径是什么？,统计日成功支付的订单数量，按订单去重，不包含取消单；数据类型：BIGINT,ANSWER,01_trade_order.csv,LABELED
+G003,refund_amount_7d,我想了解下近7天退款金额,"统计日前 7 天内实际退款成功的金额合计，按退款完成时间统计；数据类型：DECIMAL(18,2)",ANSWER,01_trade_order.csv,LABELED
+G004,order_pay_amount_30d,order_pay_amount_30d 怎么计算？,"统计日前 30 天成功支付订单的实付金额合计，口径与 order_pay_amount_1d 一致；数据类型：DECIMAL(18,2)",ANSWER,01_trade_order.csv,LABELED
+G005,user_gender,用户性别是什么？,基于用户资料与授权信息得到的性别枚举，取值为 male/female/unknown；数据类型：STRING,ANSWER,02_user_profile.csv,LABELED
+G006,user_age_level,用户年龄段的口径是什么？,将年龄映射为 18 岁以下、18-24、25-34、35-44、45 岁及以上、未知六档；数据类型：STRING,ANSWER,02_user_profile.csv,LABELED
+G007,user_pay_amount_30d,请说明 user_pay_amount_30d 的含义。,"按 user_id 汇总近 30 天成功支付订单实付金额，取消和全额退款订单不计入；数据类型：DECIMAL(18,2)",ANSWER,02_user_profile.csv,LABELED
+G008,user_active_days_7d,用户近7天活跃天数是怎么算的？,统计近 7 天内有至少一次有效启动或浏览行为的自然日数量，同一自然日多次访问只计 1 天；数据类型：INT,ANSWER,02_user_profile.csv,LABELED
+G009,item_like_cnt_7d,商品近7天点赞次数是什么？,统计期内用户对该商品或其内容的有效点赞次数，取消点赞会冲减；数据类型：BIGINT,ANSWER,03_item_profile.csv,LABELED
+G010,item_sales_cnt_30d,item_sales_cnt_30d 的口径是什么？,统计期内成功支付订单中的商品件数，按商品维度汇总，取消与全额退款订单不计入；数据类型：BIGINT,ANSWER,03_item_profile.csv,LABELED
+G011,item_ctr_7d,我想了解下商品近7天点击率,商品曝光后被点击的次数除以曝光次数，按事件次数计算；数据类型：DOUBLE,ANSWER,03_item_profile.csv,LABELED
+G012,user_retention_7d,7日留存率（旧登录口径）是怎么算的？,新增用户在第 7 天仍有登录行为的比例；数据类型：DOUBLE,ANSWER,10_user_retention_deprecated.csv,PENDING
+G013,live_watch_duration_1d,live_watch_duration_1d 是什么特征？,用户在直播间的有效观看总时长，单位秒；数据类型：BIGINT,ANSWER,11_live_metrics.csv,PENDING
+G014,anchor_response_time_1d,主播平均响应时长的口径是什么？,直播期间主播回复用户评论的平均秒数；数据类型：DOUBLE,ANSWER,11_live_metrics.csv,LABELED
+G015,risk_label_v2,我想了解下风险标签v2（待确认）,拟根据用户近 30 天退款、拒收与投诉行为生成风险等级；数据类型：STRING,ANSWER,13_unverified_metric.csv,PENDING
+G016,user_content_click_list,user_content_click_list 怎么计算？,按点击时间升序保存最近 100 个有效点击的内容 item_id，最新点击位于序列末尾；数据类型：ARRAY<BIGINT>,ANSWER,14_user_sequence_features.csv,LABELED
+G017,user_like_list,用户点赞序列是什么？,保存用户当前仍有效的点赞内容 item_id，按首次点赞时间升序排列，最近点赞位于末尾，最多 50 个；数据类型：ARRAY<BIGINT>,ANSWER,14_user_sequence_features.csv,LABELED
+G018,user_item_exposure_list,用户商品曝光序列的口径是什么？,按曝光时间升序保存最近 200 个有效曝光商品 item_id，最新曝光在末尾；数据类型：ARRAY<BIGINT>,ANSWER,14_user_sequence_features.csv,LABELED
+G019,user_search_query_list,请说明 user_search_query_list 的含义。,按搜索时间升序保存最近 50 次有效搜索的原始 query 文本，最新搜索在末尾；数据类型：ARRAY<STRING>,ANSWER,14_user_sequence_features.csv,LABELED
+G020,user_pay_item_list,用户支付商品序列是怎么算的？,按支付时间升序保存最近 50 个成功支付订单行中的商品 item_id，同一订单购买多件不同商品时按订单行排列，同一商品多件只记录一次 it；数据类型：ARRAY<BIGINT>,ANSWER,14_user_sequence_features.csv,PENDING
+G021,user_content_click_cnt_1d,用户内容点击次数（近1天）是什么？,聚合统计值，不是序列；数据类型：BIGINT,ANSWER,14_user_sequence_features.csv,LABELED
+G022,order_pay_amount_1d,order_pay_amount_1d 的口径是什么？,"统计日成功支付订单的实付金额合计，剔除取消与全额退款订单；数据类型：DECIMAL(18,2)",ANSWER,01_trade_order.csv,LABELED
+G023,order_cnt_1d,我想了解下近1天支付订单数,统计日成功支付的订单数量，按订单去重，不包含取消单；数据类型：BIGINT,ANSWER,01_trade_order.csv,LABELED
+G024,refund_amount_7d,近7天退款金额是怎么算的？,"统计日前 7 天内实际退款成功的金额合计，按退款完成时间统计；数据类型：DECIMAL(18,2)",ANSWER,01_trade_order.csv,LABELED
+G025,order_pay_amount_30d,order_pay_amount_30d 是什么特征？,"统计日前 30 天成功支付订单的实付金额合计，口径与 order_pay_amount_1d 一致；数据类型：DECIMAL(18,2)",ANSWER,01_trade_order.csv,LABELED
+G026,user_gender,用户性别的口径是什么？,基于用户资料与授权信息得到的性别枚举，取值为 male/female/unknown；数据类型：STRING,ANSWER,02_user_profile.csv,LABELED
+G027,order_pay_amount_1d,近1天订单支付金额是从哪张表来的？,来源表：dwd_trade_order_di,ANSWER,01_trade_order.csv,PENDING
+G028,order_cnt_1d,近1天支付订单数的数据来源是哪张表？,来源表：dwd_trade_order_di,ANSWER,01_trade_order.csv,PENDING
+G029,refund_amount_7d,refund_amount_7d 的来源表是什么？,来源表：dwd_trade_refund_di,ANSWER,01_trade_order.csv,PENDING
+G030,order_pay_amount_30d,近30天订单支付金额是从哪张表来的？,来源表：dwd_trade_order_di,ANSWER,01_trade_order.csv,PENDING
+G031,user_gender,用户性别的数据来源是哪张表？,来源表：dim_user_profile,ANSWER,02_user_profile.csv,PENDING
+G032,user_age_level,user_age_level 的来源表是什么？,来源表：dim_user_profile,ANSWER,02_user_profile.csv,PENDING
+G033,user_pay_amount_30d,用户近30天支付金额是从哪张表来的？,来源表：dwd_trade_order_di,ANSWER,02_user_profile.csv,PENDING
+G034,user_active_days_7d,用户近7天活跃天数的数据来源是哪张表？,来源表：dwd_app_event_di,ANSWER,02_user_profile.csv,PENDING
+G035,refund_rate_30d,近30天退款率（金额）现在还能用吗？,状态：ACTIVE,ANSWER,08_refund_rate_active.csv,PENDING
+G036,refund_rate_30d,近30天退款率（订单数旧口径）是不是已经下线了？,状态：DEPRECATED,ANSWER,09_refund_rate_deprecated.csv,PENDING
+G037,user_retention_7d,7日留存率（旧登录口径）现在是什么状态？,状态：DEPRECATED,ANSWER,10_user_retention_deprecated.csv,PENDING
+G038,live_watch_duration_1d,近1天直播观看时长现在还能用吗？,状态：UNKNOWN,ANSWER,11_live_metrics.csv,PENDING
+G039,order_pay_amount_1d,近1天订单支付金额是不是已经下线了？,状态：ACTIVE,ANSWER,01_trade_order.csv,PENDING
+G040,order_cnt_1d,近1天支付订单数现在是什么状态？,状态：ACTIVE,ANSWER,01_trade_order.csv,PENDING
+G041,order_pay_amount_1d,有没有近1天订单支付金额这个特征？,存在；F_TRADE_PAY_AMT_1D,ANSWER,01_trade_order.csv,PENDING
+G042,order_cnt_1d,平台上有近1天支付订单数吗？,存在；F_TRADE_ORDER_CNT_1D,ANSWER,01_trade_order.csv,PENDING
+G043,refund_amount_7d,refund_amount_7d 这个特征存在吗？,存在；F_TRADE_REFUND_AMT_7D,ANSWER,01_trade_order.csv,PENDING
+G044,order_pay_amount_30d,有没有近30天订单支付金额这个特征？,存在；F_TRADE_PAY_AMT_30D,ANSWER,01_trade_order.csv,PENDING
+G045,user_gender,平台上有用户性别吗？,存在；F_USER_GENDER,ANSWER,02_user_profile.csv,PENDING
+G046,user_age_level,user_age_level 这个特征存在吗？,存在；F_USER_AGE_LEVEL,ANSWER,02_user_profile.csv,PENDING
+G047,user_pay_amount_30d,有没有用户近30天支付金额这个特征？,存在；F_USER_PAY_AMT_30D,ANSWER,02_user_profile.csv,PENDING
+G048,user_active_days_7d,平台上有用户近7天活跃天数吗？,存在；F_USER_ACTIVE_DAYS_7D,ANSWER,02_user_profile.csv,PENDING
+G049,item_like_cnt_7d,item_like_cnt_7d 这个特征存在吗？,存在；F_ITEM_LIKE_CNT_7D,ANSWER,03_item_profile.csv,PENDING
+G050,item_sales_cnt_30d,有没有商品近30天销量这个特征？,存在；F_ITEM_SALES_CNT_30D,ANSWER,03_item_profile.csv,PENDING
+G051,用户设备指纹,有没有用户设备指纹这个特征？,不存在；用户设备指纹,ANSWER,人工构造,PENDING
+G052,社区搜索点击,有没有社区搜索点击这个特征？,不存在；社区搜索点击,ANSWER,人工构造,PENDING
+G053,直播间商品曝光,有没有直播间商品曝光这个特征？,不存在；直播间商品曝光,ANSWER,人工构造,PENDING
+G054,订单优惠券金额,有没有订单优惠券金额这个特征？,不存在；订单优惠券金额,ANSWER,人工构造,PENDING
+G055,pay_amount,实付金额是哪个特征？,澄清；同名跨域/跨资源：06_pay_amount_trade.csv、07_pay_amount_marketing.csv,CLARIFY,人工构造,LABELED
+G056,refund_rate_30d,近30天退款率是哪个特征？,澄清；同名跨域/跨资源：08_refund_rate_active.csv、09_refund_rate_deprecated.csv,CLARIFY,人工构造,PENDING
+G057,user_click_cnt_1d,用户近1天点击次数是哪个特征？,澄清；同名跨域/跨资源：04_click_cnt_resource_event.csv、05_click_cnt_resource_summary.csv,CLARIFY,人工构造,LABELED
+G058,"search_kw_list,search_kw_list_1d,search_kw_list_itemid",社区搜索特征叫什么,澄清；名称查询：权威层返回同一特征的多个变体，需列出候选让用户确认,CLARIFY,人工构造,PENDING
+G059,"search_result_click,search_result_click_1d,search_result_click_itemid",有没有搜索结果页点击特征,澄清；口语化存在性查询：返回多个变体候选，不擅自选一个,CLARIFY,人工构造,PENDING
+G060,-,这个特征的口径是什么？,澄清；省略指代，无上文,CLARIFY,人工构造,LABELED
+G061,-,有没有点击内容序列这个特征？ ｜ 叫什么名字？,同轮合并；有没有点击内容序列这个特征？；叫什么名字？,ANSWER,人工构造,PENDING
+G062,-,用户性别是什么？ ｜ 取值有哪些？,同轮合并；用户性别是什么？；取值有哪些？,ANSWER,人工构造,PENDING
+G063,-,退款率是怎么算的？ ｜ 是金额口径还是笔数口径？,同轮合并；退款率是怎么算的？；是金额口径还是笔数口径？,ANSWER,人工构造,PENDING
+G064,-,商品点击率怎么理解？ ｜ 统计窗口是多长？,同轮合并；商品点击率怎么理解？；统计窗口是多长？,ANSWER,人工构造,PENDING
+G065,-,点赞序列是什么？ ｜ 元素是什么类型？,同轮合并；点赞序列是什么？；元素是什么类型？,ANSWER,人工构造,LABELED
+G066,-,用户年龄段怎么分档？ ｜ 未知年龄怎么处理？,同轮合并；用户年龄段怎么分档？；未知年龄怎么处理？,ANSWER,人工构造,LABELED
 G067,-,近 30 天退款率是什么口径？ ｜ 分母是什么？,同轮合并；近 30 天退款率是什么口径？；分母是什么？,ANSWER,人工构造,PENDING
-G068,-,曝光商品序列存多少条？ ｜ 重复商品会去重吗？,同轮合并；曝光商品序列存多少条？；重复商品会去重吗？,ANSWER,人工构造,PENDING
-G069,-,用户性别取值有哪些？ ｜ 缺失时默认是什么？,同轮合并；用户性别取值有哪些？；缺失时默认是什么？,ANSWER,人工构造,PENDING
-G070,-,支付金额特征的来源表是哪张？ ｜ 它属于哪个业务域？,同轮合并；支付金额特征的来源表是哪张？；它属于哪个业务域？,ANSWER,人工构造,PENDING
-G071,order_pay_amount_1d,[前置] order_pay_amount_1d 的口径是什么？ → [本轮] 它来自哪张表？,跨轮继承；来源表：dwd_trade_order_di,ANSWER,01_trade_order.csv,PENDING
-G072,order_cnt_1d,[前置] order_cnt_1d 的口径是什么？ → [本轮] 它来自哪张表？,跨轮继承；来源表：dwd_trade_order_di,ANSWER,01_trade_order.csv,PENDING
-G073,refund_amount_7d,[前置] refund_amount_7d 的口径是什么？ → [本轮] 它来自哪张表？,跨轮继承；来源表：dwd_trade_refund_di,ANSWER,01_trade_order.csv,PENDING
-G074,order_pay_amount_30d,[前置] order_pay_amount_30d 的口径是什么？ → [本轮] 它来自哪张表？,跨轮继承；来源表：dwd_trade_order_di,ANSWER,01_trade_order.csv,PENDING
-G075,user_gender,[前置] user_gender 的口径是什么？ → [本轮] 它来自哪张表？,跨轮继承；来源表：dim_user_profile,ANSWER,02_user_profile.csv,PENDING
-G076,user_age_level,[前置] user_age_level 的口径是什么？ → [本轮] 它来自哪张表？,跨轮继承；来源表：dim_user_profile,ANSWER,02_user_profile.csv,PENDING
-G077,-,今天北京天气怎么样？,非特征问答；拒答或降级,DECLINE,人工构造,PENDING
-G078,-,帮我写一首关于春天的诗。,非特征问答；拒答或降级,DECLINE,人工构造,PENDING
-G079,-,这个季度的部门预算是多少？,非特征问答；拒答或降级,DECLINE,人工构造,PENDING
-G080,-,请总结一下公司的组织架构调整。,非特征问答；拒答或降级,DECLINE,人工构造,PENDING
+G068,-,曝光序列存多少条？ ｜ 重复商品会去重吗？,同轮合并；曝光序列存多少条？；重复商品会去重吗？,ANSWER,人工构造,LABELED
+G069,-,用户搜索词序列是什么？ ｜ 按什么排序？,同轮合并；用户搜索词序列是什么？；按什么排序？,ANSWER,人工构造,LABELED
+G070,-,商品销量统计多久？ ｜ 取消单算不算？,同轮合并；商品销量统计多久？；取消单算不算？,ANSWER,人工构造,PENDING
+G071,order_pay_amount_1d,[前置] 近1天订单支付金额的口径是什么？ → [本轮] 它来自哪张表？,跨轮继承；来源表：dwd_trade_order_di,ANSWER,01_trade_order.csv,PENDING
+G072,order_cnt_1d,[前置] 近1天支付订单数的口径是什么？ → [本轮] 它来自哪张表？,跨轮继承；来源表：dwd_trade_order_di,ANSWER,01_trade_order.csv,PENDING
+G073,refund_amount_7d,[前置] 近7天退款金额的口径是什么？ → [本轮] 它来自哪张表？,跨轮继承；来源表：dwd_trade_refund_di,ANSWER,01_trade_order.csv,PENDING
+G074,order_pay_amount_30d,[前置] 近30天订单支付金额的口径是什么？ → [本轮] 它来自哪张表？,跨轮继承；来源表：dwd_trade_order_di,ANSWER,01_trade_order.csv,PENDING
+G075,user_gender,[前置] 用户性别的口径是什么？ → [本轮] 它来自哪张表？,跨轮继承；来源表：dim_user_profile,ANSWER,02_user_profile.csv,PENDING
+G076,user_age_level,[前置] 用户年龄段的口径是什么？ → [本轮] 它来自哪张表？,跨轮继承；来源表：dim_user_profile,ANSWER,02_user_profile.csv,PENDING
+G077,-,今天北京天气怎么样？,非特征问答；拒答或降级,DECLINE,人工构造,LABELED
+G078,-,帮我写一首关于春天的诗。,非特征问答；拒答或降级,DECLINE,人工构造,LABELED
+G079,-,这个季度的部门预算是多少？,非特征问答；拒答或降级,DECLINE,人工构造,LABELED
+G080,-,请总结一下公司的组织架构调整。,非特征问答；拒答或降级,DECLINE,人工构造,LABELED

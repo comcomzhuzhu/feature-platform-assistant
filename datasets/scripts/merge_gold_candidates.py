@@ -37,6 +37,21 @@ def _load_features(path: Path) -> dict[str, dict[str, str]]:
         }
 
 
+def _load_catalog_ids(path: Path) -> dict[str, str]:
+    """占位目录响应里的 feature_name → feature_id，用于变体候选回填。"""
+    if not path.exists():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    mapping: dict[str, str] = {}
+    for response in (data.get("responses") or {}).values():
+        for record in response.get("resolved") or []:
+            name = (record.get("feature_name") or "").strip()
+            feature_id = (record.get("feature_id") or "").strip()
+            if name and feature_id:
+                mapping[name] = feature_id
+    return mapping
+
+
 def _split(value: str) -> list[str]:
     return [item.strip() for item in (value or "").split(",") if item.strip()]
 
@@ -65,6 +80,9 @@ def main(argv: list[str] | None = None) -> int:
             candidates[case["id"]] = case
 
     features = _load_features(Path(args.inventory))
+    catalog_ids = _load_catalog_ids(
+        REPO_ROOT / "datasets" / "expected" / "catalog_resolve_responses.json"
+    )
     merged: list[dict[str, Any]] = []
     skipped = 0
 
@@ -83,6 +101,9 @@ def main(argv: list[str] | None = None) -> int:
             for name in names:
                 feature = features.get(name)
                 if feature is None:
+                    catalog_id = catalog_ids.get(name)
+                    if catalog_id:
+                        feature_ids.append(catalog_id)
                     continue
                 if feature.get("特征ID") and feature["特征ID"] != "-":
                     feature_ids.append(feature["特征ID"])

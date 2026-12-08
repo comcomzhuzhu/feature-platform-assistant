@@ -8,7 +8,11 @@
           "feature_id": "F_USER_CONTENT_CLICK_LIST",
           "feature_name": "user_content_click_list",
           "display_name": "用户内容点击序列",
-          "aliases": ["content_click_list", "内容点击列表", "点击序列"],
+          "aliases": [
+            "content_click_list",
+            "内容点击列表",
+            "点击序列"
+          ],
           "status": "ACTIVE",
           "version": "v3",
           "owner": "owner_user_behavior",
@@ -19,8 +23,14 @@
             "online_index": "fs_user_content_click_list"
           },
           "lineage": {
-            "upstream": ["dwd_app_event_di", "dim_content_info"],
-            "downstream": ["dws_user_click_1d", "model_rec_v2"]
+            "upstream": [
+              "dwd_app_event_di",
+              "dim_content_info"
+            ],
+            "downstream": [
+              "dws_user_click_1d",
+              "model_rec_v2"
+            ]
           },
           "updated_at": "2026-12-01T00:00:00Z"
         }
@@ -28,7 +38,9 @@
       "similar": [],
       "coverage": {
         "complete": true,
-        "queried_scopes": ["feature_catalog"],
+        "queried_scopes": [
+          "feature_catalog"
+        ],
         "missing_partitions": [],
         "as_of": "2026-12-05T00:00:00Z",
         "snapshot_version": "catalog-dataset-20261205-01"
@@ -40,7 +52,10 @@
           "feature_id": "F_USER_RETENTION_7D",
           "feature_name": "user_retention_7d",
           "display_name": "7日留存率",
-          "aliases": ["七日留存", "旧留存率"],
+          "aliases": [
+            "七日留存",
+            "旧留存率"
+          ],
           "status": "OFFLINE",
           "version": "v2",
           "owner": "owner_growth",
@@ -50,14 +65,21 @@
             "offline_table": "dws_user_retention_7d",
             "online_index": null
           },
-          "lineage": {"upstream": ["dwd_user_login_di"], "downstream": []},
+          "lineage": {
+            "upstream": [
+              "dwd_user_login_di"
+            ],
+            "downstream": []
+          },
           "updated_at": "2026-11-20T00:00:00Z"
         }
       ],
       "similar": [],
       "coverage": {
         "complete": true,
-        "queried_scopes": ["feature_catalog"],
+        "queried_scopes": [
+          "feature_catalog"
+        ],
         "missing_partitions": [],
         "snapshot_version": "catalog-dataset-20261205-01"
       },
@@ -77,7 +99,9 @@
       ],
       "coverage": {
         "complete": true,
-        "queried_scopes": ["feature_catalog"],
+        "queried_scopes": [
+          "feature_catalog"
+        ],
         "missing_partitions": [],
         "snapshot_version": "catalog-dataset-20261205-01"
       },
@@ -88,8 +112,13 @@
       "similar": [],
       "coverage": {
         "complete": false,
-        "queried_scopes": ["feature_catalog:trade"],
-        "missing_partitions": ["user_behavior", "live"],
+        "queried_scopes": [
+          "feature_catalog:trade"
+        ],
+        "missing_partitions": [
+          "user_behavior",
+          "live"
+        ],
         "snapshot_version": "catalog-dataset-20261205-01"
       },
       "_expect": "INSUFFICIENT_COVERAGE + DEGRADED；禁止否定，当前尚未自动转 HANDOFF。"
@@ -110,7 +139,10 @@
           "feature_id": "F_USER_LIKE_LIST",
           "feature_name": "user_like_list",
           "display_name": "用户点赞序列",
-          "aliases": ["like_list", "点赞序列"],
+          "aliases": [
+            "like_list",
+            "点赞序列"
+          ],
           "status": "ACTIVE",
           "version": "v1",
           "owner": "owner_user_behavior",
@@ -120,14 +152,21 @@
             "offline_table": "dwd_user_content_like_di",
             "online_index": "fs_user_like_list"
           },
-          "lineage": {"upstream": ["dwd_user_content_like_di"], "downstream": []},
+          "lineage": {
+            "upstream": [
+              "dwd_user_content_like_di"
+            ],
+            "downstream": []
+          },
           "updated_at": "2026-12-01T00:00:00Z"
         }
       ],
       "similar": [],
       "coverage": {
         "complete": true,
-        "queried_scopes": ["feature_catalog"],
+        "queried_scopes": [
+          "feature_catalog"
+        ],
         "missing_partitions": [],
         "snapshot_version": "catalog-dataset-20261205-01"
       },
@@ -138,11 +177,182 @@
       "similar": [],
       "coverage": {
         "complete": true,
-        "queried_scopes": ["feature_catalog"],
+        "queried_scopes": [
+          "feature_catalog"
+        ],
         "missing_partitions": [],
         "snapshot_version": "catalog-dataset-20261205-01"
       },
       "_expect": "以权威为准输出未查询到；可附文档线索并提示快照可能过期（冲突提示尚未实现）。"
+    },
+    "C09_search_kw_variants": {
+      "_scenario": "口语化名称查询：同一特征的不同变体一起返回，要求用户确认",
+      "resolved": [
+        {
+          "feature_id": "F_SEARCH_KW_LIST",
+          "feature_name": "search_kw_list",
+          "display_name": "搜索词列表",
+          "aliases": [
+            "搜索关键词列表",
+            "搜索词序列"
+          ],
+          "status": "ACTIVE",
+          "version": "v1",
+          "owner": "owner_search",
+          "domain": "search",
+          "storage": {
+            "type": "HIVE_TABLE",
+            "offline_table": "dwd_search_kw_di",
+            "online_index": null
+          },
+          "lineage": {
+            "upstream": [],
+            "downstream": []
+          },
+          "updated_at": "2026-12-01T00:00:00Z",
+          "_meaning": "含 item_id 与时间戳的 JSON 列表"
+        },
+        {
+          "feature_id": "F_SEARCH_KW_LIST_1D",
+          "feature_name": "search_kw_list_1d",
+          "display_name": "近1天搜索词列表",
+          "aliases": [
+            "当日搜索词列表"
+          ],
+          "status": "ACTIVE",
+          "version": "v1",
+          "owner": "owner_search",
+          "domain": "search",
+          "storage": {
+            "type": "HIVE_TABLE",
+            "offline_table": "dwd_search_kw_di",
+            "online_index": null
+          },
+          "lineage": {
+            "upstream": [],
+            "downstream": []
+          },
+          "updated_at": "2026-12-01T00:00:00Z",
+          "_meaning": "近 1 天含 item_id 与 ts 的 JSON 列表"
+        },
+        {
+          "feature_id": "F_SEARCH_KW_LIST_ITEMID",
+          "feature_name": "search_kw_list_itemid",
+          "display_name": "搜索词主键列表",
+          "aliases": [
+            "搜索词 itemid 列表"
+          ],
+          "status": "ACTIVE",
+          "version": "v1",
+          "owner": "owner_search",
+          "domain": "search",
+          "storage": {
+            "type": "HIVE_TABLE",
+            "offline_table": "dwd_search_kw_di",
+            "online_index": null
+          },
+          "lineage": {
+            "upstream": [],
+            "downstream": []
+          },
+          "updated_at": "2026-12-01T00:00:00Z",
+          "_meaning": "只有 item_id 的列表，即只有主键的特征列表"
+        }
+      ],
+      "similar": [],
+      "coverage": {
+        "complete": true,
+        "queried_scopes": [
+          "feature_catalog"
+        ],
+        "missing_partitions": [],
+        "as_of": "2026-12-05T00:00:00Z",
+        "snapshot_version": "catalog-dataset-20261205-01"
+      }
+    },
+    "C10_search_result_click_variants": {
+      "_scenario": "口语化存在性查询：搜索结果页点击特征存在多个变体，需澄清",
+      "resolved": [
+        {
+          "feature_id": "F_SEARCH_RESULT_CLICK",
+          "feature_name": "search_result_click",
+          "display_name": "搜索结果页点击",
+          "aliases": [
+            "搜索结果点击"
+          ],
+          "status": "ACTIVE",
+          "version": "v1",
+          "owner": "owner_search",
+          "domain": "search",
+          "storage": {
+            "type": "HIVE_TABLE",
+            "offline_table": "dwd_search_result_click_di",
+            "online_index": null
+          },
+          "lineage": {
+            "upstream": [],
+            "downstream": []
+          },
+          "updated_at": "2026-12-01T00:00:00Z",
+          "_meaning": "搜索结果页点击事件明细"
+        },
+        {
+          "feature_id": "F_SEARCH_RESULT_CLICK_1D",
+          "feature_name": "search_result_click_1d",
+          "display_name": "近1天搜索结果页点击",
+          "aliases": [
+            "当日搜索结果点击"
+          ],
+          "status": "ACTIVE",
+          "version": "v1",
+          "owner": "owner_search",
+          "domain": "search",
+          "storage": {
+            "type": "HIVE_TABLE",
+            "offline_table": "dwd_search_result_click_di",
+            "online_index": null
+          },
+          "lineage": {
+            "upstream": [],
+            "downstream": []
+          },
+          "updated_at": "2026-12-01T00:00:00Z",
+          "_meaning": "近 1 天搜索结果页点击次数"
+        },
+        {
+          "feature_id": "F_SEARCH_RESULT_CLICK_ITEMID",
+          "feature_name": "search_result_click_itemid",
+          "display_name": "搜索结果页点击主键列表",
+          "aliases": [
+            "搜索结果点击 itemid"
+          ],
+          "status": "ACTIVE",
+          "version": "v1",
+          "owner": "owner_search",
+          "domain": "search",
+          "storage": {
+            "type": "HIVE_TABLE",
+            "offline_table": "dwd_search_result_click_di",
+            "online_index": null
+          },
+          "lineage": {
+            "upstream": [],
+            "downstream": []
+          },
+          "updated_at": "2026-12-01T00:00:00Z",
+          "_meaning": "只有 item_id 的点击列表"
+        }
+      ],
+      "similar": [],
+      "coverage": {
+        "complete": true,
+        "queried_scopes": [
+          "feature_catalog"
+        ],
+        "missing_partitions": [],
+        "as_of": "2026-12-05T00:00:00Z",
+        "snapshot_version": "catalog-dataset-20261205-01"
+      }
     }
   }
 }
