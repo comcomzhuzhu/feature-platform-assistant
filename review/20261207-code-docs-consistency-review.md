@@ -229,3 +229,18 @@ SQLite 引导下的 API/worker 回归已执行。正常 Alembic 文件库 pytest
 与新候选包 SHA256 以变更记录第 9 节和
 [I-14 任务记录](../.trae/specs/remove-fallbacks-existence-cleanup/tasks.md) 为准；这些修复仍待 R5
 独立复核，不提前改判原始审查结论。
+
+### 2026-12-08 最终验证闭环（追加，不改写以上历史结论）
+
+- R19 独立复审判定 `pass`（CP-R1–R6 全 pass，CP-U1 4/5、CP-U2 4/5）；I-72–I-74 为
+  advisory，按收敛约定不阻塞，处置记录见
+  [tasks.md](../.trae/specs/remove-fallbacks-existence-cleanup/tasks.md)。
+- 本机沙箱外完整 `pytest -q`：**745 passed / 0 failed**（临时 SQLite + 真实 Alembic
+  迁移建表，约 64 秒）；迁移一致性、Alembic 版本检查、Windows 打包/临时目录清理用例
+  均在套件内通过。
+- 提交 `8272106` 推送后 GitHub Actions 实跑：CI run 48004960145 的 Ruff/Pytest/L2 ×
+  Python 3.12/3.13 六个 matrix 组合全部 `success`；L1 run 48004960188 在自托管 runner
+  `success`。
+- 因此 §7/§8 中“正常 Alembic 文件库 pytest 受沙箱阻断”“GitHub Actions 尚未实际运行”
+  的 P0 缺口已由上述实跑关闭；真实 PostgreSQL/Milvus/飞书/目录联调、Docker 镜像构建与
+  SSO 仍未验证，不并入本结论。

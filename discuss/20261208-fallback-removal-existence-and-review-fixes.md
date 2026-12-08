@@ -606,3 +606,8 @@ Alembic 迁移建表，约 64 秒），此前“正常 pytest 受沙箱 DDL 阻�
   matrix 组合全部 success；JWT-only 身份改造与 3.12+3.13 matrix 已在真实 Actions 验证。
 - [L1 run 48004960188](https://github.com/comcomzhuzhu/feature-platform-assistant/actions/runs/48004960188)
   `completed/success`：自托管 runner 的检索断言评测通过。
+
+P0 缺口关闭说明：§9.3 的“默认 `pytest` 547 errors（SQLite DDL）”是当轮沙箱内的历史
+记录，保留不改写；沙箱外完整套件 `745 passed / 0 failed` 已覆盖迁移一致性、Alembic
+版本检查与 Windows 打包/临时目录清理用例，配合上述 CI 实跑，该环境阻塞缺口关闭。
+真实 PostgreSQL/Milvus/飞书/目录联调、Docker 构建与 SSO 仍未验证。
