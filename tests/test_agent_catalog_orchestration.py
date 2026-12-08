@@ -17,6 +17,7 @@ from feature_assistant.schemas.agent_runtime import (
     RequestScope,
 )
 from ai_service.catalog import CatalogCoverage, CatalogRecord, CatalogResult
+from ai_service.contracts.claims import render_outcome
 from ai_service.runtime.driver import AgentDriver
 from ai_service.runtime.tools import (
     QueryFeatureAdapter,
@@ -381,7 +382,6 @@ async def test_existence_multiple_names_clarifies_before_catalog_call() -> None:
         "它是否存在？",
         "其是否存在？",
         "该指标是否存在？",
-        "用户性别是否存在？",
         "平台有 user_content_click_list 和用户年龄吗？",
         "user_content_click_list 跟用户年龄是否存在？",
         "user_content_click_list，“用户年龄”是否存在？",
@@ -403,6 +403,32 @@ async def test_unresolved_or_mixed_names_have_zero_external_calls(
     assert catalog.calls == []
     assert knowledge.calls == 0
     assert draft.seen_evidence == []
+
+
+async def test_chinese_spoken_name_queries_catalog_and_answers() -> None:
+    """中文口语名称进入目录；单条命中走固定「存在」模板。"""
+    record = CatalogRecord.model_validate(
+        {
+            "feature_id": "F_USER_GENDER",
+            "feature_name": "user_gender",
+            "display_name": "用户性别",
+            "status": "ACTIVE",
+            "version": "v3",
+        }
+    )
+    catalog = _Catalog(CatalogResult(resolved=[record], coverage=_coverage()))
+    draft = _Draft()
+    knowledge = _CountingKnowledge()
+
+    outcome = await _existence_driver(catalog, draft, knowledge).run(
+        _existence_request("用户性别是否存在？"), _Sink()
+    )
+
+    assert outcome.outcome_type is ReplyType.ANSWER
+    assert catalog.calls == [["用户性别"]]
+    assert knowledge.calls == 0
+    text = render_outcome(outcome).text
+    assert "存在" in text and "用户性别" in text
 
 
 async def test_document_mixed_existence_clarifies_before_external_calls() -> None:

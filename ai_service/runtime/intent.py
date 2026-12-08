@@ -415,6 +415,51 @@ _FEATURE_REF_STOPWORDS = {
     "resource_id", "resource_ids", "knowledge_base", "user_input", "user_id", "item_id",
 }
 
+# 用户口语名称：允许中文，禁止标点/空白/连接词，长度有界，避免注入完整句子。
+_NAME_PHRASE_SAFE = re.compile(
+    r"^[\u4e00-\u9fffA-Za-z0-9_][\u4e00-\u9fffA-Za-z0-9_.:-]{1,31}$"
+)
+_NAME_CONNECTORS = re.compile(r"和|跟|与|及|以及|另外|同时|、|,|，|或")
+_GENERIC_NAME_WORDS = {
+    "特征", "指标", "字段", "这个", "那个", "它", "其", "该", "这个特征",
+    "该特征", "这个指标", "该指标", "该字段", "特征名", "名字",
+}
+_NAME_LOOKUP_QUESTION = re.compile(r"叫什么|叫啥|是哪个特征|名字是什么")
+_NAME_PHRASE_PATTERNS = (
+    r"^(?:请问|想问下|我想问|想确认)?\s*有没有\s*(?P<name>.+?)\s*(?:这个|该)?"
+    r"(?:特征|指标|字段)?\s*(?:吗|么|呢)?[?？]?$",
+    r"^(?:请问|想问下|我想问|想确认)?\s*是否有\s*(?P<name>.+?)\s*(?:这个|该)?"
+    r"(?:特征|指标|字段)?\s*(?:吗|么|呢)?[?？]?$",
+    r"^(?P<name>.+?)\s*(?:叫什么名字|叫什么|叫啥|是哪个特征|名字是什么)[?？]?$",
+    r"^(?P<name>.+?)\s*(?:存在吗|存在么|有没有|有吗|在不在)[?？]?$",
+    r"^(?P<name>.+?)\s*是否(?:已经)?存在[?？]?$",
+)
+
+
+def _extract_name_phrase(text: str) -> str | None:
+    """从口语问句中提取自然语言特征名；无法安全提取时返回 None。"""
+    for pattern in _NAME_PHRASE_PATTERNS:
+        match = re.match(pattern, text)
+        if not match:
+            continue
+        name = match.group("name").strip()
+        name = re.sub(r"^(?:平台|特征平台|目录|平台中|目录中|平台里|目录里)\s*", "", name)
+        name = re.sub(r"(?:这个|该|的)$", "", name).strip()
+        if len(name) > 3:
+            name = re.sub(r"(?:特征|指标|字段)$", "", name).strip()
+        if not name or name in _GENERIC_NAME_WORDS:
+            return None
+        if any(word in name for word in ("刚才", "这个", "那个", "该", "它", "其")):
+            return None
+        if _NAME_CONNECTORS.search(name):
+            return None
+        if not _NAME_PHRASE_SAFE.fullmatch(name):
+            return None
+        if re.fullmatch(r"[A-Za-z0-9_]+", name) and not _FEATURE_REF.fullmatch(name):
+            return None
+        return name
+    return None
+
 
 def validate_compatibility(intent: IntentResult) -> str | None:
     """返回 None 表示合法，否则返回稳定错误码。"""
@@ -514,6 +559,12 @@ class RuleBasedIntentClassifier:
             )
             multiple = len(feature_refs) > 1 or bool(unique_ref and not strict_single)
             feature_ref = unique_ref if strict_single else None
+            name_phrase = None
+            if feature_ref is None and not feature_refs:
+                # 中文/口语名称也进入权威目录；多变体由目录返回后统一澄清。
+                name_phrase = _extract_name_phrase(text)
+                if name_phrase:
+                    feature_ref = name_phrase
             normalized = (
                 normalize_feature_ref(
                     feature_ref,
@@ -530,17 +581,18 @@ class RuleBasedIntentClassifier:
                     "请提供唯一、完整的字段名（如 user_click_cnt_1d）；"
                     "代词、中文泛称或多个名称不能用于判定是否存在。"
                 )
+            signals = ["existence_question"]
+            if multiple:
+                signals.append("multiple_names")
+            elif name_phrase:
+                signals.append("name_phrase")
             return self._result(
                 TaskIntent.FEATURE_CONSULTATION,
                 FeatureRoute.EXISTING,
                 aspects=[Aspect.EXISTENCE],
                 feature_ref=feature_ref,
-                confidence=0.9 if normalized else 0.65,
-                signals=(
-                    ["existence_question", "multiple_names"]
-                    if multiple
-                    else ["existence_question"]
-                ),
+                confidence=0.9 if normalized and not name_phrase else 0.7,
+                signals=signals,
                 needs_clarification=clarification is not None,
                 clarification_question=clarification,
             )
@@ -647,6 +699,7 @@ class RuleBasedIntentClassifier:
             or _EXISTENCE_FRAME.search(text)
             or _EXISTENCE_CHOICE.search(text)
             or _ENGLISH_EXISTENCE.search(text)
+            or _NAME_LOOKUP_QUESTION.search(text)
         )
 
     @classmethod

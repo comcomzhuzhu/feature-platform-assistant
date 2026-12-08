@@ -187,7 +187,12 @@ Phase 转移由 `runtime/phases.py` 校验；`GATHER` 自环与 `REPAIR` 次数�
 
 - 开关：`AGENT_QUERY_FEATURE_ENABLED`，默认 false；
 - 服务身份只读调用，资源策略为 `NONE`；网络与内部 token 负责边界；
-- 普通问题仅在识别出明确 `feature_ref` 时调用；存在性问题只接受**唯一字段样式** `feature_ref`（如 `user_gender`），且移除该引用后的剩余问句必须通过固定句式或封闭疑问词元/英文单词白名单；合法情态、主语、位置、时间与对象结构可保留，未知中文片段、第二个名称、英文 `and` 连接、额外限定或省略指代均先澄清，不把自然语言片段直接当目录查询名；
+- 普通问题仅在识别出明确 `feature_ref` 时调用；存在性问题接受**唯一字段样式**（如 `user_gender`）
+  或**有界中文/口语名称**（如 `用户性别`、`搜索结果页点击`，长度 ≤32、不含标点与连接词）；
+  代词、泛称、多名称与含连接词的短语仍先澄清，不把整句话当目录查询名；
+- 目录返回多条记录（例如同一特征的多个变体 `search_kw_list` / `search_kw_list_1d` /
+  `search_kw_list_itemid`）时返回 `CLARIFY`，把全部候选（名称、展示名）交给用户确认，不擅自选一个；
+  中文否定的覆盖证据 `source_id` 使用 `catalog-coverage:<摘要>`，保持 ASCII 可审计；
 - 目录 scope：Session 下发唯一 `resource_id` 时透传；多个 resource 或 `feature_domains` 无法由该 resolve 契约表达时返回 `CATALOG_SCOPE_UNSUPPORTED` 并降级，不静默忽略；空 scope 才按全局目录服务处理；
 - 存在性意图（“有没有 / 是否存在 / 是否有 / 存在吗/么、还在吗 / 找到或查到 X 吗、能否找到 X / X 找到/查到/找着没有（没） / X 是否已登记、录入或列入、未列入…吗 / X 是否在目录中、在不在目录里 / X 有无 / `Is there X` / `Is X present` / `Is/Isn't X in the catalog` / `X is missing from the catalog` / `Did/Have you find/locate/found X`”等明确问法）在目录查询后于 RAG 和模型之前短路；“哪个/哪些/which … exists”等多对象选择问先固定澄清；“有无单位/上游/接入文档”等属性或使用问法不按字段存在性处理，显式连接词、并列标点、“或/或者”或“文档/属性 + 和/及/与 + 第二存在主句”构成复合方面时先固定澄清并清空不可靠的单名称路由：
   - 唯一记录 + 完整 coverage + 快照版本：固定“存在”模板，绑定 `CATALOG_RECORD`；

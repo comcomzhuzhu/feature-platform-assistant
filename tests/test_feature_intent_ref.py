@@ -75,9 +75,14 @@ def test_mixed_chinese_english_multiple_names_are_not_partially_queried() -> Non
     assert intent.feature_ref is None
 
 
-def test_chinese_name_generic_noun_and_more_variants_require_ref() -> None:
+def test_chinese_name_becomes_catalog_query_but_pronoun_clarifies() -> None:
+    # 中文/口语名称允许进入权威目录；代词与泛称仍然澄清。
+    existence = RuleBasedIntentClassifier().classify("用户性别是否存在？")
+    assert Aspect.EXISTENCE in existence.aspects
+    assert not existence.needs_clarification
+    assert existence.feature_ref == "用户性别"
+
     for question in (
-        "用户性别是否存在？",
         "其是否存在？",
         "该指标是否存在？",
         "user_gender 跟用户年龄是否存在？",
@@ -91,6 +96,18 @@ def test_chinese_name_generic_noun_and_more_variants_require_ref() -> None:
         intent = RuleBasedIntentClassifier().classify(question)
         assert Aspect.EXISTENCE in intent.aspects, question
         assert not intent.needs_clarification, question
+
+
+def test_spoken_name_lookup_routes_to_catalog() -> None:
+    for question, expected in (
+        ("社区搜索特征叫什么", "社区搜索"),
+        ("有没有搜索结果页点击特征", "搜索结果页点击"),
+        ("用户性别叫什么名字", "用户性别"),
+    ):
+        intent = RuleBasedIntentClassifier().classify(question)
+        assert Aspect.EXISTENCE in intent.aspects, question
+        assert not intent.needs_clarification, question
+        assert intent.feature_ref == expected, question
 
 
 def test_quoted_chinese_name_and_already_exist_english_forms() -> None:

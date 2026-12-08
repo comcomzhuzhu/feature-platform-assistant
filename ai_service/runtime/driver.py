@@ -18,6 +18,7 @@ from datetime import datetime, timedelta
 from ai_service.contracts.claims import (
     ClaimVerificationError,
     build_existence_template,
+    coverage_source_id,
     render_not_found_reminder,
     render_outcome,
     verify_outcome,
@@ -1069,7 +1070,7 @@ class AgentDriver:
             evidence = Evidence(
                 evidence_id=evidence_id,
                 kind=EvidenceKind.CATALOG_COVERAGE,
-                source_id=f"catalog-coverage:{query_name}"[:255],
+                source_id=coverage_source_id(query_name)[:255],
                 source_version=str(snapshot_version)[:64],
                 title="权威特征目录完整覆盖结果",
                 snippet=(

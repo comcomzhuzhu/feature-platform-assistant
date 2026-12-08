@@ -513,6 +513,9 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
 - 金标资产已生成：`datasets/gold/feature_inventory.csv|.md`（37 行特征总表，23 行可评测）、
   `gold_qa.candidates.csv|.jsonl`（80 条候选）、`feature_aliases.json`（别名初版）、
   `LABELING.md`（标注说明）；复核后用 `merge_gold_candidates.py` 合并为 `gold_qa.jsonl`。
+- 中文/口语名称已可进入权威目录（2026-12-08）：`intent.py` 提取有界中文名称，
+  单条命中走固定「存在」、空结果走否定、多条返回 `CLARIFY` 并列出全部变体候选；
+  代词/泛称/多名称仍澄清。中文否定的 `catalog-coverage` 证据使用 ASCII 摘要作为 `source_id`。
 - 设计：`docs/EVAL_SYSTEM.md` §4、§6；变更记录
   [20261208-eval-channel-and-design-updates.md](../discuss/20261208-eval-channel-and-design-updates.md)。
 

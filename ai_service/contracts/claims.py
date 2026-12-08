@@ -11,6 +11,7 @@ AI-Service 执行侧与 Session 结算侧共同依赖它，避免两套规则漂
 
 from __future__ import annotations
 
+import hashlib
 import re
 import unicodedata
 from datetime import datetime, timezone
@@ -296,7 +297,19 @@ def _clause_has_unverified_existence(clause: str) -> bool:
 EXISTENCE_TEMPLATE_VERSION = "catalog-existence-v1"
 _CATALOG_STATUS_VALUES = frozenset({"ACTIVE", "DEPRECATED", "OFFLINE", "UNKNOWN"})
 _SAFE_TEMPLATE_TOKEN = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
-_SAFE_QUERY_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_.:]{0,255}$")
+_SAFE_QUERY_NAME = re.compile(
+    r"^(?:[A-Za-z_][A-Za-z0-9_.:]{0,255}"
+    r"|[\u4e00-\u9fff][\u4e00-\u9fffA-Za-z0-9_.:-]{0,31})$"
+)
+_ASCII_QUERY_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_.:]{0,255}$")
+
+
+def coverage_source_id(query_name: str) -> str:
+    """否定证据的稳定 ASCII source_id；中文查询用摘要，保持可审计且不注入。"""
+    if _ASCII_QUERY_NAME.fullmatch(query_name):
+        return f"catalog-coverage:{query_name}"
+    digest = hashlib.sha1(query_name.encode("utf-8")).hexdigest()[:16]
+    return f"catalog-coverage:{digest}"
 _SAFE_SOURCE_ID = re.compile(r"^[A-Za-z0-9_.:/-]{1,255}$")
 
 
@@ -931,7 +944,7 @@ def _verify_claim_details(
         elif (
             resolved_rows
             or catalog.get("not_found") is not True
-            or resolved[0].source_id != f"catalog-coverage:{query_name}"
+            or resolved[0].source_id != coverage_source_id(query_name)
         ):
             raise ClaimVerificationError(
                 "EXISTENCE_COVERAGE_NOT_NEGATIVE",
@@ -1013,7 +1026,7 @@ def _verify_claim_details(
                 else None
             )
             expected_source = (
-                f"catalog-coverage:{query_name}"
+                coverage_source_id(query_name)
                 if evidence.kind is EvidenceKind.CATALOG_COVERAGE
                 else (
                     resolved_rows[0].get("feature_id")

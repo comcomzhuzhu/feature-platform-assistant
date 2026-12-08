@@ -200,9 +200,9 @@ question, event_time, external_message_id=client_message_id)` 并调用
 占位响应样例：`datasets/expected/catalog_resolve_responses.json` 的
 `C09_search_kw_variants`、`C10_search_result_click_variants`。
 
-**现状**：`intent.py` 仍只接受唯一字段样式 `feature_ref`，中文名会直接澄清且不调目录。
-因此金标中的 `社区搜索特征叫什么`、`有没有搜索结果页点击特征` 等用例
-**在实现前会失败**，属预期差距，不作为回归通过。
+**已实现**（2026-12-08）：`intent.py` 支持提取有界中文/口语名称并调用目录；
+单条走固定「存在」模板，空结果走否定模板（`source_id` 用摘要），多条返回 `CLARIFY`
+并在诊断中返回全部候选。代词、泛称、含连接词的多名称仍先澄清。
 
 ## 6. 金标生成脚本
 
