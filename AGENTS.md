@@ -118,8 +118,8 @@
 ## 8. 密钥与安全
 
 - `.env`、`.env.production` 不入库；新增配置同步写入 `.env.example` 与 `.env.production.example`。
-- 公网暴露时必须配置 `FEISHU_VERIFICATION_TOKEN`；身份仍是 `dev_header` 时不得直接暴露业务接口。
-- 日志、变更文档、测试用例中不得出现真实 app secret、API key、群 id。
+- 公网暴露时必须配置 `FEISHU_VERIFICATION_TOKEN`；Web 业务接口只接受有效 JWT，不存在开发身份兜底。
+- 受控内部服务日志可为排障记录 `chat_id/open_id/union_id`；变更文档、review、公开导出与测试用例中不得出现真实 app secret、API key、token 或真实群/用户 ID。
 
 ## 9. 变更记录
 
@@ -128,6 +128,7 @@
 
 | 日期 | 原因 |
 | --- | --- |
+| 2026-12-08 | 删除 dev_header 身份兜底，明确内部运维 ID 日志范围与公开导出脱敏边界 |
 | 2026-12-07 | 补齐 `ai_service/` 目录边界与 DoD：AI-Service 代码变更同样需要变更文档、索引、测试和 ruff 检查 |
 | 2026-12-07 | 新增 `docs/FEATURES.md` 功能地图与 `docs/AI_SERVICE.md` 当前态设计，并纳入现行文档入口 |
 | 2026-12-07 | 纠正群聊会话口径：当前实现与 DESIGN 均为工单群 `chat_id` 级会话/收集窗口，`thread_ref` 不拆分会话；线程级改造需另行评审 |

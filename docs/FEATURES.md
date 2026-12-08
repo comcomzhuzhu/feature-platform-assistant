@@ -57,12 +57,12 @@
 | 功能 | 当前状态 | 主要代码 |
 | --- | --- | --- |
 | 独立 FastAPI、Bearer 内部鉴权、健康检查 | 已实现 | `ai_service/app.py`、`main.py` |
-| 冻结的请求/结果/事件/证据契约 | 已实现，`CONTRACT_VERSION=2026-12-05` | `ai_service/contracts/agent.py` |
+| 冻结的请求/结果/事件/证据契约 | 已实现，`CONTRACT_VERSION=2026-12-08`；双端同镜像发布 | `ai_service/contracts/agent.py` |
 | 静态 Workflow 与规则意图分类 | 已实现；非 LLM 路由 | `runtime/intent.py`、`workflows.py` |
 | Phase Driver、预算、取消、修复次数 | 已实现 | `runtime/driver.py`、`phases.py` |
 | `search_knowledge` 工具与权限/scope 策略 | 已实现 | `runtime/tools.py`、`retrieval.py` |
 | `query_feature` 目录 HTTP 适配器 | 代码已实现；真实目录后端为伪接口且默认关闭 | `catalog.py`、`runtime/tools.py` |
-| OpenAI 兼容结构化模型 | 已接通；placeholder 不生成事实答案 | `runtime/model_builder.py` |
+| OpenAI 兼容结构化模型 | 唯一生成链路；缺少模型必需配置时拒绝启动，无 placeholder 兜底 | `runtime/model_builder.py` |
 | Claim×Evidence 校验、确定性回答渲染 | 已实现，AI-Service 与 Session 共用 | `ai_service/contracts/claims.py` |
 | 特征身份聚合、候选澄清、历史状态过滤 | 已实现；复杂真实样本继续评测 | `runtime/driver.py`、`feature_identity.py` |
 | Session HMAC 选择 token、Web/飞书选择闭环 | 已实现 | `services/feature_selection.py`、`conversation_service.py`、`channels/feishu/events.py` |
@@ -90,7 +90,7 @@
 | 稳定 source_version、trust、origin、observed_at | 契约已实现；真实资料登记仍需完善 | `contracts/agent.py`、`claims.py`、[分层设计](../discuss/20261205-feature-knowledge-layered-design.md) |
 | 特征 CSV/数据集与导入脚本 | 已有联调数据；`datasets/feature_csv` 中样例含合成数据，**不能当作生产真实知识覆盖** | `datasets/`、KB `feature_knowledge/import_data.py` |
 | 知识源登记、飞书文档/工单增量同步、知识回流 | 未完成/远期 | [HANDOFF](HANDOFF.md) P0/P2 |
-| 权威存在性结论 | 否定需完整 coverage 的目录证据；RAG 无命中不能推出“不存在”；通用 EXISTENCE 生成未开放，目录仅局部可用 | `catalog.py`、`runtime/model_builder.py`、[目录与 SOP 记录](../discuss/20261205-catalog-and-sop-implementation.md) |
+| 权威存在性结论 | 已实现固定模板：唯一记录/完整空结果 + 快照；多候选澄清，失败或覆盖不足降级；真实目录待联调，RAG 不能推出“不存在” | `catalog.py`、`runtime/driver.py`、`contracts/claims.py` |
 
 ### 2.5 数据、部署与可观测性
 
@@ -103,7 +103,7 @@
 | `.env.production` / `.env.product(.txt)` 兼容 | 已实现；多文件时显式 `ENV_FILE` | `deploy.sh`、`verify.sh` |
 | Windows RAG 共享部署 env、独立 Milvus/BGE 覆盖 | 已实现 | `deploy/knowledge_base/feature_rag_main.py` 的 `RAG_ENV_FILE`、`RAG_*` |
 | 平铺部署 zip、SHA256、不含真实 env | 已实现 | `deploy/build_deploy_zip.py`、`dist/` |
-| RAG→Web 问答→内部诊断验收脚本 | 已实现；dev_header 适用于当前联调 | `verify.sh` |
+| RAG→Web 问答→内部诊断验收脚本 | 已实现；用户请求使用 `VERIFY_BEARER_TOKEN`/token 文件提供的 JWT，内部诊断另用 internal token | `verify.sh` |
 | 关键链路文本日志与 trace/run 对齐 | 已实现 | app、`agent_client.py`、AI-Service Driver/retrieval、Windows RAG API |
 | `Evidence.observed_at` naive UTC 修复 | 已实现 | `contracts/agent.py`、[修复记录](../discuss/20261207-evidence-observed-at-utc.md) |
 | Alembic 不再禁用应用 logger | 已实现 | `migrations/env.py`、[修复记录](../discuss/20261207-alembic-logging-fix.md) |
@@ -175,8 +175,8 @@ curl -fsS "http://127.0.0.1:8000/internal/v1/agent/diagnostics?run_id=<run_id>" 
 | 层级 | 当前证据 | 边界 |
 | --- | --- | --- |
 | 静态检查 | `ruff check feature_assistant ai_service tests` 通过 | 不等于业务正确性 |
-| 单元/契约/定向回归 | 2026-12-07 本次文档整理前相关 27 项通过；此前日志定向 66 项通过 | 不能代替全量测试 |
-| 全量 pytest | 2026-12-07 最新指标变更记录为 473 passed；此前 observed_at 修复为 451 passed | 本沙箱直接运行仍受已知 SQLite/Alembic DDL 限制，需在沙箱外执行；以最新代码实跑结果为准 |
+| 单元/契约/定向回归 | 2026-12-08 R19 判定 `pass`：意图/claims/目录编排/Session 零落库核心四文件 `290 passed`，claims 单文件 `171 passed`；Ruff 通过 | 冷僻同义措辞与真实语料误报率归入独立评测任务，不再作为本规格阻塞项；详见 20261208 变更记录 |
+| 全量 pytest | 2026-12-08 沙箱外完整 `pytest -q`：**745 passed / 0 failed**（临时 SQLite + 真实 Alembic 迁移建表，约 64 秒） | 沙箱内仍会报 `no such table`，需沙箱外执行；Windows 打包清理、PostgreSQL 专项与真实外部服务仍单独验证 |
 | 真实 RAG/模型/PostgreSQL | 真实链路已跑通；曾修复 observed_at 结算问题 | 知识覆盖和回答质量不是“跑通”即可证明 |
 | 飞书 | 用户反馈联调评测已调通、初步体验正常 | 全部按钮、权限异常、群生命周期、复杂多轮/跨线程待覆盖 |
 | Docker/部署 | 本机无 Docker，未执行真实镜像构建；脚本/YAML/zip 已检查 | Linux 构建与运行结果以部署机为准 |
@@ -188,8 +188,8 @@ curl -fsS "http://127.0.0.1:8000/internal/v1/agent/diagnostics?run_id=<run_id>" 
    模型、claim 校验与知识缺失；不要凭单个案例改会话设计。
 2. **知识治理**：确认生产集合与真实资料范围，补稳定版本、trust、来源登记和增量更新。
 3. **多轮/线程语义**：决定是否保持 `chat_id` 级共享，还是改为线程级；后者涉及迁移和状态机。
-4. **目录与存在性**：对接真实特征平台，明确 coverage、权限、snapshot version；若要回答通用
-   “有没有”，还需单独开放并验证 EXISTENCE claim/固定答案路径。
+4. **目录与存在性**：固定 EXISTENCE 答案路径已实现，下一步是对接真实特征平台，验证
+   coverage、权限、snapshot version、中文名称/多名称场景与线上回答质量。
 5. **模型稳定性与质量**：观察超时、限流、JSON 合格率、修复成功率和引用支持率。
 6. **飞书全场景验收**：候选按钮、反馈、关单卡、union_id、权限、群生命周期。
 7. **Web/SSO/知识回流**：完整 Web UI、SSO 签发对接、人工确认后的知识回流仍在后续阶段。

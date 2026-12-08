@@ -44,7 +44,7 @@
 | 工单群空闲「是否解决」单卡（每工单一次，点击才关单） | 已完成 |
 | 工单群满意度 | 本阶段关闭（开关默认 false） |
 | 飞书交互卡片与 `card.action.trigger` 回调 | 已实现；真实租户联调已跑通基础问答，按钮全场景仍需覆盖 |
-| 模型 provider：placeholder 与 OpenAI 兼容 | 已完成；真实 OpenAI 兼容模型已联调，placeholder 仅用于无生成验收 |
+| 模型生成：唯一 OpenAI 兼容结构化模型链路 | 已完成；真实模型配置为必需项，测试使用显式 fake，不再提供 placeholder/NullDraftBuilder 生成兜底 |
 | Docker Compose + PostgreSQL 生产部署 | 已完成；真实 Linux + Windows 外部 RAG 部署链路已跑通 |
 | 特征规范化、真实候选消歧、Web/飞书稳定选择 | 已实现；基础飞书问答已联调，真实候选选择与复杂歧义样本继续评测 |
 | 失败轨迹导出脱敏待标注评测 JSONL | 已实现只读 CLI；真实数据导出与人工标注未做 |
@@ -139,12 +139,12 @@ python -m ai_service.main
 
 ### 4.2 Docker 部署
 
-推荐使用平铺版全链路包 `dist/feature-assistant-deploy-20261207.zip`（已含 app、AI-Service、
+推荐使用平铺版全链路包 `dist/feature-assistant-deploy-20261208.zip`（已含 app、AI-Service、
 RAG 最小源码、`deploy.sh` 与 `DEPLOY.md`）：
 
 ```bash
-unzip feature-assistant-deploy-20261207.zip
-cd feature-assistant-deploy-20261207
+unzip feature-assistant-deploy-20261208.zip
+cd feature-assistant-deploy-20261208
 cp .env.production.example .env.production   # 修改密码、内部 token、外部 RAG 地址
 bash deploy.sh                               # 默认 external：只构建 app/ai-service
 ```
@@ -153,8 +153,8 @@ bash deploy.sh                               # 默认 external：只构建 app/a
 
 ```bash
 cd /root
-unzip -o feature-assistant-deploy-20261207.zip
-cd feature-assistant-deploy-20261207
+unzip -o feature-assistant-deploy-20261208.zip
+cd feature-assistant-deploy-20261208
 export ENV_FILE=.env.production
 bash deploy.sh
 ```
@@ -170,7 +170,9 @@ bash deploy.sh
 ```
 
 重新打包：`.\.venv\Scripts\python.exe deploy\build_deploy_zip.py`
-（开发机读取同级 `knowledge_base`，产物为 `dist/feature-assistant-deploy-20261207.zip`）。
+（开发机读取同级 `knowledge_base`，产物为 `dist/feature-assistant-deploy-20261208.zip`）。
+本轮候选包 SHA256：`f7e85a76305c14b00f948d4e7982f83b88f85be4c0b714289763dd0222946e5e`；
+zip 不含真实 env，部署前仍需按实际环境填写密钥与目录配置。
 
 > external 模式需要 `RAG_BASE_URL`（如 `http://192.168.91.101:8009`）与
 > `RAG_RETRIEVAL_TOKEN`；Milvus、BGE-M3 模型与 CUDA torch 都在外部 RAG 主机上，
@@ -185,9 +187,10 @@ bash deploy.sh
 > 0.2.3 起，飞书群必须先通过绑定回调（`FEISHU_PLATFORM_CALLBACK_SECRET`）绑定；
 > 未绑定群只登记 `PENDING` 工单，不创建会话、不回复。已有群升级前需补一次绑定回调。
 >
-> 生产启动会校验 `INTERNAL_SERVICE_TOKEN` 与 `DATABASE_URL`，拒绝空值或 `CHANGE_ME_*`；
-> `AUTH_MODE=jwt` 时还要求真实 `JWT_SECRET` 且 `JWT_ISSUE_ENABLED=false`。
-> 当前代码尚未禁止 production 使用 `dev_header`，该安全策略待决策，公网前必须自行确保网关/JWT。
+> 生产启动会校验 `INTERNAL_SERVICE_TOKEN`、`JWT_SECRET` 与 `DATABASE_URL`，拒绝空值或
+> `CHANGE_ME_*`，且 `JWT_ISSUE_ENABLED=false`；`JWT_SECRET` 在所有环境都不能为空。
+> Web 只接受 Bearer JWT，不存在 `X-User-Id`/固定 dev-user 身份兜底。
+> AI-Service 启动和构建模型时还强制要求真实 `MODEL_API_KEY`、`MODEL_BASE_URL`、`MODEL_NAME`。
 
 版本：Python 3.13 / PostgreSQL 16 / Compose v2；依赖锁定在 `requirements.lock`。
 app 容器启动前自动执行 `alembic upgrade head`；AI-Service 以同一镜像的独立 `ai-service` 容器运行，不执行迁移、不连接数据库。app 的 worker 只能单实例运行。
@@ -216,12 +219,12 @@ python -m alembic revision --autogenerate -m "描述"          # 模型改动后
 
 ### 4.4 接入真实特征知识 RAG
 
-当前主链路是 AI-Service 的 Agent Runtime，不是旧 `AnswerService`。启用步骤：
+当前唯一主链路是 AI-Service 的 Agent Runtime；旧 `AnswerService` 及其 model_client/retrieval 已删除。启用步骤：
 
 1. 在独立的 `knowledge_base` 项目配置 `FEATURE_CHUNKS_COLLECTION`（正式环境不要使用冒烟集合名）、BGE-M3、Milvus 和 `RAG_RETRIEVAL_TOKEN`，用 `feature_knowledge.import_data` 导入表格、代码/SQL 或工单；可先 `--dry-run` 检查列映射与失败行。**本轮新增 `feature_id/display_name/status/feature_key` 字段，必须使用新集合名重建并重导入；旧集合不能原地兼容新代码。**
 2. 启动 knowledge_base 查询服务（`:8009`），确认 `POST /retrieve` 可访问。
 3. 在本项目 `.env`/生产环境配置 `AGENT_SEARCH_KNOWLEDGE_ENABLED=true`、`RAG_BASE_URL`、`RAG_RETRIEVAL_TOKEN`。候选选择 token 复用 `INTERNAL_SERVICE_TOKEN` 派生，默认 10 分钟有效，可用 `FEATURE_SELECTION_TTL_SECONDS` 调整。
-4. 配置 `MODEL_PROVIDER=openai_compatible`、`MODEL_BASE_URL`、`MODEL_API_KEY`、`MODEL_NAME`，重启 AI-Service。模型只生成结构化 claims，最终引用由服务端校验和渲染。
+4. 配置 `MODEL_BASE_URL`、`MODEL_API_KEY`、`MODEL_NAME`，重启 AI-Service。模型只生成结构化 claims，最终引用由服务端校验和渲染；不再有 placeholder 生成兜底。
 
 完整资料格式、列映射、错误码与限制见 [RAG 接入记录](discuss/20261204-feature-knowledge-rag.md)。早期已用独立冒烟集合和脱敏样例验证真实 BGE-M3/Milvus 检索及 qwen-flash + AgentDriver 生成；2026-12-07 真实 Session/PostgreSQL/飞书基础问答已由用户确认跑通。真实内部资料覆盖、L1/L2 持续门禁、L3 端到端与质量评测仍待补；无证据时安全降级，不会断言特征不存在。
 
@@ -256,9 +259,9 @@ dewu-feature-platform-assistant/
 │   ├── services/                  # auth / conversation / run / agent_client / ticket
 │   ├── channels/feishu/           # 事件解析、触发判定、客户端、投递
 │   ├── worker/                    # 轮询执行器（只调用 AI-Service）
-│   └── infrastructure/            # db / model_client / retrieval
+│   └── infrastructure/            # 数据库与模型 provider 装配
 ├── migrations/                    # Alembic revisions
-├── tests/                         # 281 个用例
+├── tests/                         # 单元、集成与离线评测用例
 ├── docker/entrypoint.sh           # 迁移 + 启动
 ├── Dockerfile
 ├── docker-compose.yml
@@ -273,11 +276,8 @@ dewu-feature-platform-assistant/
 
 ## 6. 接口
 
-身份支持三种模式（`AUTH_MODE`）：
-
-- `jwt`（推荐）：`Authorization: Bearer <JWT>`，HS256 校验签名与过期时间，`sub` 作为 user_id；
-- `dev_header`：读取 `X-User-Id`，缺省 `dev-user`（**仅限本地**）；
-- `disabled`：固定使用 `DEV_USER_ID`。
+Web 身份只接受一种方式：`Authorization: Bearer <JWT>`。服务使用 HS256 校验签名与过期时间，
+`sub` 作为 user_id；仅传 `X-User-Id` 返回 401，没有 dev/disabled 分支。
 
 本地联调可先调用 `POST /api/v1/auth/token` 用 `user_id` 换 token（需 `JWT_ISSUE_ENABLED=true`）；生产应由 SSO 用同一 `JWT_SECRET` 签发，并保持签发端点关闭。
 
@@ -344,8 +344,6 @@ $ask = Invoke-RestMethod -Uri http://127.0.0.1:8000/api/v1/chat/messages `
 Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v1/chat/turns/$($ask.turn_id)" `
   -Headers $headers
 ```
-
-`AUTH_MODE=dev_header` 时改用 `X-User-Id` 请求头。
 
 ## 7. 数据模型与状态机
 
@@ -426,23 +424,22 @@ python -m ruff check feature_assistant ai_service tests
 python -m pytest
 ```
 
-测试使用临时 SQLite（仅测试，运行时统一 PostgreSQL）+ 真实 Alembic 迁移建表，不污染运行库。281 个用例覆盖消息幂等、并发重复投递、COLLECTING 合并与原子封口、Turn 输入快照与回复摘要、折叠卡片、引用消息编号、发起人优先 reply、事件时间排序、撤回过滤、转人工暂停与恢复、图片桥接、回执/失败提示/反馈按钮、指标与 trace、会话串行、run attempt 重试、租约回收、有效租约覆盖模型超时、租约耗尽自动转人工、web 作废与并发 latest-wins、结算条件抢占、引用校验、`[S#]` 来源筛选、工单状态机、资源归属、飞书触发与投递、投递 `SENDING` 抢占与崩溃回收、事件同步落库与失败 500、HTTP 加密事件验签解密、作废回答不投递、上下文继承、非文本消息提示、CLOSED 提示、会话生命周期、转人工与双向桥接、失败自动转人工、两段式超时、满意度与卡片权限、长连接事件还原与开关、Alembic 版本校验、项目临时目录固定、迁移一致性、Agent Runtime 契约/Phase/工具授权/Claim 矩阵/事件幂等/`finish_attempt`/HANDOFF outbox。
+测试使用临时 SQLite（仅测试，运行时统一 PostgreSQL）+ 真实 Alembic 迁移建表，不污染运行库。用例覆盖消息幂等、并发重复投递、COLLECTING 合并与原子封口、Turn 输入快照与回复摘要、折叠卡片、引用消息编号、发起人优先 reply、事件时间排序、撤回过滤、转人工暂停与恢复、图片桥接、回执/失败提示/反馈按钮、指标与 trace、会话串行、run attempt 重试、租约回收、有效租约覆盖 Agent 预算、租约耗尽自动转人工、web 作废与并发 latest-wins、结算条件抢占、引用校验、`[S#]` 来源筛选、工单状态机、资源归属、飞书触发与投递、投递 `SENDING` 抢占与崩溃回收、事件同步落库与失败 500、HTTP 加密事件验签解密、作废回答不投递、上下文继承、非文本消息提示、CLOSED 提示、会话生命周期、转人工与双向桥接、失败自动转人工、两段式超时、满意度与卡片权限、长连接事件还原与开关、Alembic 版本校验、项目临时目录固定、迁移一致性、Agent Runtime 契约/Phase/工具授权/Claim 矩阵/事件幂等/`finish_attempt`/HANDOFF outbox，以及权威目录存在性回答。
 
 ## 10. 后续替换点
 
-1. **检索**：[retrieval.py](feature_assistant/infrastructure/retrieval.py) 的 `PlaceholderRetrieval` -> 飞书文档 / 历史工单 / 代码 / SQL 混合检索，每条命中带 `doc_version`。
-2. **模型**：[model_client.py](feature_assistant/infrastructure/model_client.py) 已提供 `OpenAICompatibleChatModel`，配置 `MODEL_PROVIDER=openai_compatible` 即可。
-3. **装配**：[answer_service.py](feature_assistant/services/answer_service.py) 的 `build_answer_service` 按 provider 选择实现。
-4. **身份**：[auth.py](feature_assistant/services/auth.py) 已支持 JWT（HS256）encode/decode 与 dev_header；SSO、角色与资源 ACL 待接入。
-5. **飞书**：流式更新与测试企业联调（HTTP 加密事件已支持，AI 回答已使用卡片）。
-6. **知识源与轨迹**：`knowledge_sources` / `knowledge_documents` / `run_steps` 按需迁移新增。
-7. **执行器**：轮询 worker -> 消息队列；复用 `RunService.claim_next`；Agent 路径用 `finish_attempt`，旧路径保留 `finish`。
+1. **知识检索**：由 AI-Service 的 RAG provider 接入飞书文档 / 历史工单 / 代码 / SQL 混合检索，每条命中必须带稳定版本与合法来源范围。
+2. **模型**：[model_builder.py](ai_service/runtime/model_builder.py) 是唯一结构化生成实现，必须配置真实 OpenAI 兼容模型。
+3. **身份**：[auth.py](feature_assistant/services/auth.py) 仅提供 JWT（HS256）encode/decode；公司 SSO、角色与资源 ACL 待接入。
+4. **飞书**：流式更新与测试企业联调（HTTP 加密事件已支持，AI 回答已使用卡片）。
+5. **知识源与轨迹**：`knowledge_sources` / `knowledge_documents` / `run_steps` 按需迁移新增。
+6. **执行器**：轮询 worker -> 消息队列；复用 `RunService.claim_next` 与 Agent `finish_attempt`。
 
 ## 11. 已知限制
 
 - worker 内嵌、单实例；多副本前需先切队列并补并发约束。
-- 身份支持 `dev_header` / `disabled` / JWT；`dev_header` 信任 `X-User-Id`，仅限受控内网或鉴权网关后，公网暴露前必须切换 JWT/网关。
-- 主链路已接入外部 RAG 与 OpenAI 兼容结构化模型；只有显式使用 `MODEL_PROVIDER=placeholder` 时才不生成事实答案。
+- Web 身份只有 Bearer JWT；SSO、角色与资源 ACL 尚未实现，所有合法 JWT 用户使用同一默认权限码/来源范围。
+- 主链路已接入外部 RAG 与 OpenAI 兼容结构化模型；缺少模型必需配置时 AI-Service 拒绝启动，不提供占位答案兜底。
 - 飞书 HTTP 加密事件已支持：配置 `FEISHU_ENCRYPT_KEY` 后校验签名并解密；长连接模式由 SDK 内置加密。流式更新未实现；未配置应用凭据时回答与卡片停留在 `PENDING`。
 - 交互卡片与基础问答已完成真实租户初步联调；候选/反馈/关单等按钮全场景、非发起人、过期 token 与异常回调仍需逐项验收。
 - 转人工桥接依赖通知卡片发送成功并写入 `handoff_ref`；发送失败时工单已建，但网页消息暂时无法转投。

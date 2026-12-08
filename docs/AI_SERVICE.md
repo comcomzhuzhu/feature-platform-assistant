@@ -61,7 +61,7 @@ AI-Service → Session : http://app:8000/internal/v1/agent/...
 | `runtime/tools.py` | 工具注册、权限/资源策略、超时与错误归一化；RAG/目录适配器 |
 | `retrieval.py` | 外部 Feature RAG HTTP 客户端、响应校验、scope 过滤与 Evidence 转换 |
 | `catalog.py` | 权威特征目录 HTTP 契约；`not_found` 与覆盖不足判定；当前后端为伪接口 |
-| `runtime/model_builder.py` | OpenAI 兼容 Chat Completions 结构化 DraftBuilder / NullDraftBuilder |
+| `runtime/model_builder.py` | 唯一 OpenAI 兼容 Chat Completions 结构化 DraftBuilder；无 placeholder provider |
 | `runtime/sop.py` | SOP 固定模板与“未查询到”提醒渲染；**尚未接入 SOP 检索集合** |
 | `event_sink.py` | 向 Session 批量上报 NDJSON 事件，durable ack 后才返回，有界重试 |
 | `cancellation.py` | 通过 Session 租约端点检查取消/失效；端点不可用时按不可继续执行处理 |
@@ -125,7 +125,9 @@ Session 构造规则：
 若有 `intent.feature_ref` 则前置拼接；不会自动把 history 全部加入检索 query。
 历史主要提供给模型，因此省略式追问可能出现“模型有上下文、检索却缺关键词”。
 
-契约版本：`CONTRACT_VERSION = "2026-12-05"`；所有契约模型 `extra="forbid"`。
+契约版本：`CONTRACT_VERSION = "2026-12-08"`；所有契约模型 `extra="forbid"`。
+2026-12-08 新增 `EvidenceKind.CATALOG_COVERAGE` 与 `Aspect.EXISTENCE`，AI-Service 与
+Session 必须同版本发布；不涉及数据库枚举或迁移。
 `Evidence.observed_at` 统一归一化为 naive UTC，避免 asyncpg 写 timestamp 列时报时区错误。
 
 ## 5. Phase Driver 执行流程
@@ -185,13 +187,24 @@ Phase 转移由 `runtime/phases.py` 校验；`GATHER` 自环与 `REPAIR` 次数�
 
 - 开关：`AGENT_QUERY_FEATURE_ENABLED`，默认 false；
 - 服务身份只读调用，资源策略为 `NONE`；网络与内部 token 负责边界；
-- 仅当问题中存在明确 `feature_ref` 时调用；
-- 可生成 `CATALOG_RECORD` 证据；claims 校验层允许它支撑 `EXISTENCE`，也可用于状态/存储等事实；
-- 但当前**通用 EXISTENCE 生成仍未开放**：真实模型 `_ALLOWED_KINDS` 与 prompt 明确禁止输出
-  `EXISTENCE`，规则路径也没有通用“有没有”答案生成器。目录命中目前主要进入证据集，
-  只有部分固定未找到提醒等路径可用；不能描述为“启用目录即可回答所有存在性问题”；
-- 唯一合法否定：HTTP 200、`resolved=[]`、`coverage.complete=true`、无 missing partitions；
-- 404、其他非 2xx、超时、`complete=false`、覆盖分区缺失均不得解释为“不存在”。
+- 普通问题仅在识别出明确 `feature_ref` 时调用；存在性问题只接受**唯一字段样式** `feature_ref`（如 `user_gender`），且移除该引用后的剩余问句必须通过固定句式或封闭疑问词元/英文单词白名单；合法情态、主语、位置、时间与对象结构可保留，未知中文片段、第二个名称、英文 `and` 连接、额外限定或省略指代均先澄清，不把自然语言片段直接当目录查询名；
+- 目录 scope：Session 下发唯一 `resource_id` 时透传；多个 resource 或 `feature_domains` 无法由该 resolve 契约表达时返回 `CATALOG_SCOPE_UNSUPPORTED` 并降级，不静默忽略；空 scope 才按全局目录服务处理；
+- 存在性意图（“有没有 / 是否存在 / 是否有 / 存在吗/么、还在吗 / 找到或查到 X 吗、能否找到 X / X 找到/查到/找着没有（没） / X 是否已登记、录入或列入、未列入…吗 / X 是否在目录中、在不在目录里 / X 有无 / `Is there X` / `Is X present` / `Is/Isn't X in the catalog` / `X is missing from the catalog` / `Did/Have you find/locate/found X`”等明确问法）在目录查询后于 RAG 和模型之前短路；“哪个/哪些/which … exists”等多对象选择问先固定澄清；“有无单位/上游/接入文档”等属性或使用问法不按字段存在性处理，显式连接词、并列标点、“或/或者”或“文档/属性 + 和/及/与 + 第二存在主句”构成复合方面时先固定澄清并清空不可靠的单名称路由：
+  - 唯一记录 + 完整 coverage + 快照版本：固定“存在”模板，绑定 `CATALOG_RECORD`；
+  - `resolved=[]` + 完整 coverage + 无 missing partitions + 快照版本：固定“不存在”模板，
+    绑定新增的 `CATALOG_COVERAGE` 证据，不伪造特征记录；
+  - 多条记录：CLARIFY，要求补充完整名称/业务域，不任意选择，也不签发 RAG 选择 token；
+  - 未启用、无名称以外的调用失败、超时、覆盖不完整、缺少快照版本：DEGRADED，不调用 RAG/模型补猜；
+- 存在性固定 outcome 走共享 claims 校验与 Session 引用落库，但禁止模型修复；
+  真实模型 `_ALLOWED_KINDS` 与 prompt 仍禁止输出 `EXISTENCE`；
+- 所有 outcome（含 CLARIFY/DEGRADED/DECLINE/HANDOFF）都先过共享校验：非事实结果禁止隐藏
+  draft/evidence；所有 CLARIFY 只能使用服务端固定问题，候选卡片字段必须是有界字符串、
+  受控状态且不得夹带未核实存在结论；普通目录未命中提醒的 `message` 必须与 `similar` 摘要
+  重建的固定模板逐字一致，渲染端不信任自由 `message`，异常诊断类型返回稳定校验错误而非 500；
+- 唯一合法否定：HTTP 200、`resolved=[]`、`coverage.complete=true`、无 missing partitions
+  且存在 `snapshot_version`；404、其他非 2xx、超时、`complete=false`、覆盖分区缺失、
+  快照缺失均不得解释为“不存在”；
+- `CATALOG_COVERAGE` 只允许单独支撑固定否定 `EXISTENCE` claim，不能支撑定义/单位等其他事实。
 
 **当前目录后端是伪接口契约**，路径为 `/api/v1/catalog/features/resolve`，
 真实特征平台字段、鉴权与数据完整性尚待对接。
@@ -208,12 +221,9 @@ Phase 转移由 `runtime/phases.py` 校验；`GATHER` 自环与 `REPAIR` 次数�
 
 ### 7.1 模型装配
 
-`MODEL_PROVIDER` 只有两种值：
-
-| 值 | 行为 |
-| --- | --- |
-| `placeholder`（默认） | `NullDraftBuilder` 返回 `None`；即使有 RAG 证据也以 `NO_STRUCTURED_DRAFT` 降级 |
-| `openai_compatible` | 创建真实 HTTP 客户端，调用 Chat Completions；生产必须配置非空 `MODEL_API_KEY` |
+唯一生成链路是 `OpenAICompatibleStructuredDraftBuilder`，不再有 `MODEL_PROVIDER` 或
+`NullDraftBuilder`。`MODEL_API_KEY`、`MODEL_BASE_URL`、`MODEL_NAME` 均为必需项；
+为空或仍为 `CHANGE_ME` 占位时，AI-Service 校验/构建直接失败。
 
 关键配置：`MODEL_BASE_URL`、`MODEL_NAME`、`AI_MODEL_TIMEOUT_SECONDS`、
 `AI_MODEL_MAX_RESPONSE_BYTES`、`AI_MODEL_JSON_MODE_ENABLED`、
@@ -240,11 +250,44 @@ Phase 转移由 `runtime/phases.py` 校验；`GATHER` 自环与 `REPAIR` 次数�
 - `RAG_CHUNK` 为 `unverified` 时不能作为正式事实引用；
 - `RESTRICTED` 证据不能进入最终回答；
 - 正式证据必须有 `source_version`；
-- `EXISTENCE` claim 只能绑定 `CATALOG_RECORD`，不能由 RAG 或用户输入证明；
+- `EXISTENCE` 只能绑定一条 `CATALOG_RECORD`（肯定）或 `CATALOG_COVERAGE`（否定），
+  两者都必须是 `trust=authoritative` 且 `source_type=PLATFORM_API`；不能混入 RAG/用户输入；
+- 存在性文本必须与服务端模板逐字一致，coverage 必须完整且快照一致；普通 DEFINITION 等
+  非 EXISTENCE claim 不得断言特征是否存在。检查基于移除 `[S1]`/URL、NFKC 与零宽/空白归一化
+  后的实际可见文本；所有 Unicode `Cf` 格式字符（含软连字符、零宽、BOM、不可见数学运算符）
+  先移除，覆盖中英文肯定/否定谓词及“前缀 + 查询/检索/找到/收录/登记/录入 + 结果补语”的
+  保守框架，并覆盖“不在特征目录/没在目录里/未录入/未列入”及 `isn't in/listed in`、
+  `not included in`、`missing from the feature catalog`、`can't/couldn't find`、
+  `has not been listed` 等否定，以及 `is/listed in the catalog`、中文“在特征目录中/
+  在目录里/位于权威特征目录/收录于特征目录”等肯定位置或收录结论；英文常见否定缩约先展开，
+  条件式仅豁免无独立主句的纯条件/固定用法，
+  “则/并且”后的结论、“确认/回答 + 存在结论”以及“检索后发现”等独立主句单独检查，
+  “不存在时间”不命中“时”豁免；能力句必须整体是查询口径/单位等信息的描述，检索过程例外
+  仅限引用/核对等安全后续动作；无具体字段的类属描述、明确不可推断说明和抽象工程问题可放行。
+  该词法规则不是完备语义分类器，真实知识语料的误报/漏报仍需通过评测集验收；
+- 存在性模板的 query_name/snapshot/status 使用安全字符或目录状态枚举；`display_name` 只参与
+  审计绑定，不拼接进用户答案，避免目录自由文本注入额外结论；`resolved.version` 非空时必须是
+  安全 token；非空版本必须与目录 evidence 的 `source_version` 一致，记录无版本时
+  evidence 版本必须等于 coverage 快照（不再接受任意版本）；
+  Driver 另存 `catalog_query.feature_ref/resource_id/as_of`，三键必须存在，claims 校验
+  查询对象与 as_of 的有界 ISO 时间格式；coverage 若回传 resource_id，则按包含 `null` 的
+  精确值与实际唯一 request/intent scope 比较。request as_of 的真实性由 Driver 边界负责，
+  不把它与 coverage 快照时间混同；
+- `resolved` 的名称/别名/状态与 `coverage.missing_partitions` 等诊断 JSON 有显式类型和长度
+  边界，畸形结构返回稳定校验错误，不在 Session 结算中展开不可迭代对象；
+- 引用同样是可见输出：普通证据的 title/snippet/source_id/source_version/url 不得夹带未核实存在结论，
+  URL 先解码并归一化分隔符；VERSION 的 source_version 必须是安全 token；
+  EXISTENCE 目录引用在 renderer 中改为固定标题、空 snippet/URL，Session 按净化后的证据落库；
+  肯定记录 source_id 必须等于唯一 resolved.feature_id 且为安全标识，否定使用固定 coverage ID；
+- Web `RunDetail` 只公开失败 run 的结构化稳定 `error_code` 与白名单 reason/clarification；
+  `diagnostics` 为 `NULL` 或非对象历史/损坏值时先归一为 `{}`，其中的非列表 candidates、
+  非字符串 reason/question 也安全降级，不让公开响应序列化变成 500。原始 `last_error`、
+  校验异常和内部 diagnostics 仅通过内部 trace/运维接口或导出查看；
 - `VERSION` 文本只能陈述所绑定证据版本，不能编造“当前线上版本”；
 - claim kind 与 evidence kind 必须兼容。
 
-首次模型输出/校验失败时，按预算最多修复一次；仍失败则使用稳定错误码降级。
+普通事实回答首次模型输出/校验失败时，按预算最多修复一次；存在性固定模板禁止模型修复。
+仍失败则使用稳定错误码降级，Session 结算校验失败按既有失败流程记录，不保存半可信答案/引用。
 
 ### 7.3 渲染与结算
 
@@ -335,10 +378,9 @@ Authorization: Bearer <INTERNAL_SERVICE_TOKEN>
 | `RAG_RETRIEVAL_CONNECT_TIMEOUT_SECONDS` | 3 |
 | `RAG_TRUST_ENV_PROXY` | false；避免公司代理拦截内网请求 |
 | `RAG_ENV_FILE`、`RAG_MILVUS_URL`、`RAG_BGE_*` | 仅 Windows external RAG 入口使用；共享部署 env 与 Windows GPU 专用配置，详见部署手册 |
-| `AGENT_QUERY_FEATURE_ENABLED` | false；启用 HTTP 目录适配器，不代表真实后端或通用存在性回答已就绪 |
-| `CATALOG_BASE_URL/CATALOG_READ_TOKEN` | 启用目录时必填 |
-| `MODEL_PROVIDER` | `placeholder/openai_compatible` |
-| `MODEL_BASE_URL/MODEL_NAME/MODEL_API_KEY` | OpenAI 兼容模型配置 |
+| `AGENT_QUERY_FEATURE_ENABLED` | false；存在性问答必须启用并配置真实目录，关闭时该意图降级 |
+| `CATALOG_BASE_URL/CATALOG_READ_TOKEN` | 启用目录时必填；快照版本由 coverage 返回 |
+| `MODEL_BASE_URL/MODEL_NAME/MODEL_API_KEY` | 必需的 OpenAI 兼容模型配置 |
 | `AI_MODEL_TIMEOUT_SECONDS` | 15 |
 | `LOG_LEVEL` | INFO；app 与 AI-Service 共用 |
 
@@ -349,8 +391,9 @@ domain/resource/source type scope；修改后需重建/重建容器使 env 生�
 
 1. 意图为规则分类，暂无多轮 query 改写；合并消息噪声与省略指代可能影响召回；
 2. 群聊按 `chat_id` 共享会话/历史，不按 `thread_root` 拆分；是否改线程级待产品决策；
-3. 权威目录是伪接口，真实平台对接、完整 coverage 与用户级 ACL 尚未完成；通用 EXISTENCE
-   答案生成也未开放（模型白名单/prompt 禁止），仅有证据契约和局部固定提醒；
+3. 权威目录仍是待联调的 HTTP 契约，真实平台字段、完整 coverage、稳定 snapshot_version
+   与用户级 ACL 尚未验证；存在性固定生成已实现，但不能据此宣称线上目录回答已验收；
+   存在性首轮只接受唯一字段样式引用，中文名/省略指代/多名称需用户补充 `feature_ref`，尚未实现中文名到唯一 ID 的独立解析或多轮改写；
 4. SOP 只有固定模板与未找到提醒，独立 SOP 集合、检索与正式内容尚未接入；
 5. `FEATURE_GAP`、`FEATURE_CHANGE` 与自动需求/开发工作流未开放；
 6. 不存在“RAG 无命中即特征不存在”的结论，也没有完整知识源登记/增量同步；

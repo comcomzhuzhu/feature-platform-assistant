@@ -129,10 +129,12 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
   → 工单群空闲单卡扫描（`ReminderService`）→ 领取 QUEUED attempt（CAS + 租约；同会话已有 RUNNING 则跳过）。
 - 成功：写回答消息（web `SENT`，飞书 `PENDING` 待渠道发送）+ citations，run `SUCCEEDED`，turn `COMPLETED`。
 - 失败：run `FAILED`；`attempt_no < max_attempts` 时新建下一次 run（`available_at` 退避），否则 turn `FAILED`。
-- 生成后校验：空回答、引用不在本次检索结果中 → 抛错，按失败流程处理。
+- 生成后校验：AI-Service 返回 Draft/claims/evidence，Session 结算前再次执行共享校验；
+  非法结果转 DEGRADED，不落半可信回答。
 - 早期「模型与检索均为占位、citations 恒空」的结论已过时：当前由独立 AI-Service 调用
-  外部 RAG 与 OpenAI 兼容模型，证据经 claim 校验后写入 citations；只有显式配置
-  `MODEL_PROVIDER=placeholder` 时才不生成事实答案。详见 §1.9–§1.12。
+  外部 RAG 与唯一 OpenAI 兼容结构化模型，证据经 claim 校验后写入 citations；
+  模型必需配置缺失时拒绝启动，placeholder provider 与旧 AnswerService 均已删除。
+  详见 §1.9–§1.13 与 `docs/AI_SERVICE.md`。
 
 ### 1.6 API 与安全边界
 
@@ -145,8 +147,8 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
 - 另提供会话列表/详情、轮次详情、工单列表/详情（只读、只展示 BOUND）；全部校验资源归属（跨用户 404）。
 - `POST /api/v1/internal/feishu/ticket-groups/bind`：特征平台机器人建群回调，服务间 HMAC 签名
   （`X-Service-Name/Timestamp/Nonce/Signature`，默认 300 秒偏差、600 秒 nonce 去重）。
-- 身份支持 `dev_header`、`disabled` 与 JWT（HS256）；生产模板默认 `jwt`，真实 SSO 尚未对接。
-- `dev_header` 信任 `X-User-Id`，仅限受控内网/鉴权网关后；公网直接暴露前必须切换 JWT 或网关鉴权。
+- Web 身份只接受 Bearer JWT（HS256）；`AUTH_MODE`、`DEV_USER_ID`、`dev_header`、`disabled`
+  与 `X-User-Id` 身份分支已删除，空 `JWT_SECRET` 时应用拒绝启动；真实 SSO 尚未对接。
 - CORS 使用显式 `CORSMiddleware` 导入与配置，已用预检请求验证。
 
 ### 1.7 早期参考项目缺陷规避（模型 v2 已不沿用其结构）
@@ -154,7 +156,7 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
 - CORS：中间件已正确导入并注册。
 - 鉴权：缺失身份返回 401，不存在「无角色要求却恒 403」的逻辑。
 - 初始化：建表交给 Alembic，启动只做 schema 检查，不 `drop_all`；缺表时快速失败并提示迁移。
-- AI 结果：必须经 `schemas.AssistantReply` 校验后才落库，不传裸 dict。
+- AI 结果：当前必须经 Agent 契约与 claims/evidence 校验后才落库，不传裸 dict；早期 `AssistantReply` 主链路已删除。
 - 数据模型：v2 已完全重做，不再参考该项目的会话/轮次表结构。
 
 ### 1.8 已做过的验证（2026-11-26）
@@ -194,7 +196,7 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
 - 新增 `channels/feishu`：事件回调（URL 校验、@ 触发、追问窗口、`message_id` 幂等）、
   `FeishuClient` 回复、`DeliveryService` 投递与退避重试。
 - 新增会话生命周期接口（ACTIVE/RESOLVED/CLOSED）与关闭时取消未执行轮次。
-- `MODEL_PROVIDER=openai_compatible` 可接 OpenAI 兼容接口（需 `MODEL_API_KEY`）。
+- 当时可通过 `MODEL_PROVIDER=openai_compatible` 接 OpenAI 兼容接口（需 `MODEL_API_KEY`）；该 provider 开关已在 2026-12-08 删除，当前只保留真实模型唯一链路。
 - `python -m pytest`：**35 passed**；迁移 `upgrade -> downgrade base -> upgrade` 与 `alembic check` 通过。
 
 **2026-11-26 第 5 轮（混合触发）：**
@@ -358,7 +360,7 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
 **2026-11-28 第 22 轮（缺陷审查修复）：**
 
 - 版本号升到 **0.2.3**；镜像 tag 同步为 `dewu-feature-platform-assistant:0.2.3`。
-- 执行租约改为 `max(RUN_LEASE_SECONDS, MODEL_TIMEOUT_SECONDS + 30)`，模型超时内不会被误回收。
+- 当时执行租约改为 `max(RUN_LEASE_SECONDS, MODEL_TIMEOUT_SECONDS + 30)`；2026-12-08 起 Session 旧 `MODEL_TIMEOUT_SECONDS` 已删除，当前公式为 `max(RUN_LEASE_SECONDS, AGENT_RUN_BUDGET_SECONDS + 30)`。
 - 投递重构：抢占与状态回写用短事务，飞书 HTTP 调用不占用数据库连接；`SENDING` 最后一次崩溃
   在租约到期后置 `FAILED`。
 - web latest-wins：`finish` 与 `supersede/cancel` 都用条件 UPDATE 抢占 `RUNNING`，旧执行不再覆盖已作废轮次。
@@ -413,7 +415,7 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
 - 生产启动拒绝空值/`CHANGE_ME_*` 的 `INTERNAL_SERVICE_TOKEN`、`JWT_SECRET`、`DATABASE_URL`，并强制 `JWT_ISSUE_ENABLED=false`；`list_events` 仍是内部读取，用户投影白名单待后续。
 - 证据门禁：`Evidence` 含 `source_type/visibility`；事实 claim 必须有稳定 `source_version`，`RESTRICTED` 不进入回答；Session 注入 `permission_codes`/`allowed_source_types`，`citations` 按证据元数据落库，不再用 `UNVERSIONED`/固定 `INTERNAL`。
 - 开关：`AGENT_HANDOFF_ENABLED=false`、`AGENT_SEARCH_KNOWLEDGE_ENABLED=false`；`search_knowledge` disabled 时 Driver 稳定返回 DEGRADED。
-- 未接入真实结构化模型/RAG，也未做生产端到端验证；`EXISTENCE`、`FEATURE_GAP`、`FEATURE_CHANGE` 在 MVP 拒绝。
+- 当时未接入真实结构化模型/RAG，也未做生产端到端验证；`EXISTENCE`、`FEATURE_GAP`、`FEATURE_CHANGE` 在 MVP 拒绝。该历史状态已被后续真实 RAG/模型与 2026-12-08 确定性 EXISTENCE 路径取代；`FEATURE_GAP/FEATURE_CHANGE` 仍拒绝。
 
 ### 1.10 特征消歧与失败评测候选（2026-12-05）
 
@@ -436,8 +438,7 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
 - 根 `deploy.sh` 改为全链路：校验 `.env.production` → external 模式只构建 app/ai-service 并检查
   外部 RAG `/health`；builtin 模式构建 feature-rag 并校验 Milvus/BGE；随后启动并校验版本。
   `PG_DATA_DIR` 默认沿用 `/opt/feature-assistant/pgdata`。
-- 新增根 `verify.sh`：RAG `/retrieve` → Web 提问 → 轮询回答；按 `RAG_MODE` 选择外部 URL 或本机 8009；
-  使用 `X-User-Id`，仅适合 `AUTH_MODE=dev_header`。
+- 当时新增根 `verify.sh`：RAG `/retrieve` → Web 提问 → 轮询回答；按 `RAG_MODE` 选择外部 URL 或本机 8009；当时使用 `X-User-Id`。该身份方式已在 2026-12-08 改为 Bearer JWT，以本文当前 §1.13 和脚本为准。
 - `.env.production.example` 新增 `INTERNAL_SERVICE_TOKEN`、`RAG_MODE`、外部 RAG/Milvus/BGE、
   `PG_DATA_DIR`、`KB_LOG_DIR` 等配置；缺项或占位值时 `deploy.sh` 直接失败并列出。
 - 打包与 Shell 语法已校验；`ruff` 全绿，当时沙箱外 `pytest` **449 passed**。
@@ -541,9 +542,9 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
    - 基础飞书问答已在真实环境跑通；仍需覆盖：bot1/bot2 同主体与两侧 `chat_id` 一致性、
      消息/卡片事件的 `union_id`、全部按钮、权限异常、群生命周期和跨线程语义。
 
-10. **信任边界（2026-12-05 Qoder 评审，待决策；未改代码）**
-    - 事件入口 fail-open：明文事件不做签名校验、`FEISHU_VERIFICATION_TOKEN` 为空即跳过校验；生产校验不要求 token/encrypt key，也不拒绝 `auth_mode=dev_header`。是否改为 fail-closed（要求 token 或 encrypt key 至少其一、长连接模式不挂 HTTP 事件路由）需拍板。
-    - 工单只读接口在 `dev_header` 下「填入目标 union_id 即可列出其已绑定工单」；是否收紧为仅 `owner_user_id` 或要求网关/JWT 映射需拍板。
+10. **信任边界（2026-12-05 Qoder 评审；2026-12-08 已移除 dev_header，其余待决策）**
+    - 事件入口 fail-open：明文事件不做签名校验、`FEISHU_VERIFICATION_TOKEN` 为空即跳过校验；生产校验仍不要求飞书 token/encrypt key。是否改为 fail-closed（要求 token 或 encrypt key 至少其一、长连接模式不挂 HTTP 事件路由）需拍板。原“不拒绝 `auth_mode=dev_header`”问题已随该身份分支整体删除。
+    - 工单只读接口此前在 `dev_header` 下可按目标 union_id 查询；现在统一受 JWT owner 归属约束，是否允许值班同学跨 owner 读取仍需角色/ACL 决策。
     - `POST /api/v1/chat/messages` 接受 `channel=feishu_group` + 自报 `sender_ref/sender_union_id`，知道 `chat_id` 即可向已绑定工单群会话写消息并触发 run；拒绝非 web 渠道 / 要求 owner / 仅网关限制三选一需拍板（会改接口语义与现有测试）。
     - `is_conversation_owner` 回退不对称：会话有 union 而事件无 union 时静默回退 open_id；是否收紧需确认对旧事件与历史会话的影响。
     - 依据：`review/20261205-qoder-union-identity-and-disambiguation-review.md` 与 `discuss/20261205-qoder-review-remediation.md` §5。
@@ -572,7 +573,7 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
       （Windows PowerShell 5.1 按 ANSI 读临时脚本，中文会破坏引号）；② 内网 RAG 必须绕过代理
       （`check_retrieval.py` 显式禁用 `ProxyHandler`，否则全部 502）；③ 解释器用仓库变量
       `PYTHON_EXE` 指定，避免 `python` 命中 Microsoft Store 占位 stub。
-    - 评测剩余 P0：`last_smoke_report.json` 仍是旧产物、无 `version_lock`，需用 `smoke_retrieval.py` 重跑。
+    - 当时评测剩余 P0：`last_smoke_report.json` 仍是旧产物、无 `version_lock`，需用 `smoke_retrieval.py` 重跑；后续是否已补齐以 `docs/DESIGN.md` §14 和最新报告为准。
     - 评测 P1：实现 L1 指标聚合（Recall@k、过滤正确率、歧义正确率）；积累 50–100 条真实脱敏
       样本并人工标注；建 L3 端到端录制回放评测；KB 支持 `source_type=SOP` 后建 L4 评测。
     - 依据：`discuss/20261207-observability-review-and-spec.md`、
@@ -612,6 +613,8 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
       因沙箱限制，新增 DB 流程测试用内存 SQLite 而非 Alembic，完整数量不能与旧 281 直接相加宣称全量通过。
     - 2026-12-05 沙箱外完整 `pytest`：420 passed / 0 failed（含 Qoder 整改新增回归）。
     - 2026-12-07 沙箱外完整 `pytest`：451 passed（`observed_at` 修复记录）。
+    - 2026-12-08 沙箱外完整 `pytest`：**745 passed / 0 failed**（真实 Alembic 迁移建表，约 64 秒；
+      含 D4 存在性问答、JWT-only 身份与 E1–E5 发布资产回归）。
     - 剩余：多进程并发争抢、飞书卡片全场景和 PostgreSQL 专项回归（含绑定 `FOR UPDATE` 与导出查询计划）。
 13. **并发约束**：同一用户 ACTIVE 会话唯一、提交幂等键，随模型 v2 落地。
 14. **会话生命周期**：关闭/超时策略随 ConversationStatus ACTIVE/RESOLVED/CLOSED 落地。
@@ -637,9 +640,8 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
 | --- | --- | --- | --- |
 | `ai_service/runtime/model_builder.py` | 当前主生成链路：OpenAI 兼容结构化 DraftBuilder | 按实际模型服务调 prompt/超时/错误分类/输出合格率 | 输出 `AnswerDraft`，经 evidence/claim 校验，不使用自由回答 |
 | `ai_service/retrieval.py` + 外部 Feature RAG | 当前主检索链路：HTTP RAG、scope/status/version/trust 过滤 | 提升 query 构造、召回与真实知识覆盖 | 证据必须有稳定版本与合法来源；无命中不能推出不存在 |
-| `feature_assistant/infrastructure/model_client.py`、`retrieval.py`、`services/answer_service.py` | 旧 AnswerService 路径：仅 placeholder retrieval；真实 ChatModel 仍可配置，但 worker 主链路已不走这里 | 若无调用方则后续删除，不再作为主链路扩展 | 不要误把旧 `AnswerService` 当成当前 AI-Service 编排入口 |
 | `feature_assistant/common/settings.py` 与 `ai_service/settings.py` | 双端共享同名环境变量、各自类型化配置 | 新增配置同步两个模板与部署文档 | 生产密钥 fail-closed；AI-Service 不读数据库 |
-| `feature_assistant/services/auth.py`、`routers/auth.py` | 已支持 dev_header/disabled/JWT HS256；生产模板默认 jwt，SSO 签发未对接 | 公司 SSO/网关身份，补角色与资源 ACL | 路由层依赖 `CurrentUser`；dev_header 不得直接暴露公网 |
+| `feature_assistant/services/auth.py`、`routers/auth.py` | 仅 JWT HS256；非生产可开测试签发，生产必须关闭；SSO 未对接 | 公司 SSO/受控签发方，补角色与资源 ACL | 路由层依赖 `CurrentUser`；不存在 X-User-Id/dev 身份回退 |
 | `feature_assistant/infrastructure/db.py`（`init_db`） | schema 存在性 + `alembic_version` 与 head 一致性检查，不做建表 | 如需更细的列/索引校验可扩展 | 启动失败信息必须保留迁移指令 |
 | `feature_assistant/worker/run_worker.py`（`RunWorker`，约 L20） | 单进程轮询 + 调用独立 AI-Service | 队列消费者 | 复用 `RunService.claim_next` / `finish_attempt` |
 | `feature_assistant/models/models.py` | 模型 v2（6 表 + 部分唯一索引）已落库 | run_steps、知识源登记表按需迁移新增 | 不为未使用功能预建表 |
@@ -668,7 +670,7 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
 - `/api/v1/metrics` 与 `/metrics` 均需内部 token；指标为进程内计数，单实例、重启清零，多实例不聚合。Prometheus 可选叠加层尚未实测，无告警/看板。
 - web 会话行锁依赖一次 UPDATE 获取写锁；pytest 的 SQLite 为单写，跨会话高并发仍可能 `database is locked`（已设 5 秒 busy timeout）；运行时 PostgreSQL 不受此项限制。
 - 投递 `SENDING` 租约固定 2 分钟；发送超过该时长会被重新领取并可能重复发送一次（至少一次）。
-- 非转人工线程里的图片/文件只回复「暂不支持」；转人工线程以 `[图片]/[文件]` 占位桥接。`CLOSED` 为终态不可重开；群会话按 `chat_id` 复用，关单后同一工单群的新线程也不能重新提问，重开策略待产品决策。
+- 非转人工线程里的图片/文件只回复「暂不支持」；转人工线程以 `[图片]/[文件]` 占位桥接。`CLOSED` 为终态不可重开；群会话按 `chat_id` 复用，关单后同一工单群的新线程也不能重新提问，提示新建工单群或联系值班；重开策略待后续产品决策。
 - owner 免 @ 依赖敏感权限 `im:message.group_msg`；不再需要群白名单。没有绑定工单的群只登记 PENDING，
   否则会对所有群的首条非 @ 消息创建会话。
 - 事件入口二选一：默认 HTTP 回调需公网 Request URL；`FEISHU_LONG_CONNECTION_ENABLED=true`
@@ -680,8 +682,8 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
 - RAG 检索 query 只用本轮 `merged_question` 和显式 `feature_ref`，不会自动利用历史改写 query；
   追问中的省略表达可能召回不足。是否增加受控 query 改写需结合真实失败样本评估。
 - 无 RAG 命中只代表当前资料未能核实；`coverage.complete=false`，不能据此断言特征不存在。
-  存在性结论需要权威目录与完整 coverage；通用 EXISTENCE 答案生成当前未开放，不能认为启用
-  `query_feature` 后就能回答所有“有没有”。
+  存在性结论只走权威目录固定模板：唯一记录或完整空结果 + 快照版本；多候选澄清，
+  目录失败/覆盖不足/快照缺失/未启用均降级，不调用 RAG 或模型补猜。真实后端尚未联调。
 - 工单分类为独立枚举；早期占位回答逻辑已被 AI-Service 的确定性降级/claims 渲染取代。
 - 已有 `.github/workflows/ci.yml`（ruff + pytest + L2）与 `eval-l1.yml`（自托管 `kb-milvus` runner）；
   工作流尚未在真实 GitHub Actions 执行，L1 runner/变量未验证，不能把配置文件存在当成 CI 已通过。
@@ -704,7 +706,6 @@ feature_assistant/models/models.py           6 张表（模型 v2）
 feature_assistant/models/enums.py            渠道/消息/轮次/执行/工单/知识源枚举
 feature_assistant/services/conversation_service.py  入站消息、COLLECTING 合并、web 作废、查询
 feature_assistant/services/run_service.py    收集窗口关闭、租约回收、attempt 领取、结算
-feature_assistant/services/answer_service.py 旧 AnswerService 路径（非当前 worker 主链路）
 feature_assistant/agent/execution.py          当前 AgentRequest 组装（history/inputs/principal/scope/deadline）
 feature_assistant/services/ticket_service.py 工单只读查询（只展示 BOUND）
 feature_assistant/services/ticket_group_service.py 工单群 PENDING 收敛、回调绑定、关单
@@ -721,8 +722,6 @@ feature_assistant/routers/channels.py        飞书事件回调入口
 feature_assistant/routers/internal_feishu.py 工单群绑定回调（服务间 HMAC）
 feature_assistant/infrastructure/db.py       引擎、会话、启动 schema 检查
 ai_service/                                  当前独立执行服务（详见 docs/AI_SERVICE.md）
-feature_assistant/infrastructure/model_client.py  旧 AnswerService 模型客户端（非主链路）
-feature_assistant/infrastructure/retrieval.py     旧 AnswerService 检索占位（非主链路）
 alembic.ini                                  迁移配置（保持 ASCII）
 migrations/env.py                            迁移环境（读取 settings.database_url）
 migrations/versions/52d84575eeb7_initial_schema_v2_six_tables.py  模型 v2 初始 revision
@@ -743,7 +742,6 @@ tests/test_ticket_group_binding.py           待绑定收敛 / 回调鉴权 / �
 tests/test_feishu_events.py                  飞书事件 / 无绑定闸门 / owner 免 @ / 幂等
 tests/test_delivery.py                       出站投递成功 / 失败退避
 tests/test_conversation_lifecycle.py         会话状态流转 / 关闭取消
-tests/test_model_provider.py                 模型 provider 装配
 tests/test_ownership.py                      资源归属校验
 tests/test_schema_migration.py               迁移与模型一致性 / 启动检查
 tests/test_handoff_csat_reminder.py          转人工桥接 / 空闲单卡 / 工单群关单 / 卡片权限

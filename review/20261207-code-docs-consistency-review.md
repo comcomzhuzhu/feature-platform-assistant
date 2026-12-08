@@ -196,3 +196,36 @@
 - 对 `README.md`、`AGENTS.md`、`docs/*.md` 做了内部链接检查；结果通过。
 - 未运行全量 pytest（本轮无代码变更）；历史最新实测为 473 passed，需以部署/CI 后续实跑为准。
 - 本报告不包含真实 chat_id、open_id、union_id、token、API key 或生产连接串。
+
+## 8. 2026-12-08 处理结果（追加，不改写以上原始发现）
+
+用户已逐项裁决，实施记录见
+[20261208-fallback-removal-existence-and-review-fixes.md](../discuss/20261208-fallback-removal-existence-and-review-fixes.md)。
+
+| 项 | 状态 | 处理与剩余验收 |
+| --- | --- | --- |
+| D1 身份/模型兜底 | 已修复 | 仅保留 JWT，删除 `AUTH_MODE/DEV_USER_ID/dev_header/disabled` 与 X-User-Id 分支；空 secret 启动拒绝。删除 `MODEL_PROVIDER/NullDraftBuilder`，模型三项必需；旧 AnswerService/model_client/retrieval 已删。 |
+| D2 CLOSED | 已按“保持现状”处理 | 状态机不变；API/飞书提示统一为新建工单群或联系值班，不再提示新线程重问。自动重开/同群新会话仍未实现，也不在本次范围。 |
+| D3 日志 | 已按“允许受控内部运维 ID”处理 | DESIGN/AGENTS 明确允许内部日志记录 `chat_id/open_id/union_id`，禁止 token/密钥/完整问题正文；公开文档、review、评测、错误响应与导出仍不得含真实值。 |
+| D4 EXISTENCE | 已实现确定性主路径，真实后端待联调 | 规则识别名称；先查目录并在 RAG/模型前短路；唯一记录/完整空结果 + coverage + 快照走固定模板，多候选澄清，失败/覆盖不足/快照缺失/未启用降级。新增 `CATALOG_COVERAGE` 证据与 `PLATFORM_API` 来源，无数据库迁移。真实目录与线上效果未验证。 |
+| D5 旧 AnswerService | 已删除 | 删除前核对生产调用；worker 仅经 AI-Service HTTP 客户端。共享 API schema 保留。 |
+| E1 发布包 | 已修复并构建 | zip 含 Prometheus、CI、评测资产，无真实 env；SHA256 见变更记录。未执行 Docker compose config/镜像构建。 |
+| E2 verify.sh | 已修复 | 两个脚本支持 `VERIFY_BEARER_TOKEN/VERIFY_TOKEN_FILE`，不再发送 X-User-Id；手册说明生产不为验收开启签发。无 bash，未执行 `bash -n`。 |
+| E3 指标 | 已修复口径 | `runs_failed/runs_retried` 保持 channel，不增加高基数 error_code；成功结算口径与 queue_seconds 已写入 DESIGN，并有标签回归。 |
+| E4 restart/recreate | 已修复 | 手册明确 restart 不重读 env，force-recreate 读 env 但不编译代码，代码变更需 build。 |
+| E5 CI Python | 已修复 | Ruff/Pytest/L2 覆盖 3.12 与 3.13；GitHub Actions 尚未实际运行。 |
+
+**验证边界**：Ruff、相关离线 Driver/claims/配置/部署测试、内存 SQLite 结算和共享内存
+SQLite 引导下的 API/worker 回归已执行。正常 Alembic 文件库 pytest 仍受沙箱
+`no such table: main.conversations` 阻断；迁移一致性、Alembic 版本检查、Windows 打包/
+临时目录清理、真实 PostgreSQL/Milvus/飞书/目录与 Docker/GitHub Actions 仍需在对应环境补验。
+因此本段不把“全量测试全绿”或“线上存在性问答通过”作为结论。
+
+### 2026-12-08 R3/R4 后追加
+
+独立 R3/R4 又发现多名称与中英文存在谓词绕过、模板绑定不全、scope 被忽略、非事实 outcome
+隐藏 draft/evidence 等问题；实施方已分别物化为 I-8–I-13 并修复。R4 后自查另发现普通澄清与
+`CATALOG_NOT_FOUND` 自由 message 可绕过存在结论门禁，已作为 I-14 修复。最终口径、定向测试
+与新候选包 SHA256 以变更记录第 9 节和
+[I-14 任务记录](../.trae/specs/remove-fallbacks-existence-cleanup/tasks.md) 为准；这些修复仍待 R5
+独立复核，不提前改判原始审查结论。

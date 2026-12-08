@@ -1,6 +1,6 @@
 # 文档索引（CODE GUIDE）
 
-> 更新时间：2026-12-07
+> 更新时间：2026-12-08
 > 本文件只做索引，不记录功能细节。规范见 [AGENTS.md](../AGENTS.md)。
 > `docs/` 只放与当前真实代码对应的文档；历史变更与调研放 `discuss/`，只追加不改写。
 
@@ -13,6 +13,7 @@
 | [AI_SERVICE.md](AI_SERVICE.md) | 现行 | AI-Service 当前态设计：服务边界、execute/health/metrics、AgentRequest/Outcome、Phase Driver、工具、RAG/目录、模型/claims、事件诊断、配置与限制 |
 | [DESIGN.md](DESIGN.md) | 现行 | 总体设计 v3：分阶段范围、整体架构、飞书交互协议、功能流程、数据表、状态机、可观测规范（§13）、评测规范（§14）、参考实现、路线 |
 | [HANDOFF.md](HANDOFF.md) | 现行 | 交接：已定结论、待办、后续替换点、已知坑、关键文件索引 |
+| [agent-runtime-selection.md](agent-runtime-selection.md) | 现行 | Agent 运行时选型规范：ReAct / Plan-and-Execute / 状态机 / 图框架 / Temporal 的判据与决策清单；本项目现状（自研 Phase FSM）与不选 ReAct 的理由；换框架的可观测触发条件 |
 | [CODE_GUIDE.md](CODE_GUIDE.md) | 现行 | 本索引 |
 
 ## 2. 设计与调研（现行依据）
@@ -43,6 +44,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261208-fallback-removal-existence-and-review-fixes.md](../discuss/20261208-fallback-removal-existence-and-review-fixes.md) | 删除 dev_header/disabled 与 placeholder/旧 AnswerService；CLOSED 归档提示和内部运维 ID 日志边界；权威目录完整 coverage + 固定 EXISTENCE 回答；E1–E5 部署/验收/指标/CI 整改；含契约变化、无迁移说明与未闭环实测限制 |
 | [20261207-code-docs-consistency-review.md](../discuss/20261207-code-docs-consistency-review.md) | 代码↔文档一致性审查：修正上下文/claims/校验/指标/CI/CLOSED 等过时描述；完整报告见 `review/20261207-code-docs-consistency-review.md`，列出生产安全、关单重开、日志脱敏、EXISTENCE、旧 AnswerService 去留等待决策项 |
 | [FEATURES.md](FEATURES.md) / [AI_SERVICE.md](AI_SERVICE.md) | 2026-12-07 纯文档整理：新增功能地图与 AI-Service 当前态设计，汇总部署、日志、诊断、修复及历史功能入口；无服务代码或数据契约变更 |
 | [20261207-metrics-prometheus-integration.md](../discuss/20261207-metrics-prometheus-integration.md) | 指标对接时序库：Session 与 AI-Service 各自新增 `GET /metrics`（Prometheus text exposition，内部 token 保护）、计数器导出 `_total`、数值样本导出 `_count`/`_sum`、min/max 与比率不导出；新增 `ai_service/metrics.py` 与模型调用埋点（`model_calls`/`model_call_seconds`/`model_tokens`）；新增 `deploy/prometheus/prometheus.yml` 与可选叠加层 `docker-compose.prometheus.yml`；473 passed，真实抓取未实测 |

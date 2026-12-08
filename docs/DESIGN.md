@@ -69,10 +69,10 @@
 └──────────┬─────────────────────────────────────────┘
            │ POST /api/v1/chat/messages（channel, external_message_id, question）
            ▼
-routers ── dependencies ── services（auth / conversation / run / answer / ticket）
+routers ── dependencies ── services（auth / conversation / run / agent_client / ticket）
            │                        │
            ▼                        ▼
-   models（会话/消息/轮次/执行/工单/知识/引用）   infrastructure（db / retrieval / model_client）
+   models（会话/消息/轮次/执行/工单/知识/引用）   infrastructure（db；模型/RAG 适配器在 AI-Service）
            │                        │
            ▼                        ▼
    DB: PostgreSQL(Alembic)    worker: claim(QUEUED+available_at)
@@ -363,8 +363,8 @@ AI-Service HttpRagRetrieval ← /retrieve（名称直查 + 混合召回 + scope�
 
 ```text
 当前主链路：AnswerDraft → Pydantic 结构校验 → claim/evidence 兼容与版本/可见性/trust 校验
-  →（预算内一次修复）→ 确定性 renderer；失败输出 DEGRADED，不落半可信回答。
-旧 AnswerService：AssistantReply → 引用 ⊆ 本次检索 + 非空校验（非 worker 主链路）。
+  →（普通事实回答预算内一次修复；存在性固定回答禁止模型修复）→ 确定性 renderer；
+  失败输出 DEGRADED，不落半可信回答。旧 AnswerService 已删除。
 grounded/置信度、自动拒答转工单入口仍待拍板，不是当前已实现步骤。
 ```
 
@@ -611,6 +611,9 @@ Agent 执行在独立 AI-Service 中完成（`ai_service/`）：
 - 事件端点限制单行 64 KiB、单批 100 条与总字节上限；固定事件 payload 做必需字段校验，`list_events` 仅内部使用，用户投影白名单待后续任务。
 - 2026-12-05 起增加 `VALIDATION_FINISHED`、`MODEL_CALL_FINISHED`、`RAG_RETRIEVAL_FINISHED`：分别记录校验 FAIL/REPAIRED/DEGRADED、模型调用耗时/usage/版本，以及 RAG 上游数/过滤原因/coverage/候选摘要。候选只保留来源定位、score、disposition、snippet 字符数和哈希，不保存完整未引用正文。
 - 内部排障接口 `GET /internal/v1/agent/diagnostics?run_id=...|trace_id=...` 复用 `INTERNAL_SERVICE_TOKEN`，只读聚合跨 attempt 事件、repair、claims/citations、最终答案与 digest；历史空 `runs.trace_id` 以 `turn_id` 兼容。它不是普通用户接口，也不代表 admin 角色或用户级 ACL。
+- 普通用户 `RunDetail` 只暴露稳定错误码、白名单澄清/原因与安全候选；`diagnostics` 为 `NULL` 或 list/标量等非对象值时公开层归一为 `{}`，非列表 candidates 按空列表处理，避免历史脏数据导致响应 500 或泄露内部原文。
+- 特征选择核对与飞书澄清卡同样通过共享 `candidate_dicts_from_diagnostics` 读取历史 JSON：非对象 diagnostics、非列表 candidates、非 dict 元素均跳过；飞书卡片只渲染含 `feature_key` 与 `selection_token` 的完整候选，坏数据不得导致选择请求或投递 500。
+- 内部诊断的 `RunEvent.payload` 仅接受 dict，非对象历史/损坏值投影为 `{}`；转人工 outbox 与飞书 `raw_payload` 读取同样先验 mapping。评测导出只从 list 类型的 `coverage.missing_partitions` 读取有界标量，畸形对象/嵌套结构跳过，避免中断历史样本导出。
 - AI-Service 通过 ContextVar 和 `X-Trace-ID/X-Run-ID/X-Turn-ID/X-Attempt-No` 向 RAG/模型传播 attempt 上下文。当前仍无 OTel/Prometheus、跨服务聚合告警和质量评测看板；`/api/v1/metrics` 仍是单实例进程内指标。
 - 2026-12-07 起 `LOG_LEVEL` 同时控制 Session/app 与 AI-Service 日志；关键文本日志覆盖问题入队、Session→AI HTTP、`agent_start/intent/feature_resolution`、`rag_http_*`/`rag_call`、`model_call`、`claim_validation`、`degraded` 错误码和最终结算。日志只记 id、计数、状态、错误码与耗时，不记完整问题正文或密钥。Windows external RAG 入口可用 `RAG_ENV_FILE` 共享部署 env 中的集合/token 等配置，Windows 专用 `RAG_MILVUS_URL`/`RAG_BGE_*` 与 Linux builtin 值分离。
 
@@ -623,8 +626,8 @@ Agent 执行在独立 AI-Service 中完成（`ai_service/`）：
 
 当前主链路为 `AgentRequest(question, history, inputs, feature_selection, scope)` →
 AI-Service `SearchKnowledgeInput(query, filters, feature_key, resource_id)` →
-`ToolResult.evidence + citations` → `AnswerDraft` → claim 校验。旧
-`RetrievalProvider.search` / `ChatModel.answer` 仅保留给测试和旧 AnswerService 路径。
+`ToolResult.evidence + citations` → `AnswerDraft` → claim 校验。Session 不再保留
+旧 `RetrievalProvider` / `ChatModel` / `AnswerService` 实现；RAG 与模型端口均在 AI-Service。
 
 `AgentRequest.feature_selection` 只含 Session 已验证的 `feature_key/resource_id/status/source_turn_id/selection_ref`，不含用户 token。模型返回必须经 Pydantic 与证据矩阵校验；引用落 citations 表并保留快照。
 
@@ -654,15 +657,21 @@ history 改写 query；因此历史主要影响模型生成，不必然改善省
 
 当前主链路为 `AnswerDraft` Pydantic 结构校验 → claim/evidence id 存在性与类型兼容 →
 source_version/visibility/trust 校验 → 版本文本等专项校验 → 确定性 renderer。
+所有 outcome 都执行共享校验：CLARIFY/DEGRADED 等非事实结果不得携带隐藏 draft/evidence，
+澄清问题与 `CATALOG_NOT_FOUND` 可见文案也不能绕过存在结论门禁或使用自由结论。
+存在谓词检查基于移除引用标记/URL、NFKC 与零宽/空白归一化后的实际可见文本；所有澄清只能
+使用固定问题，候选卡片字段同样受类型/长度与存在结论约束；目录 resolved/coverage 诊断 JSON
+必须满足显式类型与长度边界，模板快照/名称/状态不得自由注入；引用标题、source_id、摘要、URL、版本同样
+经过存在语义与安全 token 校验，EXISTENCE 引用使用固定展示元数据。畸形结构按稳定校验失败
+结算而非抛出未捕获类型异常。
 首次失败可在预算内修复一次，仍失败则返回稳定错误码的 DEGRADED，不保存半可信答案。
 grounded/置信度模型与自动转工单策略尚未实现；旧 `AnswerService` 的“引用 ⊆ 本次检索 +
-非空”校验仅保留在非主链路旧代码中。
+非空”校验已随旧链路删除，不再作为兼容入口。
 
 ## 8. 安全与身份
 
-- web（Phase 2）：已支持 JWT（HS256）身份识别：`Authorization: Bearer <token>`，校验签名与 `exp`，`sub` 作为 user_id；本地可由 `POST /api/v1/auth/token` 签发，生产由 SSO 签发。
-- 角色（算法/运营/产品/值班/管理员）与资源级 ACL 尚未实现；`AUTH_MODE=jwt` 不做角色限制，所有用户使用同一默认权限码/来源范围。
-- `AUTH_MODE=dev_header` 仅限本地；生产应使用 `jwt` 或置于已鉴权网关后。
+- web：唯一身份入口为 JWT（HS256）：`Authorization: Bearer <token>`，校验签名与 `exp`，`sub` 作为 user_id；本地可由 `POST /api/v1/auth/token` 签发，生产由 SSO 或受控测试签发方提供。仅传 `X-User-Id` 返回 401，不存在 dev/disabled 分支。
+- 角色（算法/运营/产品/值班/管理员）与资源级 ACL 尚未实现；JWT 不做角色限制，所有合法用户使用同一默认权限码/来源范围。
 - 生产启动 fail-closed：`INTERNAL_SERVICE_TOKEN`/`JWT_SECRET`/`DATABASE_URL` 为空或含 `CHANGE_ME` 时拒绝启动，且 `JWT_ISSUE_ENABLED` 必须为 false。
 - 飞书（Phase 1）：使用 open_id/union_id 识别与映射；群内权限由飞书群控制。
   **当前代码尚未校验 `tenant_key`**；HTTP 入口依赖 verification token（配置时）与
@@ -713,7 +722,7 @@ grounded/置信度模型与自动转工单策略尚未实现；旧 `AnswerServic
 | 指标与 trace | `/api/v1/metrics` 计数/时延/比率；`/api/v1/chat/traces/{message_id}` 追溯 turn → run |
 | 长连接 | SDK 消息/撤回事件还原为 webhook 结构；未启用或缺应用凭证时不启动连接 |
 | 审查修复 | 有效租约、租约耗尽转人工、结算条件抢占、SENDING 崩溃回收、加密事件验签解密、Alembic 版本校验 |
-| 模型装配 | placeholder 与 openai_compatible（缺 key 报错） |
+| 模型装配 | 唯一 OpenAI 兼容结构化模型；`MODEL_API_KEY/BASE_URL/NAME` 必需，无 placeholder |
 | 临时目录 | 项目根目录启动时固定到 `qoder/tmp`，环境变量与实际临时文件落点一致 |
 | 迁移 | Alembic 升级后表/列/部分唯一索引与模型一致 |
 
@@ -732,7 +741,7 @@ grounded/置信度模型与自动转工单策略尚未实现；旧 `AnswerServic
 - web 会话行锁依赖一次 UPDATE 获取写锁；pytest 的临时 SQLite 为单写，跨会话高并发仍可能 `database is locked`（已设 5 秒 busy timeout）；运行时 PostgreSQL 不受此项限制；
 - 投递 `SENDING` 租约固定 2 分钟，发送超过该时长会被重新领取并可能重复发送一次（至少一次）；
   最后一次发送中进程崩溃时，租约到期后统一置 `FAILED`，不会永久卡在 `SENDING`；
-- 执行租约取 `max(RUN_LEASE_SECONDS, MODEL_TIMEOUT_SECONDS + 30)`，模型超时内不会被误判过期；
+- 执行租约取 `max(RUN_LEASE_SECONDS, AGENT_RUN_BUDGET_SECONDS + 30)`，覆盖 Agent 整体预算与结算余量；
 - 投递的飞书 HTTP 调用在数据库事务之外执行，抢占与状态回写各用短事务；
 - 启动时校验 `alembic_version` 与迁移 head 一致，落后会拒绝启动并提示 `alembic upgrade head`；
 - 非转人工线程里的图片/文件只回复「暂不支持」；转人工线程以 `[图片]/[文件]` 占位桥接，
@@ -744,8 +753,9 @@ grounded/置信度模型与自动转工单策略尚未实现；旧 `AnswerServic
 - 指标为进程内计数，单实例、重启清零；已加内部 token 鉴权与有界维度，Session 与 AI-Service
   均提供 Prometheus `/metrics`；可选 Prometheus 叠加层尚未在真实环境验证，无告警/Grafana 看板，
   RAG/目录调用也尚无独立指标；
-- `CLOSED` 为终态不可重开；群会话按 `chat_id` 复用，因此同一工单群的新线程也不能重新提问，
-  当前需新工单群或另行设计“关单后重开/新建轮次”策略（待产品决策）；
+- `CLOSED` 为终态不可重开；群会话按 `chat_id` 复用，因此同一工单群的新线程也不能重新提问。
+  用户可见提示统一为“会话已关闭归档，请新建工单群或联系值班同学”；是否另行设计关单后
+  重开/新建轮次属于后续产品决策，当前不自动重开；
 - 值班同学读取会话的权限未实现（当前 API 严格按 owner 校验）；
 - 无聚合指标看板、完整评测平台、信任层、限流、审计；已有 run 诊断 API 和失败轨迹 PENDING 评测候选导出，尚无真实 50–100 条人工标注集；
   CI 已接入 ruff + pytest + L2 目录评测，L1 检索门禁需自托管 runner；
@@ -804,7 +814,7 @@ CSAT 时机、两段式超时与转人工桥接的源码级依据见
 | --- | --- | --- | --- | --- |
 | 事件 | `run_events` 表 | 单次 run 内部发生了什么、哪条校验拦截、修复是否成功 | 与 run 同生命周期 | 高频遥测、完整 prompt/响应正文 |
 | 指标 | 进程内聚合 → 可选 Prometheus 抓取（`GET /metrics`） | 计数、成功率、总耗时/平均值与退化趋势；当前无 histogram 分位数 | 部署 Prometheus 后可跨重启；否则仅进程内 | 携带用户/会话标识 |
-| 日志 | 标准输出 / 日志平台 | 上下文与异常栈 | 短期 | token、密钥、完整证据正文、用户隐私 |
+| 日志 | 受控标准输出 / 内部日志平台 | 上下文、运维 ID 与异常栈 | 短期、限制访问 | token、密钥、完整问题/prompt/证据正文；公开导出仍脱敏 |
 
 硬约束：**能在指标里回答的问题不要写事件；能在事件里回答的问题不要写日志。**
 新增观测点先判定属于哪一类，再选载体。
@@ -831,9 +841,12 @@ CSAT 时机、两段式超时与转人工桥接的源码级依据见
 1. **命名**：`<domain>_<action>_<unit?>`，全小写 snake_case。计数统一用**过去分词**
    （`runs_succeeded`、`events_received`）；时延统一用**秒**并带 `_seconds` 后缀。
    禁止在名字里编码维度。
-2. **必备维度**：run 相关指标必须可按 `channel`（`feishu` / `web`）与 `outcome_type` 分组；
-   模型相关必须可按 `model` 与 `prompt_version` 分组。维度基数必须**有界**（枚举），
-   禁止把 `run_id` / `turn_id` / `trace_id` / 用户标识放进维度。
+2. **维度按事件阶段确定**：`runs_succeeded` 等已产生 `AgentOutcome` 的指标使用
+   `channel`（`feishu` / `web`）+ `outcome_type`；`runs_failed` / `runs_retried`
+   在执行失败或重试时可能没有 outcome，只使用 `channel`，不伪造 `outcome_type`，
+   也不把自由文本 `error_code` 变成高基数标签。模型相关按 `model` 与
+   `prompt_version` 分组。维度基数必须**有界**，禁止把 `run_id` / `turn_id` /
+   `trace_id` / `chat_id` / 用户标识放进维度。
 3. **持久化**：进程内聚合只作**导出源**，不作长期查询源；可选 Prometheus 叠加层抓取
    `GET /metrics` 承接跨重启趋势，未部署时重启清零。替换时保持 `snapshot()` 字段兼容。
 4. **派生比率**：`snapshot()` 中的 `*_rate` 属派生值，禁止再被 `incr`；比率必须能由原始计数器重算。
@@ -867,7 +880,7 @@ reset() -> None
 
 | 指标 | 维度 |
 | --- | --- |
-| `turns_created` / `collect_seconds` / `queue_seconds` / `runs_failed` / `runs_retried` / `handoffs_created` / `csat_submitted` / `csat_score` | `channel` |
+| `turns_created` / `collect_seconds` / `queue_seconds` / `runs_failed` / `runs_retried` / `handoffs_created` / `csat_submitted` / `csat_score` | `channel`；`queue_seconds` 在 `claim_next` 成功领取时记录为 `now - turn.created_at`，不含 AI 执行时长 |
 | `runs_succeeded` / `generate_seconds` | `channel` + `outcome_type` + `model` + `prompt_version` |
 | `delivery_*` / `events_*` / `feishu_ack_seconds` | `channel`（飞书模块恒为 `feishu`） |
 | `handoff_outbox_*` | 无维度（outbox 内部处理，不属 run 生命周期） |
@@ -925,10 +938,14 @@ AI-Service 侧指标（`ai_service/metrics.py`，不依赖 Session 侧任何模�
 
 ### 13.4 脱敏与隐私
 
-- 禁止写入事件/日志/指标：API key、`Authorization`、完整 prompt、模型原始响应正文、
-  完整未引用 snippet、open_id / union_id / 群 id。
-- 候选与证据只保留摘要：标识、来源类型、标题、版本、trust、visibility、处置原因、
-  snippet 字符数与 SHA-256 前 16 位。
+- **受控内部服务日志**允许记录 `chat_id` / `open_id` / `union_id`，仅限工单定位、
+  投递对账与排障，访问权限跟随内部日志平台；不得据此把这些 ID 写入公开文档、review、
+  评测样本、对外错误响应或公开导出。`run_id` / `turn_id` / `trace_id` 可用于内部关联，
+  但仍禁止作为指标标签。
+- 禁止写入事件/日志/指标：API key、`Authorization`、内部服务 token、JWT、
+  完整 prompt/问题正文、模型原始响应正文、完整未引用 snippet。
+- 候选与证据的事件/导出只保留摘要：来源定位、来源类型、标题、版本、trust、visibility、
+  处置原因、snippet 字符数与 SHA-256 前 16 位；公开导出继续对用户/群/会话标识脱敏。
 - `Run.diagnostics` 中的签名 token 在**任何**对外出口都必须掩码；
   `run_diagnostics._mask_selection_tokens` 是唯一实现，新增出口必须复用。
 
