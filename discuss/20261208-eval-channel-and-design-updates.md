@@ -98,3 +98,17 @@
   单条命中 → 固定「存在」；空结果 + 完整覆盖 → 固定否定；多条 → `CLARIFY` 返回全部候选。
   中文否定的 `catalog-coverage` 证据 `source_id` 改为 ASCII 摘要，避免中文 ID 被校验拒绝。
   定向回归：意图/claims/Driver/目录编排/L2 共 289 passed。
+
+### 6.2 一键评测脚本（2026-12-08）
+
+`datasets/scripts/run_eval_suite.py`：
+
+- 读 `gold_qa.jsonl`（仅 LABELED/VERIFIED），每题独立 eval session；
+- 先跑历史轮次并等终态，再提交本轮；粘性多消息连续提交，由服务端合并；
+- 轮询 turn 终态 → `GET /internal/v1/agent/diagnostics?trace_id=<turn_id>` 拉诊断；
+- 计算 Recall@5（RAG 事件 candidates 前 5）、引用合法率、引用正确率、
+  结构性无依据率、P50/P95（`turn.created_at → answer.created_at`）；
+- `--dry-run` 可离线校验提交计划；阈值参数 `--min-recall` / `--min-citation-correct` /
+  `--max-p95`。
+- 本机无 Session/AI-Service，仅完成 dry-run：33 条（定义 22、歧义 3、粘性 4、越界 4）；
+  实跑需在自托管 runner 或部署环境执行，且 worker 必须运行。

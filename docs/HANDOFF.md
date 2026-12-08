@@ -516,6 +516,9 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
 - 中文/口语名称已可进入权威目录（2026-12-08）：`intent.py` 提取有界中文名称，
   单条命中走固定「存在」、空结果走否定、多条返回 `CLARIFY` 并列出全部变体候选；
   代词/泛称/多名称仍澄清。中文否定的 `catalog-coverage` 证据使用 ASCII 摘要作为 `source_id`。
+- 一键评测 `datasets/scripts/run_eval_suite.py` 已实现：接口驱动提交/轮询/诊断，
+  计算 Recall@5、引用合法率/正确率、结构性无依据率与 P50/P95；支持 `--dry-run`。
+  本机无服务，仅验证 dry-run（33 条）；实跑需 worker 运行且评测环境不配飞书凭据。
 - 设计：`docs/EVAL_SYSTEM.md` §4、§6；变更记录
   [20261208-eval-channel-and-design-updates.md](../discuss/20261208-eval-channel-and-design-updates.md)。
 

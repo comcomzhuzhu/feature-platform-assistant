@@ -332,30 +332,49 @@ question, event_time, external_message_id=client_message_id)` 并调用
 ## 8. 一键评测
 
 ```powershell
+# 只看提交计划，不访问服务
+.\.venv\Scripts\python.exe datasets\scripts\run_eval_suite.py --dry-run
+
+# 实跑（内部 token；评测环境不要配置飞书凭据）
 .\.venv\Scripts\python.exe datasets\scripts\run_eval_suite.py `
   --base-url http://127.0.0.1:8000 `
   --internal-token $env:INTERNAL_SERVICE_TOKEN `
-  --suite gold `
-  --report datasets\expected\last_eval_suite.json
+  --report datasets\expected\last_eval_suite.json `
+  --timeout 120 --poll 1
 ```
 
-- 步骤：读金标 → 建 eval session → 逐题提交（含 history/multi）→ 轮询终态（超时 60s）→ 拉诊断 → 计算指标 → 写报告。
+- 步骤：读 `gold_qa.jsonl`（仅 LABELED/VERIFIED）→ 每题独立 eval session →
+  先跑历史轮次并等终态 → 提交本轮（粘性多消息连续提交）→ 轮询终态 →
+  `GET /internal/v1/agent/diagnostics?trace_id=<turn_id>` 拉诊断 → 计算指标 → 写报告。
+- 实测限制：本地无 Session/AI-Service 时只能 `--dry-run`；实跑需在自托管 runner
+  或部署环境执行，且 worker 必须运行（否则 COLLECTING 不会封口）。
 - 报告结构：
 
 ```json
 {
   "generated_at": "...",
+  "run_id": "eval...",
   "version_lock": {"contract_version", "prompt_version", "model", "collection", "source_version"},
-  "recall": {"at_5": 0.0, "at_1": 0.0, "mrr": 0.0, "by_group": {}, "denominator": 0},
-  "citation": {"legal_rate": 1.0, "correct_rate": 0.0, "denominator": 0, "failures": []},
-  "unsupported": {"structural_rate": 0.0, "field_rate": 0.0, "semantic_rate": null},
-  "sticky": {"merge_correct_rate": 0.0, "history_inherit_rate": 0.0, "wrong_inherit_rate": 0.0},
-  "latency": {"p50": 0.0, "p95": 0.0, "source": "histogram_estimate", "buckets": [], "samples": 0},
-  "failures": [{"id": "G012", "reason": "..."}]
+  "summary": {
+    "total": 33, "answered": 0,
+    "recall_at_5": null, "recall_denominator": 0,
+    "citation_legal_rate": null, "citation_correct_rate": null,
+    "unsupported_structural_rate": null,
+    "latency_p50": null, "latency_p95": null, "latency_samples": 0
+  },
+  "cases": [{"id": "G001", "group": "single_definition", "status": "SUCCEEDED",
+             "outcome_type": "ANSWER", "recall_at_5": true, "claims": 1,
+             "citation_legal": true, "citation_correct": 1.0,
+             "unsupported_structural": 0.0, "latency_seconds": 3.2}]
 }
 ```
 
-- 退出码：0 全部达标；1 有指标不达标；2 配置/连接错误。
+- 指标口径：Recall@5 用 `RAG_RETRIEVAL_FINISHED.payload.candidates`（最多 5 条）；
+  引用合法率要求每条事实 claim 有证据且 `source_id/doc_version` 非空；
+  引用正确率按 `source_id/title` 是否包含金标特征名或 ID 判定；P95 用
+  `turn.created_at → answer.created_at` 的服务端时间戳，样本 <3 时只报最大值。
+- 退出码：0 全部通过；1 有 ERROR 或指标低于 `--min-recall` / `--min-citation-correct` /
+  `--max-p95`；2 配置/连接错误。
 
 ## 9. 门禁与阈值
 
