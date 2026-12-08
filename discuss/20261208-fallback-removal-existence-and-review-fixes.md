@@ -590,3 +590,19 @@ Alembic 迁移建表，约 64 秒），此前“正常 pytest 受沙箱 DDL 阻�
 `f7e85a76305c14b00f948d4e7982f83b88f85be4c0b714289763dd0222946e5e`；
 217 文件，约 526 KiB；与工作区逐字节比对 0 mismatch（DEPLOY.md 与 knowledge_base
 来自外部目录，属预期外置文件），CRC 正常。
+
+## 25. 分批提交与真实 CI 实跑
+
+按功能代码 / 测试 / 文档分三批提交：
+
+- `9b03c48` 唯一 JWT/模型链路、目录存在性问答与发布资产闭环（42 文件）；
+- `250be7e` 测试覆盖目录存在性、JWT 唯一身份与畸形诊断防护（39 文件）；
+- `8272106` 文档与规格同步：存在性问答、发布资产与收敛约定（13 文件）。
+
+`8272106` 推送 `main` 后 GitHub Actions 实跑结果（2026-12-08）：
+
+- [CI run 48004960145](https://github.com/comcomzhuzhu/feature-platform-assistant/actions/runs/48004960145)
+  `completed/success`：Ruff、Pytest、L2 权威目录评测三个 job × Python 3.12/3.13 共六个
+  matrix 组合全部 success；JWT-only 身份改造与 3.12+3.13 matrix 已在真实 Actions 验证。
+- [L1 run 48004960188](https://github.com/comcomzhuzhu/feature-platform-assistant/actions/runs/48004960188)
+  `completed/success`：自托管 runner 的检索断言评测通过。

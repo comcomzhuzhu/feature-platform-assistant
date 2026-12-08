@@ -686,7 +686,10 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
   目录失败/覆盖不足/快照缺失/未启用均降级，不调用 RAG 或模型补猜。真实后端尚未联调。
 - 工单分类为独立枚举；早期占位回答逻辑已被 AI-Service 的确定性降级/claims 渲染取代。
 - 已有 `.github/workflows/ci.yml`（ruff + pytest + L2）与 `eval-l1.yml`（自托管 `kb-milvus` runner）；
-  工作流尚未在真实 GitHub Actions 执行，L1 runner/变量未验证，不能把配置文件存在当成 CI 已通过。
+  2026-12-08 提交 `8272106` 推送后实跑通过：CI 六个 matrix 组合（Ruff/Pytest/L2 × Python 3.12/3.13）
+  全绿，L1 检索评测在自托管 runner 上 success，见
+  [CI run 48004960145](https://github.com/comcomzhuzhu/feature-platform-assistant/actions/runs/48004960145)、
+  [L1 run 48004960188](https://github.com/comcomzhuzhu/feature-platform-assistant/actions/runs/48004960188)。
 
 ## 5. 关键文件索引
 
