@@ -14,6 +14,9 @@
 | [DESIGN.md](DESIGN.md) | 现行 | 总体设计 v3：分阶段范围、整体架构、飞书交互协议、功能流程、数据表、状态机、可观测规范（§13）、评测规范（§14）、参考实现、路线 |
 | [HANDOFF.md](HANDOFF.md) | 现行 | 交接：已定结论、待办、后续替换点、已知坑、关键文件索引 |
 | [agent-runtime-selection.md](agent-runtime-selection.md) | 现行 | Agent 运行时选型规范：ReAct / Plan-and-Execute / 状态机 / 图框架 / Temporal 的判据与决策清单；本项目现状（自研 Phase FSM）与不选 ReAct 的理由；换框架的可观测触发条件 |
+| [EVAL_SYSTEM.md](EVAL_SYSTEM.md) | 设计待开发 | 接口驱动评测：内部评测端点（免工单绑定、抑制出站）、粘性多消息与历史继承、金标生成脚本、Recall@5/引用正确率/无依据率/P95、一键评测与阈值门禁 |
+| [OBSERVABILITY_FRONTEND.md](OBSERVABILITY_FRONTEND.md) | 设计待开发 | 前端两页：用户会话页与可观测流水线页（11 节点、状态与原因码）、pipeline 视图接口与指标统计 |
+| [MODEL_HARDENING.md](MODEL_HARDENING.md) | 设计待开发 | 同供应商模型 fallback、字符估算上下文预算、字段级 claim 检查与单位别名表 |
 | [CODE_GUIDE.md](CODE_GUIDE.md) | 现行 | 本索引 |
 
 ## 2. 设计与调研（现行依据）

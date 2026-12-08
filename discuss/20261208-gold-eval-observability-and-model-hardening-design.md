@@ -1,8 +1,13 @@
-# 2026-12-08 金标评测、可观测/评测系统与模型加固设计（待评审）
+# 2026-12-08 金标评测、可观测/评测系统与模型加固设计（已裁决）
 
-> 类型：设计提案；**未改服务代码、迁移、配置或部署脚本**。
-> 范围：金标问答集与质量指标、可观测/评测系统、模型 fallback、上下文预算、字段级 claim 检查。
-> 口径基准：`docs/DESIGN.md` §7.3、§13、§14；`docs/AI_SERVICE.md` §7–§9。
+> **本文已被取代**：2026-12-08 用户裁决后，落地设计拆分到
+> [docs/EVAL_SYSTEM.md](../docs/EVAL_SYSTEM.md)、[docs/OBSERVABILITY_FRONTEND.md](../docs/OBSERVABILITY_FRONTEND.md)、
+> [docs/MODEL_HARDENING.md](../docs/MODEL_HARDENING.md)。本文保留作决策过程记录，
+> 实现口径以三份 docs 文档为准。
+> 裁决：金标题由生成脚本按特征设计；引用正确率进阻塞门禁；P95 从 `ask` 受理算；
+> fallback 不跨供应商；上下文预算用字符估算；单位别名近似等价；
+> 评测从后台 HTTP 接口发起，不启动飞书机器人。
+
 
 ## 1. 结论先行
 
