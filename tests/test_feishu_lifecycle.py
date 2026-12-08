@@ -19,18 +19,11 @@ from feature_assistant.common import metrics
 from feature_assistant.common.settings import get_settings
 from feature_assistant.common.utils import utcnow
 from feature_assistant.infrastructure.db import SessionFactory
-from feature_assistant.infrastructure.retrieval import PlaceholderRetrieval
 from feature_assistant.models.models import Conversation, Message, Ticket, Turn
-from feature_assistant.schemas import AssistantReply
-from feature_assistant.services.answer_service import AnswerService
 from feature_assistant.services.run_service import RunService
 from feature_assistant.worker.run_worker import RunWorker
-from tests.fake_agent_service import FakeAgentServiceClient
-
-
-class _FailingChatModel:
-    async def answer(self, *, question, history, citations, inputs=None) -> AssistantReply:
-        raise RuntimeError("model unavailable")
+from tests.fake_agent_service import FakeAgentServiceClient, unavailable_failure
+from tests.auth_helpers import auth_headers
 
 
 class _CardSender:
@@ -47,8 +40,11 @@ class _CardSender:
 
 def _failing_worker() -> RunWorker:
     settings = get_settings()
-    service = AnswerService(PlaceholderRetrieval(), _FailingChatModel())
-    return RunWorker(SessionFactory, settings, FakeAgentServiceClient(service))
+    return RunWorker(
+        SessionFactory,
+        settings,
+        FakeAgentServiceClient(failure=unavailable_failure()),
+    )
 
 
 def _event(
@@ -189,7 +185,7 @@ async def test_add_reaction_sends_typing_emoji_type(monkeypatch) -> None:
 
 async def _get_turn(client: AsyncClient, turn_id: str) -> dict:
     response = await client.get(
-        f"/api/v1/chat/turns/{turn_id}", headers={"X-User-Id": "algo-a"}
+        f"/api/v1/chat/turns/{turn_id}", headers=auth_headers("algo-a")
     )
     assert response.status_code == 200, response.text
     return response.json()
@@ -235,7 +231,7 @@ async def test_image_relays_to_handoff_thread(client: AsyncClient, ask) -> None:
     await client.post(
         f"/api/v1/chat/conversations/{asked['conversation_id']}/handoff",
         json={},
-        headers={"X-User-Id": "algo-a"},
+        headers=auth_headers("algo-a"),
     )
     async with SessionFactory() as session:
         conversation = await session.get(Conversation, asked["conversation_id"])
@@ -578,7 +574,7 @@ async def test_trace_endpoint(client: AsyncClient, ingest, close_due) -> None:
     assert await close_due() == 1
 
     response = await client.get(
-        "/api/v1/chat/traces/om_trace_1", headers={"X-User-Id": "algo-a"}
+        "/api/v1/chat/traces/om_trace_1", headers=auth_headers("algo-a")
     )
     assert response.status_code == 200, response.text
     trace = response.json()

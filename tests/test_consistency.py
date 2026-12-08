@@ -8,18 +8,11 @@ from sqlalchemy import select
 from feature_assistant.channels.feishu.delivery import DeliveryService
 from feature_assistant.common.settings import get_settings
 from feature_assistant.infrastructure.db import SessionFactory
-from feature_assistant.infrastructure.retrieval import PlaceholderRetrieval
 from feature_assistant.models.models import Conversation, Message, Ticket
-from feature_assistant.schemas import AssistantReply
-from feature_assistant.services.answer_service import AnswerService
 from feature_assistant.services.run_service import RunService
 from feature_assistant.worker.run_worker import RunWorker
-from tests.fake_agent_service import FakeAgentServiceClient
-
-
-class _FailingChatModel:
-    async def answer(self, *, question, history, citations, inputs=None) -> AssistantReply:
-        raise RuntimeError("model unavailable")
+from tests.fake_agent_service import FakeAgentServiceClient, unavailable_failure
+from tests.auth_helpers import auth_headers
 
 
 class _FakeSender:
@@ -32,13 +25,16 @@ class _FakeSender:
 
 def _failing_worker() -> RunWorker:
     settings = get_settings().model_copy(update={"agent_handoff_enabled": True})
-    service = AnswerService(PlaceholderRetrieval(), _FailingChatModel())
-    return RunWorker(SessionFactory, settings, FakeAgentServiceClient(service))
+    return RunWorker(
+        SessionFactory,
+        settings,
+        FakeAgentServiceClient(failure=unavailable_failure()),
+    )
 
 
 async def _get_turn(client: AsyncClient, turn_id: str) -> dict:
     response = await client.get(
-        f"/api/v1/chat/turns/{turn_id}", headers={"X-User-Id": "algo-a"}
+        f"/api/v1/chat/turns/{turn_id}", headers=auth_headers("algo-a")
     )
     assert response.status_code == 200, response.text
     return response.json()

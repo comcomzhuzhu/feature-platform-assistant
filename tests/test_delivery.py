@@ -14,6 +14,7 @@ from feature_assistant.common.utils import utcnow
 from feature_assistant.infrastructure.db import SessionFactory
 from feature_assistant.models.models import Conversation, Message, Turn
 from feature_assistant.worker.run_worker import RunWorker
+from tests.auth_helpers import auth_headers
 
 
 class _FakeSender:
@@ -36,7 +37,7 @@ class _FakeSender:
 
 async def _get_turn(client: AsyncClient, turn_id: str) -> dict:
     response = await client.get(
-        f"/api/v1/chat/turns/{turn_id}", headers={"X-User-Id": "algo-a"}
+        f"/api/v1/chat/turns/{turn_id}", headers=auth_headers("algo-a")
     )
     assert response.status_code == 200, response.text
     return response.json()

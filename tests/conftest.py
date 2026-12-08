@@ -26,7 +26,8 @@ atexit.register(shutil.rmtree, _TMP_DIR, True)
 
 os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{(_TMP_DIR / 'test.db').as_posix()}"
 os.environ["WORKER_ENABLED"] = "false"
-os.environ["AUTH_MODE"] = "dev_header"
+os.environ["JWT_SECRET"] = "test-jwt-secret-with-at-least-32-characters"
+os.environ["JWT_ISSUE_ENABLED"] = "true"
 os.environ["MAX_ATTEMPTS"] = "2"
 os.environ["RETRY_DELAY_SECONDS"] = "0"
 os.environ["GROUP_COLLECT_SECONDS"] = "30"
@@ -47,16 +48,15 @@ from feature_assistant.common.utils import utcnow  # noqa: E402
 from feature_assistant.infrastructure.db import SessionFactory, engine  # noqa: E402
 from feature_assistant.models import Base  # noqa: E402
 from feature_assistant.models.models import Run  # noqa: E402
-from feature_assistant.schemas import AssistantReply  # noqa: E402
 from feature_assistant.schemas.agent_runtime import (  # noqa: E402
     ExecutionFailure,
     IntentResult,
     ReplyType,
     AgentOutcome,
 )
-from feature_assistant.services.answer_service import build_answer_service  # noqa: E402
 from feature_assistant.services.run_service import ClaimedRun, RunService  # noqa: E402
 from feature_assistant.worker.run_worker import RunWorker  # noqa: E402
+from tests.auth_helpers import auth_headers  # noqa: E402
 from tests.fake_agent_service import FakeAgentServiceClient  # noqa: E402
 
 
@@ -91,7 +91,7 @@ async def ask(client: AsyncClient) -> Callable[..., Awaitable[dict]]:
         response = await client.post(
             "/api/v1/chat/messages",
             json=payload,
-            headers={"X-User-Id": user_id},
+            headers=auth_headers(user_id),
         )
         assert response.status_code == 202, response.text
         return response.json()
@@ -152,7 +152,7 @@ async def ingest(
         response = await client.post(
             "/api/v1/chat/messages",
             json=payload,
-            headers={"X-User-Id": user_id},
+            headers=auth_headers(user_id),
         )
         assert response.status_code == 202, response.text
         return response.json()
@@ -166,7 +166,7 @@ async def worker() -> RunWorker:
     return RunWorker(
         SessionFactory,
         settings,
-        FakeAgentServiceClient(build_answer_service(settings)),
+        FakeAgentServiceClient(),
     )
 
 
@@ -206,7 +206,7 @@ async def finish() -> Callable[..., Awaitable[None]]:
     """测试便捷结算：用 AgentOutcome/ExecutionFailure 调用唯一的 finish_attempt。"""
 
     async def _finish(
-        run_id: str, reply: AssistantReply | None, error: str | None = None
+        run_id: str, reply: object | None, error: str | None = None
     ) -> None:
         async with SessionFactory() as session:
             run = await session.get(Run, run_id)
@@ -233,7 +233,7 @@ async def finish() -> Callable[..., Awaitable[None]]:
                     intent=IntentResult(
                         task_intent="knowledge_qa", confidence=0.0, provenance="rule"
                     ),
-                    diagnostics={"message": reply.answer},
+                    diagnostics={"message": getattr(reply, "answer", str(reply))},
                 ),
             )
 

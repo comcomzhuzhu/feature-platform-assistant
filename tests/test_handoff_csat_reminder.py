@@ -13,6 +13,7 @@ from feature_assistant.infrastructure.db import SessionFactory
 from feature_assistant.models.models import Conversation, Message, Ticket
 from feature_assistant.services.reminder_service import ReminderService
 from feature_assistant.worker.run_worker import RunWorker
+from tests.auth_helpers import auth_headers
 
 
 async def _conversation(conversation_id: str) -> Conversation:
@@ -92,7 +93,7 @@ async def test_web_handoff_creates_ticket_and_pauses_ai(client: AsyncClient, ask
     response = await client.post(
         f"/api/v1/chat/conversations/{conversation_id}/handoff",
         json={"reason": "口径需要人工确认", "category": "FEATURE_DEFINITION"},
-        headers={"X-User-Id": "algo-a"},
+        headers=auth_headers("algo-a"),
     )
     assert response.status_code == 201, response.text
     payload = response.json()
@@ -117,7 +118,7 @@ async def test_web_handoff_creates_ticket_and_pauses_ai(client: AsyncClient, ask
     blocked = await client.post(
         "/api/v1/chat/messages",
         json={"question": "再问一句", "conversation_id": conversation_id},
-        headers={"X-User-Id": "algo-a"},
+        headers=auth_headers("algo-a"),
     )
     assert blocked.status_code == 409
 
@@ -128,12 +129,12 @@ async def test_web_handoff_twice_returns_same_ticket(client: AsyncClient, ask) -
     first = await client.post(
         f"/api/v1/chat/conversations/{conversation_id}/handoff",
         json={},
-        headers={"X-User-Id": "algo-a"},
+        headers=auth_headers("algo-a"),
     )
     second = await client.post(
         f"/api/v1/chat/conversations/{conversation_id}/handoff",
         json={},
-        headers={"X-User-Id": "algo-a"},
+        headers=auth_headers("algo-a"),
     )
     assert first.status_code == 201 and second.status_code == 201
     assert first.json()["ticket_id"] == second.json()["ticket_id"]
@@ -145,14 +146,14 @@ async def test_bridge_web_message_to_feishu_thread(client: AsyncClient, ask) -> 
     await client.post(
         f"/api/v1/chat/conversations/{conversation_id}/handoff",
         json={},
-        headers={"X-User-Id": "algo-a"},
+        headers=auth_headers("algo-a"),
     )
     await _set_handoff_ref(conversation_id, "chat_order:om_root")
 
     response = await client.post(
         f"/api/v1/chat/conversations/{conversation_id}/messages",
         json={"content": "补充：我查的是离线表"},
-        headers={"X-User-Id": "algo-a"},
+        headers=auth_headers("algo-a"),
     )
     assert response.status_code == 201, response.text
     message = response.json()
@@ -173,7 +174,7 @@ async def test_bridge_group_reply_to_web(client: AsyncClient, ask) -> None:
     await client.post(
         f"/api/v1/chat/conversations/{conversation_id}/handoff",
         json={},
-        headers={"X-User-Id": "algo-a"},
+        headers=auth_headers("algo-a"),
     )
     await _set_handoff_ref(conversation_id, "chat_order:om_root")
 
@@ -218,7 +219,7 @@ async def test_handoff_notice_delivery_binds_thread_root(
     await client.post(
         f"/api/v1/chat/conversations/{conversation_id}/handoff",
         json={},
-        headers={"X-User-Id": "algo-a"},
+        headers=auth_headers("algo-a"),
     )
 
     sender = _CardSender()
@@ -240,7 +241,7 @@ async def test_resolve_with_score_stores_csat(client: AsyncClient, ask) -> None:
     response = await client.post(
         f"/api/v1/chat/conversations/{conversation_id}/resolve",
         json={"csat_score": 5, "csat_comment": "回答很清楚"},
-        headers={"X-User-Id": "algo-a"},
+        headers=auth_headers("algo-a"),
     )
     assert response.status_code == 200, response.text
     payload = response.json()
@@ -260,13 +261,13 @@ async def test_csat_submit_once_then_reopen_allows_again(
     await client.post(
         f"/api/v1/chat/conversations/{conversation_id}/resolve",
         json={},
-        headers={"X-User-Id": "algo-a"},
+        headers=auth_headers("algo-a"),
     )
 
     submitted = await client.post(
         f"/api/v1/chat/conversations/{conversation_id}/csat",
         json={"score": 4},
-        headers={"X-User-Id": "algo-a"},
+        headers=auth_headers("algo-a"),
     )
     assert submitted.status_code == 200
     assert submitted.json()["csat_score"] == 4
@@ -274,14 +275,14 @@ async def test_csat_submit_once_then_reopen_allows_again(
     duplicated = await client.post(
         f"/api/v1/chat/conversations/{conversation_id}/csat",
         json={"score": 5},
-        headers={"X-User-Id": "algo-a"},
+        headers=auth_headers("algo-a"),
     )
     assert duplicated.status_code == 409
 
     reopened = await client.patch(
         f"/api/v1/chat/conversations/{conversation_id}/status",
         json={"status": "ACTIVE"},
-        headers={"X-User-Id": "algo-a"},
+        headers=auth_headers("algo-a"),
     )
     assert reopened.status_code == 200
     assert reopened.json()["csat_score"] is None
@@ -291,12 +292,12 @@ async def test_csat_submit_once_then_reopen_allows_again(
     await client.post(
         f"/api/v1/chat/conversations/{conversation_id}/resolve",
         json={},
-        headers={"X-User-Id": "algo-a"},
+        headers=auth_headers("algo-a"),
     )
     again = await client.post(
         f"/api/v1/chat/conversations/{conversation_id}/csat",
         json={"score": 3},
-        headers={"X-User-Id": "algo-a"},
+        headers=auth_headers("algo-a"),
     )
     assert again.status_code == 200
     assert again.json()["csat_score"] == 3
@@ -505,7 +506,7 @@ async def test_only_initiator_can_submit_csat(
     resolved = await client.post(
         f"/api/v1/chat/conversations/{asked['conversation_id']}/resolve",
         json={},
-        headers={"X-User-Id": "algo-a"},
+        headers=auth_headers("algo-a"),
     )
     assert resolved.status_code == 200
     assert resolved.json()["csat_requested_at"] is not None

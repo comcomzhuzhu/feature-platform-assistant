@@ -25,7 +25,6 @@ from ai_service.runtime.driver import (
     AgentDriver,
     DraftBuildError,
     EventSinkFailure,
-    NullDraftBuilder,
 )
 from ai_service.runtime.intent import RuleBasedIntentClassifier
 from ai_service.runtime.tools import (
@@ -128,6 +127,13 @@ class GoodDraftBuilder:
                 )
             ]
         )
+
+
+class NoneDraftBuilder:
+    """模拟模型合法返回空草稿，不依赖已删除的 placeholder provider。"""
+
+    async def build(self, *, request, intent, evidence):
+        return None
 
 
 class BadDraftBuilder:
@@ -240,7 +246,7 @@ async def test_empty_evidence_degrades_without_claiming_absence() -> None:
 async def test_no_structured_draft_degrades() -> None:
     sink = RecordingSink()
     outcome = await _driver(
-        items=[_evidence()], draft_builder=NullDraftBuilder()
+        items=[_evidence()], draft_builder=NoneDraftBuilder()
     ).run(_request(), sink)
     assert outcome.outcome_type is ReplyType.DEGRADED
     assert outcome.diagnostics["error_code"] == "NO_STRUCTURED_DRAFT"
@@ -318,7 +324,7 @@ async def test_model_call_events_include_usage_and_failure() -> None:
 
     failing_sink = RecordingSink()
     outcome = await _driver(
-        items=[_evidence()], draft_builder=NullDraftBuilder()
+        items=[_evidence()], draft_builder=NoneDraftBuilder()
     ).run(_request(), failing_sink)
     assert outcome.outcome_type is ReplyType.DEGRADED
     null_call = [

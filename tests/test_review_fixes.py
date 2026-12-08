@@ -17,9 +17,7 @@ from feature_assistant.channels.feishu.events import _NAME_CLIENTS, _resolve_sen
 from feature_assistant.common.settings import get_settings
 from feature_assistant.common.utils import new_id, utcnow
 from feature_assistant.infrastructure.db import SessionFactory, init_db
-from feature_assistant.infrastructure.model_client import OpenAICompatibleChatModel
 from feature_assistant.models.enums import (
-    KnowledgeSourceType,
     MessageDirection,
     MessageStatus,
     SenderType,
@@ -32,7 +30,7 @@ from feature_assistant.models.models import (
     Ticket,
     Turn,
 )
-from feature_assistant.schemas import AssistantReply, Citation
+from feature_assistant.schemas import AssistantReply
 from feature_assistant.services.handoff_outbox_service import HandoffOutboxService
 from feature_assistant.services.run_service import RunService
 
@@ -58,9 +56,9 @@ async def _service_call(turn_id: str) -> tuple[Run | None, Turn | None]:
         return run, turn
 
 
-def test_effective_lease_covers_model_timeout() -> None:
+def test_effective_lease_covers_agent_budget() -> None:
     settings = get_settings()
-    assert settings.effective_run_lease_seconds >= int(settings.model_timeout_seconds) + 30
+    assert settings.effective_run_lease_seconds >= int(settings.agent_run_budget_seconds) + 30
 
 
 async def test_lease_exhausted_escalates_to_handoff(
@@ -246,27 +244,6 @@ async def test_sender_name_lookup_times_out(client: AsyncClient) -> None:
         else:
             _NAME_CLIENTS[key] = previous
     assert time.perf_counter() - started < 2.5
-
-
-def test_citations_keep_only_referenced_sources() -> None:
-    first = Citation(
-        source_type=KnowledgeSourceType.FEISHU_DOC,
-        source_id="doc_1",
-        title="口径 A",
-        doc_version="v1",
-    )
-    second = Citation(
-        source_type=KnowledgeSourceType.FEISHU_DOC,
-        source_id="doc_2",
-        title="口径 B",
-        doc_version="v2",
-    )
-    assert OpenAICompatibleChatModel._select_cited(
-        "结论一 [S2]，结论二 [s1]，无效 [S9]", [first, second]
-    ) == [first, second]
-    assert OpenAICompatibleChatModel._select_cited(
-        "没有任何来源标注", [first, second]
-    ) == []
 
 
 def _encrypt(encrypt_key: str, payload: dict) -> str:

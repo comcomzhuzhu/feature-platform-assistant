@@ -4,11 +4,12 @@ from httpx import AsyncClient
 
 from feature_assistant.schemas import AssistantReply
 from feature_assistant.worker.run_worker import RunWorker
+from tests.auth_helpers import auth_headers
 
 
 async def _get_turn(client: AsyncClient, turn_id: str, user_id: str = "algo-a") -> dict:
     response = await client.get(
-        f"/api/v1/chat/turns/{turn_id}", headers={"X-User-Id": user_id}
+        f"/api/v1/chat/turns/{turn_id}", headers=auth_headers(user_id)
     )
     assert response.status_code == 200, response.text
     return response.json()

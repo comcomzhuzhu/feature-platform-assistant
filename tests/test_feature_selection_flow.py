@@ -8,12 +8,11 @@ import os
 
 os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///:memory:"
 os.environ["INTERNAL_SERVICE_TOKEN"] = "test-internal-token"
-os.environ["AUTH_MODE"] = "dev_header"
+os.environ["JWT_SECRET"] = "test-jwt-secret-with-at-least-32-characters"
 
 from collections.abc import AsyncIterator
 
 import pytest_asyncio
-from fastapi import Request
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -21,10 +20,9 @@ from sqlalchemy.pool import StaticPool
 
 from feature_assistant.app import app
 from feature_assistant.common.settings import get_settings
-from feature_assistant.dependencies import get_current_user, get_session
+from feature_assistant.dependencies import get_session
 from feature_assistant.models import Base
 from feature_assistant.models.models import Message, Turn
-from feature_assistant.schemas import CurrentUser
 from feature_assistant.schemas.agent_runtime import (
     AgentExecutionResult,
     AgentOutcome,
@@ -34,6 +32,7 @@ from feature_assistant.schemas.agent_runtime import (
 from feature_assistant.services.feature_selection import issue_selection_token
 from feature_assistant.services.run_service import RunService
 from feature_assistant.worker.run_worker import RunWorker
+from tests.auth_helpers import auth_headers
 
 
 @pytest_asyncio.fixture
@@ -61,11 +60,7 @@ async def client(session_factory) -> AsyncIterator[AsyncClient]:
                 await session.rollback()
                 raise
 
-    def _user(request: Request):
-        return CurrentUser(user_id=request.headers.get("X-User-Id", "algo-a"))
-
     app.dependency_overrides[get_session] = _session
-    app.dependency_overrides[get_current_user] = _user
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as http_client:
         yield http_client
@@ -78,7 +73,7 @@ async def ask(client: AsyncClient):
         response = await client.post(
             "/api/v1/chat/messages",
             json={"question": question, **extra},
-            headers={"X-User-Id": user_id},
+            headers=auth_headers(user_id),
         )
         assert response.status_code == 202, response.text
         return response.json()
@@ -138,7 +133,7 @@ async def test_web_candidate_token_and_selection_reaches_agent(
     asked = await _finish_clarify(ask, session_factory)
     response = await client.get(
         f"/api/v1/chat/turns/{asked['turn_id']}",
-        headers={"X-User-Id": "algo-a"},
+        headers=auth_headers("algo-a"),
     )
     assert response.status_code == 200
     run = response.json()["runs"][0]
@@ -178,7 +173,7 @@ async def test_web_candidate_token_and_selection_reaches_agent(
     selected = await client.post(
         "/api/v1/chat/messages",
         json=selection_payload,
-        headers={"X-User-Id": "algo-a"},
+        headers=auth_headers("algo-a"),
     )
     assert selected.status_code == 202, selected.text
     body = selected.json()
@@ -187,7 +182,7 @@ async def test_web_candidate_token_and_selection_reaches_agent(
     duplicate = await client.post(
         "/api/v1/chat/messages",
         json=selection_payload,
-        headers={"X-User-Id": "algo-a"},
+        headers=auth_headers("algo-a"),
     )
     assert duplicate.status_code == 202
     assert duplicate.json()["turn_id"] == body["turn_id"]
@@ -242,7 +237,7 @@ async def test_deprecated_choice_matches_status_specific_candidate(
 
     detail = await client.get(
         f"/api/v1/chat/turns/{asked['turn_id']}",
-        headers={"X-User-Id": "algo-a"},
+        headers=auth_headers("algo-a"),
     )
     candidates = detail.json()["runs"][0]["diagnostics"]["candidates"]
     deprecated = next(item for item in candidates if item["status"] == "DEPRECATED")
@@ -258,7 +253,7 @@ async def test_deprecated_choice_matches_status_specific_candidate(
                 "selection_token": deprecated["selection_token"],
             },
         },
-        headers={"X-User-Id": "algo-a"},
+        headers=auth_headers("algo-a"),
     )
     assert response.status_code == 202, response.text
 
@@ -274,10 +269,55 @@ async def test_deprecated_choice_matches_status_specific_candidate(
                 "selection_token": deprecated["selection_token"],
             },
         },
-        headers={"X-User-Id": "algo-a"},
+        headers=auth_headers("algo-a"),
     )
     assert duplicate.status_code == 202
     assert duplicate.json()["turn_id"] == response.json()["turn_id"]
+
+
+async def test_malformed_candidates_do_not_crash_selection(
+    client, ask, session_factory
+) -> None:
+    asked = await _finish_clarify(ask, session_factory)
+    detail = await client.get(
+        f"/api/v1/chat/turns/{asked['turn_id']}",
+        headers=auth_headers("algo-a"),
+    )
+    candidate = detail.json()["runs"][0]["diagnostics"]["candidates"][0]
+    payload = {
+        "conversation_id": asked["conversation_id"],
+        "question": "继续",
+        "feature_selection": {
+            "feature_key": candidate["feature_key"],
+            "resource_id": candidate["resource_id"],
+            "selection_token": candidate["selection_token"],
+        },
+    }
+
+    from feature_assistant.models.models import Run
+
+    for diagnostics in (
+        {"candidates": ["bad", 123, None]},
+        {"candidates": "bad"},
+        ["bad"],
+    ):
+        async with session_factory() as session:
+            from sqlalchemy import select
+
+            run = await session.scalar(
+                select(Run).where(Run.turn_id == asked["turn_id"])
+            )
+            assert run is not None
+            run.diagnostics = diagnostics
+            await session.commit()
+
+        response = await client.post(
+            "/api/v1/chat/messages",
+            json=payload,
+            headers=auth_headers("algo-a"),
+        )
+        assert response.status_code == 400, response.text
+        assert "候选已变化" in response.json()["detail"]
 
 
 async def test_forged_or_cross_conversation_selection_creates_no_turn(
@@ -295,7 +335,7 @@ async def test_forged_or_cross_conversation_selection_creates_no_turn(
                 "selection_token": "forged.token",
             },
         },
-        headers={"X-User-Id": "algo-a"},
+        headers=auth_headers("algo-a"),
     )
     assert forged.status_code == 400
     assert "失效" in forged.json()["detail"]
@@ -331,7 +371,7 @@ async def test_forged_or_cross_conversation_selection_creates_no_turn(
                 "selection_token": token,
             },
         },
-        headers={"X-User-Id": "algo-a"},
+        headers=auth_headers("algo-a"),
     )
     assert cross.status_code in (403, 404)
 

@@ -22,7 +22,6 @@ from feature_assistant.services.agent_client import (
     AgentServiceUnavailable,
     HttpAgentServiceClient,
 )
-from feature_assistant.services.answer_service import build_answer_service
 from feature_assistant.services.run_service import RunService
 from feature_assistant.worker.run_worker import RunWorker
 from tests.fake_agent_service import FakeAgentServiceClient
@@ -33,7 +32,7 @@ async def test_worker_agent_path_settles_through_client(client, ask) -> None:
     worker = RunWorker(
         SessionFactory,
         settings,
-        FakeAgentServiceClient(build_answer_service(settings)),
+        FakeAgentServiceClient(),
     )
 
     asked = await ask("user_gender 这个特征的定义是什么？")
@@ -170,7 +169,7 @@ async def test_worker_keeps_run_running_when_service_unavailable(client, ask) ->
 async def test_worker_passes_permissions_scope_and_history(client, ask) -> None:
     settings = get_settings()
     capturing = _CapturingClient(
-        FakeAgentServiceClient(build_answer_service(settings))
+        FakeAgentServiceClient()
     )
     worker = RunWorker(SessionFactory, settings, capturing)
 
@@ -195,7 +194,7 @@ async def test_worker_injects_configured_domain_and_resource_scope(client, ask) 
         }
     )
     capturing = _CapturingClient(
-        FakeAgentServiceClient(build_answer_service(settings))
+        FakeAgentServiceClient()
     )
     worker = RunWorker(SessionFactory, settings, capturing)
 
@@ -212,7 +211,7 @@ async def test_worker_loads_turn_input_snapshot_for_group_turn(
 ) -> None:
     settings = get_settings()
     capturing = _CapturingClient(
-        FakeAgentServiceClient(build_answer_service(settings))
+        FakeAgentServiceClient()
     )
     worker = RunWorker(SessionFactory, settings, capturing)
 

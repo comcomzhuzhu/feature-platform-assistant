@@ -370,12 +370,12 @@ async def test_api_key_not_in_exception_or_logs(caplog) -> None:
     assert SECRET not in caplog.text
 
 
-def test_openai_provider_requires_api_key_and_placeholder_stays_null() -> None:
+def test_openai_provider_requires_api_key_and_accepts_real_configuration() -> None:
     with pytest.raises(ValueError, match="MODEL_API_KEY"):
         OpenAICompatibleStructuredDraftBuilder.from_settings(
-            AIServiceSettings(model_provider="openai_compatible", model_api_key=None)
+            AIServiceSettings(model_api_key="")
         )
-    with pytest.raises(ValueError):
-        OpenAICompatibleStructuredDraftBuilder.from_settings(
-            AIServiceSettings(model_provider="placeholder", model_api_key=SECRET)
-        )
+    builder = OpenAICompatibleStructuredDraftBuilder.from_settings(
+        AIServiceSettings(model_api_key=SECRET)
+    )
+    assert builder is not None

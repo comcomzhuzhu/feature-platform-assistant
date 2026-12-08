@@ -7,10 +7,11 @@ import os
 
 os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///:memory:"
 os.environ["INTERNAL_SERVICE_TOKEN"] = "test-internal-token"
-os.environ["AUTH_MODE"] = "dev_header"
+os.environ["JWT_SECRET"] = "test-jwt-secret-with-at-least-32-characters"
 
 from collections.abc import AsyncIterator
 
+import pytest
 import pytest_asyncio
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -22,6 +23,7 @@ from feature_assistant.common.settings import get_settings
 from feature_assistant.models import Base
 from feature_assistant.models.enums import ConversationStatus
 from feature_assistant.models.models import Conversation, Message, Run, Turn
+from feature_assistant.common.utils import utcnow
 from feature_assistant.services.feature_selection import issue_selection_token
 
 CANDIDATE = {
@@ -170,6 +172,85 @@ async def test_valid_click_creates_one_selection_turn_and_duplicate_is_idempoten
         assert inbound.raw_payload["feature_selection"]["feature_key"] == (
             CANDIDATE["feature_key"]
         )
+
+
+@pytest.mark.parametrize(
+    ("raw_candidates", "expected_text"),
+    [
+        (["bad", 123, None], "普通回答"),
+        (
+            [
+                {**CANDIDATE, "selection_token": "signed-token"},
+                "bad",
+                123,
+                {"feature_key": "derived:profile:must_not_render"},
+            ],
+            "请选择一个特征",
+        ),
+    ],
+)
+async def test_delivery_ignores_malformed_candidates_without_attribute_error(
+    session_factory, raw_candidates, expected_text
+) -> None:
+    from feature_assistant.channels.feishu.delivery import DeliveryService
+    from feature_assistant.models.models import Message
+
+    class _Sender:
+        def __init__(self) -> None:
+            self.cards: list[dict] = []
+
+        async def reply_card(self, *, message_id: str, card: dict) -> str:
+            self.cards.append(card)
+            return "om_reply"
+
+    now = utcnow()
+    async with session_factory() as session:
+        conversation = Conversation(
+            id="conv_delivery_bad_candidates",
+            channel="feishu_group",
+            owner_user_id="ou_owner",
+            status=ConversationStatus.ACTIVE.value,
+        )
+        turn = Turn(
+            id="turn_delivery_bad_candidates",
+            conversation_id=conversation.id,
+            status="COMPLETED",
+            merged_question="user_gender 的定义？",
+        )
+        message = Message(
+            id="msg_delivery_bad_candidates",
+            conversation_id=conversation.id,
+            turn_id=turn.id,
+            direction="OUTBOUND",
+            sender_type="BOT",
+            content="普通回答",
+            content_type="TEXT",
+            status="PENDING",
+            created_at=now,
+        )
+        run = Run(
+            id="run_delivery_bad_candidates",
+            turn_id=turn.id,
+            attempt_no=1,
+            status="SUCCEEDED",
+            outcome_type="CLARIFY",
+            diagnostics={
+                "selection_required": True,
+                "candidates": raw_candidates,
+            },
+        )
+        run.answer_message_id = message.id
+        session.add_all([conversation, turn, message, run])
+        await session.commit()
+
+        sender = _Sender()
+        service = DeliveryService(session_factory, sender, get_settings())
+        sent_id = await service._send(message, "om_target")
+
+    assert sent_id == "om_reply"
+    assert len(sender.cards) == 1
+    assert expected_text in str(sender.cards[0])
+    assert "must_not_render" not in str(sender.cards[0])
 
 
 async def test_non_owner_and_expired_token_do_not_create_turn(

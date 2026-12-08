@@ -453,6 +453,22 @@ async def test_selection_token_is_masked_in_diagnostics(diagnostic_db) -> None:
     assert candidate["feature_key"] == "derived:profile:user_gender"
 
 
+async def test_non_mapping_event_payload_is_safely_projected(diagnostic_db) -> None:
+    for payload in (["bad"], "bad", 123):
+        async with diagnostic_db() as session:
+            event = await session.get(RunEvent, "evt_1")
+            assert event is not None
+            event.payload = payload
+            await session.commit()
+            response = await RunDiagnosticsService(session).get_by_run("run_diag_1")
+
+        first = next(run for run in response.runs if run.run_id == "run_diag_1")
+        projected = next(event for event in first.events if event.event_id == "evt_1")
+        assert projected.payload == {}
+        assert projected.event_type == "VALIDATION_FINISHED"
+        assert projected.seq == 1
+
+
 async def test_diagnostics_api_auth_params_404_and_read_only(diagnostic_db) -> None:
     client = await _client(diagnostic_db)
     before_runs = await _count(diagnostic_db, Run)

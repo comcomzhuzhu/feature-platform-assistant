@@ -30,6 +30,7 @@ from feature_assistant.models.models import (
 )
 from feature_assistant.services.eval_candidate_export import (
     ExportConfigurationError,
+    _rag_summary,
     export_candidates,
     redact_text,
     resolve_hmac_key,
@@ -713,6 +714,19 @@ async def test_cli_run_reads_settings_and_writes_jsonl(
     assert row["schema_version"] == 1
     assert row["question"] is None
     assert row["answer"] is None
+
+
+def test_rag_summary_tolerates_malformed_missing_partitions() -> None:
+    for value in ({"bad": 1}, 123, None, ["p1", {"bad": 2}, ["nested"], 7]):
+        summary = _rag_summary(
+            {"coverage": {"missing_partitions": value}},
+            include_text=True,
+        )
+        partitions = summary["coverage"]["missing_partitions"]
+        assert isinstance(partitions, list)
+        assert all(item is None or isinstance(item, str) for item in partitions)
+        if isinstance(value, list) and value[0] == "p1":
+            assert partitions == ["p1", "7"]
 
 
 def test_redact_text_common_patterns() -> None:

@@ -1,10 +1,7 @@
 """SOP 固定模板渲染与「未查询到相似特征」提醒。"""
 
-from ai_service.runtime.sop import (
-    SopRecord,
-    render_not_found_reminder,
-    render_sop,
-)
+from ai_service.contracts.claims import render_not_found_reminder
+from ai_service.runtime.sop import SopRecord, render_sop
 
 
 def _record(**overrides) -> SopRecord:

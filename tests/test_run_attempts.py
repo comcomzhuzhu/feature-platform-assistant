@@ -8,30 +8,27 @@ from sqlalchemy import select, update
 from feature_assistant.common.settings import get_settings
 from feature_assistant.common.utils import utcnow
 from feature_assistant.infrastructure.db import SessionFactory
-from feature_assistant.infrastructure.retrieval import PlaceholderRetrieval
 from feature_assistant.models.models import Run, RunEvent, Turn
-from feature_assistant.schemas.agent_runtime import ExecutionFailure
 from feature_assistant.schemas import AssistantReply
-from feature_assistant.services.answer_service import AnswerService
+from feature_assistant.schemas.agent_runtime import ExecutionFailure
 from feature_assistant.services.run_service import FinishDisposition, RunService
 from feature_assistant.worker.run_worker import RunWorker
-from tests.fake_agent_service import FakeAgentServiceClient
-
-
-class _FailingChatModel:
-    async def answer(self, *, question, history, citations, inputs=None) -> AssistantReply:
-        raise RuntimeError("model unavailable")
+from tests.fake_agent_service import FakeAgentServiceClient, unavailable_failure
+from tests.auth_helpers import auth_headers
 
 
 def _failing_worker(**settings_overrides) -> RunWorker:
     settings = get_settings().model_copy(update=settings_overrides)
-    service = AnswerService(PlaceholderRetrieval(), _FailingChatModel())
-    return RunWorker(SessionFactory, settings, FakeAgentServiceClient(service))
+    return RunWorker(
+        SessionFactory,
+        settings,
+        FakeAgentServiceClient(failure=unavailable_failure()),
+    )
 
 
 async def _get_turn(client: AsyncClient, turn_id: str) -> dict:
     response = await client.get(
-        f"/api/v1/chat/turns/{turn_id}", headers={"X-User-Id": "algo-a"}
+        f"/api/v1/chat/turns/{turn_id}", headers=auth_headers("algo-a")
     )
     assert response.status_code == 200, response.text
     return response.json()
@@ -47,7 +44,12 @@ async def test_failure_retries_until_max_attempts(client: AsyncClient, ask) -> N
     assert turn["status"] == "QUEUED"
     assert [run["status"] for run in turn["runs"]] == ["FAILED", "QUEUED"]
     assert turn["runs"][0]["attempt_no"] == 1
-    assert "RuntimeError: model unavailable" in turn["runs"][0]["last_error"]
+    # 公开 TurnDetail 只暴露稳定错误码；原始 message 留给内部诊断。
+    assert turn["runs"][0]["last_error"] == "MODEL_UNAVAILABLE"
+    async with SessionFactory() as session:
+        first_run = await session.get(Run, asked["run_id"])
+    assert first_run is not None
+    assert "fake model unavailable" in (first_run.last_error or "")
 
     assert await worker.run_once() is True
     turn = await _get_turn(client, asked["turn_id"])

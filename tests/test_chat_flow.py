@@ -4,6 +4,7 @@ from httpx import AsyncClient
 
 from feature_assistant import __version__
 from feature_assistant.worker.run_worker import RunWorker
+from tests.auth_helpers import auth_headers
 
 
 async def test_healthz(client: AsyncClient) -> None:
@@ -14,8 +15,7 @@ async def test_healthz(client: AsyncClient) -> None:
     assert payload["version"] == __version__
     assert payload["feishu_event_mode"] in ("webhook", "long_connection")
     assert payload["worker_enabled"] is False
-    assert payload["model_provider"] == "placeholder"
-    assert payload["retrieval_provider"] == "placeholder"
+    assert payload["agent_execution"] == "ai_service"
 
 
 async def test_web_ask_then_worker_completes_turn(
@@ -34,7 +34,7 @@ async def test_web_ask_then_worker_completes_turn(
     turn = (
         await client.get(
             f"/api/v1/chat/turns/{asked['turn_id']}",
-            headers={"X-User-Id": "algo-a"},
+            headers=auth_headers("algo-a"),
         )
     ).json()
     assert turn["status"] == "COMPLETED"
@@ -64,7 +64,7 @@ async def test_web_ask_then_worker_completes_turn(
     detail = (
         await client.get(
             f"/api/v1/chat/conversations/{asked['conversation_id']}",
-            headers={"X-User-Id": "algo-a"},
+            headers=auth_headers("algo-a"),
         )
     ).json()
     assert [item["id"] for item in detail["turns"]] == [asked["turn_id"]]
@@ -73,7 +73,7 @@ async def test_web_ask_then_worker_completes_turn(
     conversations = (
         await client.get(
             "/api/v1/chat/conversations",
-            headers={"X-User-Id": "algo-a"},
+            headers=auth_headers("algo-a"),
         )
     ).json()
     assert [item["id"] for item in conversations] == [asked["conversation_id"]]

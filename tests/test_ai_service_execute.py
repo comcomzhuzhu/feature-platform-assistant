@@ -344,11 +344,12 @@ async def test_inactive_lease_emits_diagnostic_event() -> None:
 async def test_production_lifespan_requires_internal_token(monkeypatch) -> None:
     import ai_service.app as app_module
 
-    class _ProdSettings:
-        app_env = "production"
-        internal_service_token = ""
-
-    monkeypatch.setattr(app_module, "get_ai_settings", lambda: _ProdSettings())
+    settings = AIServiceSettings(
+        app_env="production",
+        internal_service_token="",
+        model_api_key="test-model-key",
+    )
+    monkeypatch.setattr(app_module, "get_ai_settings", lambda: settings)
     with pytest.raises(RuntimeError):
         async with app_module.lifespan(ai_app):
             pass

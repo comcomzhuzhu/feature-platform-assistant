@@ -56,7 +56,7 @@ def test_contract_is_single_source() -> None:
     assert session_contracts.AgentRequest is canonical.AgentRequest
     assert session_contracts.AgentOutcome is canonical.AgentOutcome
     assert session_contracts.EventAck is canonical.EventAck
-    assert canonical.CONTRACT_VERSION == "2026-12-05"
+    assert canonical.CONTRACT_VERSION == "2026-12-08"
 
 
 def test_outcome_type_is_the_only_success_field_name() -> None:

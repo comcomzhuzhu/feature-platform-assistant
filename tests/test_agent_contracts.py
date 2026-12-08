@@ -160,6 +160,7 @@ def test_evidence_kind_values_are_frozen() -> None:
     assert {item.value for item in EvidenceKind} == {
         "RAG_CHUNK",
         "CATALOG_RECORD",
+        "CATALOG_COVERAGE",
         "HTTP_RECORD",
         "USER_INPUT",
     }

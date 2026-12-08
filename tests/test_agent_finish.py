@@ -32,6 +32,7 @@ from feature_assistant.models.models import (
 )
 from feature_assistant.services.run_service import FinishDisposition, RunService
 from feature_assistant.services.run_service import ClaimedRun
+from tests.auth_helpers import auth_headers
 
 NOW = utcnow()
 
@@ -146,7 +147,7 @@ async def test_answer_outcome_persists_message_claims_and_terminal_event(
     turn = (
         await client.get(
             f"/api/v1/chat/turns/{asked['turn_id']}",
-            headers={"X-User-Id": "algo-a"},
+            headers=auth_headers("algo-a"),
         )
     ).json()
     assert turn["status"] == "COMPLETED"
@@ -232,7 +233,7 @@ async def test_stale_lease_token_cannot_finish(client, ask) -> None:
     turn = (
         await client.get(
             f"/api/v1/chat/turns/{asked['turn_id']}",
-            headers={"X-User-Id": "algo-a"},
+            headers=auth_headers("algo-a"),
         )
     ).json()
     assert turn["runs"][0]["status"] == "RUNNING"
@@ -289,7 +290,7 @@ async def test_retryable_failure_creates_next_attempt(client, ask) -> None:
     turn_payload = (
         await client.get(
             f"/api/v1/chat/turns/{asked['turn_id']}",
-            headers={"X-User-Id": "algo-a"},
+            headers=auth_headers("algo-a"),
         )
     ).json()
     assert [run["status"] for run in turn_payload["runs"]] == ["FAILED", "QUEUED"]
@@ -341,7 +342,7 @@ async def test_superseded_turn_cancels_run_without_answer(client, ask) -> None:
     turn = (
         await client.get(
             f"/api/v1/chat/turns/{asked['turn_id']}",
-            headers={"X-User-Id": "algo-a"},
+            headers=auth_headers("algo-a"),
         )
     ).json()
     assert turn["runs"][0]["status"] == "CANCELLED"

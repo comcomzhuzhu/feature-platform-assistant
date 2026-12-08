@@ -25,6 +25,22 @@ def test_render_prometheus_counter_and_summary() -> None:
     assert text.endswith("\n")
 
 
+def test_run_failure_and_retry_have_only_bounded_channel_label() -> None:
+    metrics.reset()
+    metrics.incr("runs_failed", channel="feishu_group")
+    metrics.incr("runs_retried", channel="feishu_p2p")
+    metrics.observe("queue_seconds", 0.25, channel="web")
+
+    text = metrics.render_prometheus()
+
+    assert 'runs_failed_total{channel="feishu"} 1' in text
+    assert 'runs_retried_total{channel="feishu"} 1' in text
+    assert 'queue_seconds_count{channel="web"} 1' in text
+    assert "outcome_type=" not in text
+    assert "run_id=" not in text
+    assert "chat_id=" not in text
+
+
 def test_render_prometheus_escapes_label_values() -> None:
     metrics.reset()
     metrics.incr("model_calls", model='a"b\\c')

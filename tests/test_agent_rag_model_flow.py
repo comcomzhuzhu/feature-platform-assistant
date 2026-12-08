@@ -18,7 +18,7 @@ from ai_service.contracts.agent import (
 )
 from ai_service.contracts.claims import render_outcome
 from ai_service.retrieval import HttpRagRetrieval
-from ai_service.runtime.driver import AgentDriver, NullDraftBuilder
+from ai_service.runtime.driver import AgentDriver
 from ai_service.runtime.model_builder import OpenAICompatibleStructuredDraftBuilder
 from ai_service.runtime.tools import build_default_tool_registry
 from ai_service.settings import AIServiceSettings
@@ -316,11 +316,8 @@ async def test_scope_mismatch_is_empty_not_absence_claim_and_skips_model() -> No
     assert "不存在" not in render_outcome(outcome).text
 
 
-def test_build_driver_uses_null_by_default_and_real_builder_when_configured() -> None:
-    assert isinstance(build_driver(AIServiceSettings())._draft_builder, NullDraftBuilder)
-    settings = AIServiceSettings(
-        model_provider="openai_compatible", model_api_key="test-key"
-    )
+def test_build_driver_always_uses_real_structured_builder() -> None:
+    settings = AIServiceSettings(model_api_key="test-key")
     assert isinstance(
         build_driver(settings)._draft_builder, OpenAICompatibleStructuredDraftBuilder
     )

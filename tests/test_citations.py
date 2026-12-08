@@ -1,66 +1,61 @@
-"""生成后校验与引用落库。"""
+"""合法 Agent 证据的引用落库；伪造 evidence 由 AI-Service claims 测试覆盖。"""
 
-import pytest
 from httpx import AsyncClient
 
 from feature_assistant.common.settings import get_settings
+from feature_assistant.common.utils import utcnow
 from feature_assistant.infrastructure.db import SessionFactory
-from feature_assistant.models.enums import KnowledgeSourceType
-from feature_assistant.schemas import AssistantReply, Citation
-from feature_assistant.services.answer_service import AnswerService
+from feature_assistant.schemas.agent_runtime import (
+    AgentOutcome,
+    AnswerClaim,
+    AnswerDraft,
+    ClaimKind,
+    Evidence,
+    EvidenceKind,
+    IntentResult,
+    ReplyType,
+)
 from feature_assistant.worker.run_worker import RunWorker
+from tests.auth_helpers import auth_headers
 from tests.fake_agent_service import FakeAgentServiceClient
 
 
-class _StaticRetrieval:
-    async def search(self, *, question: str, top_k: int = 5) -> list[Citation]:
-        return [
-            Citation(
-                source_type=KnowledgeSourceType.FEISHU_DOC,
-                source_id="doc_1",
-                title="用户画像特征口径 v3",
-                doc_version="v3",
-                snippet="user_gender 取值 0/1/2",
-            )
-        ]
-
-
-class _FabricatingModel:
-    async def answer(self, *, question, history, citations, inputs=None) -> AssistantReply:
-        return AssistantReply(
-            answer="引用了一个不存在的来源",
-            citations=[
-                Citation(
-                    source_type=KnowledgeSourceType.FEISHU_DOC,
-                    source_id="doc_999",
-                    title="不存在的文档",
-                    doc_version="v1",
+def _answer_outcome() -> AgentOutcome:
+    evidence = Evidence(
+        evidence_id="ev-doc-1",
+        kind=EvidenceKind.RAG_CHUNK,
+        source_type="FEISHU_DOC",
+        source_id="doc_1",
+        source_version="v3",
+        title="用户画像特征口径 v3",
+        snippet="user_gender 取值 0/1/2",
+        observed_at=utcnow(),
+        trust="trusted",
+    )
+    return AgentOutcome(
+        outcome_type=ReplyType.ANSWER,
+        intent=IntentResult(
+            task_intent="feature_consultation", confidence=0.9, provenance="rule"
+        ),
+        draft=AnswerDraft(
+            claims=[
+                AnswerClaim(
+                    claim_id="claim-1",
+                    kind=ClaimKind.DEFINITION,
+                    text="user_gender 取值 0/1/2，详见用户画像特征口径 v3。",
+                    evidence_ids=[evidence.evidence_id],
                 )
-            ],
-            generated_by="model",
-        )
-
-
-class _ValidModel:
-    async def answer(self, *, question, history, citations, inputs=None) -> AssistantReply:
-        return AssistantReply(
-            answer="user_gender 取值 0/1/2，详见用户画像特征口径 v3。",
-            citations=list(citations),
-            generated_by="model",
-        )
-
-
-async def test_fabricated_citation_rejected() -> None:
-    service = AnswerService(_StaticRetrieval(), _FabricatingModel())
-    with pytest.raises(ValueError, match="未检索到的引用"):
-        await service.answer(question="user_gender 的取值？", history=[])
+            ]
+        ),
+        evidence=[evidence],
+    )
 
 
 async def test_valid_citation_is_persisted(client: AsyncClient, ask) -> None:
     worker = RunWorker(
         SessionFactory,
         get_settings(),
-        FakeAgentServiceClient(AnswerService(_StaticRetrieval(), _ValidModel())),
+        FakeAgentServiceClient(_answer_outcome()),
     )
     asked = await ask("user_gender 的取值？")
     assert await worker.run_once() is True
@@ -68,7 +63,7 @@ async def test_valid_citation_is_persisted(client: AsyncClient, ask) -> None:
     turn = (
         await client.get(
             f"/api/v1/chat/turns/{asked['turn_id']}",
-            headers={"X-User-Id": "algo-a"},
+            headers=auth_headers("algo-a"),
         )
     ).json()
     assert turn["status"] == "COMPLETED"
