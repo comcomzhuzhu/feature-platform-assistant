@@ -44,6 +44,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261208-l3-replay-gate-and-doc-sync.md](../discuss/20261208-l3-replay-gate-and-doc-sync.md) | 文档一致性校正（组件表/枚举/CI 状态/版本锁退出码）与 L3 Agent 回放门禁：6 条录制用例、`check_agent_replay.py`、每日 `eval-l3.yml`；确定性判定，不含真实模型质量结论 |
 | [20261208-fallback-removal-existence-and-review-fixes.md](../discuss/20261208-fallback-removal-existence-and-review-fixes.md) | 删除 dev_header/disabled 与 placeholder/旧 AnswerService；CLOSED 归档提示和内部运维 ID 日志边界；权威目录完整 coverage + 固定 EXISTENCE 回答；E1–E5 部署/验收/指标/CI 整改；含契约变化、无迁移说明与未闭环实测限制 |
 | [20261207-code-docs-consistency-review.md](../discuss/20261207-code-docs-consistency-review.md) | 代码↔文档一致性审查：修正上下文/claims/校验/指标/CI/CLOSED 等过时描述；完整报告见 `review/20261207-code-docs-consistency-review.md`，列出生产安全、关单重开、日志脱敏、EXISTENCE、旧 AnswerService 去留等待决策项 |
 | [FEATURES.md](FEATURES.md) / [AI_SERVICE.md](AI_SERVICE.md) | 2026-12-07 纯文档整理：新增功能地图与 AI-Service 当前态设计，汇总部署、日志、诊断、修复及历史功能入口；无服务代码或数据契约变更 |

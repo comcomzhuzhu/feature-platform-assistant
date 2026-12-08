@@ -1,0 +1,53 @@
+name: L3 Agent 回放评测
+
+# L3 口径见 docs/DESIGN.md §14.1：Agent 端到端允许依赖模型，但必须固定模型与 prompt 版本，
+# 并对核心样本重复运行以暴露非确定性。当前用录制回放替代真实模型：
+# 模型草稿、RAG 证据与权威目录结果全部取自 datasets/l3/agent_replay_cases.jsonl，
+# 因此判定是确定性的，可在托管 runner 上离线执行。
+#
+# 本工作流不进 push 阻塞门禁（§14.5），只做每日定期与手动触发；
+# 报告归档为 artifact，失败由 GitHub 通知仓库关注者。
+
+on:
+  schedule:
+    # 每日 03:10（UTC）跑一次，与 L1（02:30）错峰。
+    - cron: "10 3 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: eval-l3
+  cancel-in-progress: false
+
+jobs:
+  replay:
+    name: Agent 回放评测
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - run: python -m pip install --upgrade pip
+
+      - run: pip install -r requirements-dev.txt
+
+      - name: 运行 L3 回放评测
+        env:
+          # 回放不需要真实数据库；显式给内存库，避免继承部署环境的连接串。
+          DATABASE_URL: "sqlite+aiosqlite:///:memory:"
+        run: python datasets/scripts/check_agent_replay.py
+
+      - name: 归档评测报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: l3-agent-replay-report
+          path: datasets/expected/last_l3_report.json
+          if-no-files-found: error

@@ -119,6 +119,15 @@
       "scenario": "同身份状态冲突：退款率旧 DEPRECATED 口径"
     }
   ],
+  "l3_replay": {
+    "file": "l3/agent_replay_cases.jsonl",
+    "cases": 6,
+    "source": "synthetic",
+    "scenario": "Agent 回放：定义问答 / 存在性唯一命中 / 完整覆盖否定 / 覆盖不足降级 / 多候选澄清 / 无证据降级",
+    "runner": "datasets/scripts/check_agent_replay.py",
+    "report": "expected/last_l3_report.json",
+    "note": "模型草稿、RAG 证据与目录结果均为录制夹具；通过不代表真实模型质量或线上验收"
+  },
   "total_rows": 35,
   "adversarial_total_rows": 2,
   "raw_dictionary": "uci_online_retail_data_dictionary.csv"

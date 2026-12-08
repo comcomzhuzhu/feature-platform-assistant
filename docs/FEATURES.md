@@ -72,7 +72,7 @@
 | run_events/claims/citations/outbox 落库 | 已实现 | 迁移 `e1a2b3c4d5f6`、`services/run_service.py` |
 | 内部 run/trace 诊断 API | 已实现 | `routers/internal_agent.py`、`services/run_diagnostics.py` |
 | 进程内指标、JSON 快照与 Prometheus `/metrics` | 已实现；内部 token 鉴权；可选 Prometheus 叠加层，真实抓取未验证 | `ai_service/metrics.py`、`feature_assistant/common/metrics.py`、`docker-compose.prometheus.yml` |
-| CI 与 L1/L2 评测工作流 | 已添加；GitHub Actions 未实际运行，L1 自托管 runner 未验证 | `.github/workflows/ci.yml`、`eval-l1.yml`、`tests/test_catalog_eval.py` |
+| CI 与 L1/L2/L3 评测工作流 | 已实跑通过（2026-12-08 CI 六矩阵全绿、L1 自托管 success）；L3 回放每日定时 | `.github/workflows/ci.yml`、`eval-l1.yml`、`eval-l3.yml`、`tests/test_catalog_eval.py`、`datasets/scripts/check_agent_replay.py` |
 | 失败轨迹脱敏 JSONL 导出 | 已实现只读 CLI；人工标注未规模化 | `feature_assistant/cli/export_eval_candidates.py` |
 | SOP 固定模板与未找到提醒 | 模板已实现；SOP 检索集合/正式内容未接入 | `ai_service/runtime/sop.py` |
 | 需求草拟 workflow | 已注册，但复用通用事实回答；无独立需求草稿生成器 | `runtime/driver.py`、`runtime/model_builder.py` |

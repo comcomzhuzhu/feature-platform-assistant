@@ -86,14 +86,14 @@ routers ── dependencies ── services（auth / conversation / run / agent_
 | --- | --- |
 | `channels/feishu/*`（已实现） | 事件接收与幂等、工单群绑定闸门、requester union 免 @ / 其他人 @、COLLECTING 轮次维护、回复与卡片发送、卡片回调 | 已实现文本回复、退避重试、空闲单卡与 `card.action.trigger`；剩余真实租户联调与流式更新 |
 | `services/conversation` | 创建/复用会话、入站消息落库、轮次收集与提交、web 插话作废、解决归属 |
-| `services/run` | run attempt 领取（CAS + 租约 + available_at）、失败重试、EXPIRED、结算 |
-| `services/answer` | 检索 → 生成 → 校验 → 落库回答消息与引用 |
+| `services/run` | run attempt 领取（CAS + 租约 + available_at）、失败重试、EXPIRED、结算；`finish_attempt` 落库回答消息、answer_claims 与 citations |
+| `services/agent_client` | 通过 HTTP 调用独立 AI-Service，映射超时与 4xx/5xx，不持有检索/模型实现 |
 | `services/handoff` | 网页转人工、飞书线程桥接、网页/群消息互转 |
 | `services/ticket_group` | 工单群 PENDING 收敛、回调绑定、卡片/群事件关单 |
 | `services/csat` | 满意度调查发起与提交（工单群本阶段关闭）；`services/reminder` 负责空闲单卡 |
 | `worker` | 轮询领取、恢复过期租约、超时提醒、触发投递重试；通过 HTTP 调用独立 AI-Service |
 | `ai_service/*`（独立进程） | 规则意图、静态 Workflow、Phase Driver、RAG/目录工具、结构化模型、claim 校验与事件上报；不连接业务数据库。详见 [AI_SERVICE.md](AI_SERVICE.md) |
-| `infrastructure` | 数据库及 Session 侧旧检索/模型 provider；当前主生成链路使用 AI-Service |
+| `infrastructure` | 数据库会话与连接（`db.py`）；检索与模型实现已全部迁至 AI-Service，Session 侧不再保留旧 provider |
 
 ### 3.3 运行时与并发
 
@@ -537,7 +537,8 @@ run_steps 与 knowledge_sources / knowledge_documents 在对应功能落地时�
 | TicketStatus | `OPEN` / `IN_PROGRESS` / `WAITING_USER` / `RESOLVED` / `CLOSED` |
 | TicketPriority | `LOW` / `NORMAL` / `HIGH` / `URGENT` |
 | TicketCategory | `FEATURE_DEFINITION` / `FEATURE_LOOKUP` / `USAGE` / `DEV_REQUEST` / `ONBOARDING` / `ACCESS_REQUEST` / `DATA_ISSUE` / `OTHER` |
-| KnowledgeSourceType | `FEISHU_DOC` / `TICKET` / `CODE` / `SQL` / `MANUAL`（引用来源类型） |
+| KnowledgeSourceType | `FEISHU_DOC` / `TICKET` / `CODE` / `SQL` / `MANUAL` / `PLATFORM_API`（引用来源类型；`PLATFORM_API` 仅用于权威特征目录证据） |
+| EvidenceKind | `RAG_CHUNK` / `CATALOG_RECORD` / `CATALOG_COVERAGE` / `HTTP_RECORD` / `USER_INPUT`；`CATALOG_COVERAGE` 只支撑否定 `EXISTENCE` claim，不代表一条特征记录 |
 
 ### 6.4 状态机
 
@@ -639,6 +640,7 @@ AI-Service `SearchKnowledgeInput(query, filters, feature_key, resource_id)` →
 | 历史工单 | TICKET | ticket id | 解决时间/版本 |
 | 平台代码 | CODE | repo + path | commit |
 | 特征 SQL | SQL | 库表/任务 id | 任务版本/上线日期 |
+| 权威特征目录 | PLATFORM_API | 目录 `feature_id`（否定结论用 `catalog-coverage:<query_name>`） | 目录 `snapshot_version` |
 
 当前虽已接入外部特征 RAG，但数据库仍只有 `citations` 等证据快照字段；
 `knowledge_sources` / `knowledge_documents` 尚未建表。是否需要知识源登记、版本与权限 schema，
@@ -726,7 +728,8 @@ grounded/置信度模型与自动转工单策略尚未实现；旧 `AnswerServic
 | 临时目录 | 项目根目录启动时固定到 `qoder/tmp`，环境变量与实际临时文件落点一致 |
 | 迁移 | Alembic 升级后表/列/部分唯一索引与模型一致 |
 
-2026-12-05 新增特征消歧/token/Web/飞书/评测导出的独立离线测试；因本机沙箱 Alembic SQLite DDL 限制，这些流程测试使用内存 SQLite `create_all + --noconftest`，定向结果见 `discuss/20261205-feature-disambiguation.md`。2026-12-07 后续可观测/评测与 Prometheus 变更记录分别为沙箱外 464、473 passed；真实飞书基础问答由用户确认跑通。CI 工作流已添加但尚未实际执行。尚未覆盖：卡片与权限全场景、知识回流、多进程并发、PostgreSQL 专项回归、L3/L4 与持续质量评测。
+2026-12-05 新增特征消歧/token/Web/飞书/评测导出的独立离线测试；因本机沙箱 Alembic SQLite DDL 限制，这些流程测试使用内存 SQLite `create_all + --noconftest`，定向结果见 `discuss/20261205-feature-disambiguation.md`。2026-12-07 后续可观测/评测与 Prometheus 变更记录分别为沙箱外 464、473 passed；真实飞书基础问答由用户确认跑通。CI 工作流已于 2026-12-08 实跑通过：Ruff/Pytest/L2 × Python 3.12/3.13 六个矩阵组合全绿，
+L1 在自托管 runner 上 success；L3 回放工作流每日定时执行。日常回归以 Actions 记录为准。尚未覆盖：卡片与权限全场景、知识回流、多进程并发、PostgreSQL 专项回归、L4 与持续质量评测。
 
 ## 10. 已知限制
 
@@ -980,9 +983,9 @@ AI-Service 侧指标（`ai_service/metrics.py`，不依赖 Session 侧任何模�
 
 | 层 | 对象 | 依赖 | 判定方式 | 现状 |
 | --- | --- | --- | --- | --- |
-| L1 检索 | `knowledge_base` `POST /retrieve` | KB + BGE-M3 + Milvus（无需生成式 LLM） | 确定性断言（命中/过滤/歧义/冲突/状态） | 已有；自托管门禁未实跑 |
+| L1 检索 | `knowledge_base` `POST /retrieve` | KB + BGE-M3 + Milvus（无需生成式 LLM） | 确定性断言（命中/过滤/歧义/冲突/状态） | 已有；自托管门禁已于 2026-12-08 实跑通过 |
 | L2 权威目录 | `query_feature` 工具与目录适配器 | **无需真实后端**（契约夹具） | 确定性断言（resolve/合法否定/覆盖不足/404 不当否定） | 已有（`tests/test_catalog_eval.py` C01–C10） |
-| L3 Agent 端到端 | Session + AI-Service + 模型 | 固定模型版本 + 录制回放 | 意图分流、工具选择、claim 引用正确性、拒答/降级/转人工 | 缺失 |
+| L3 Agent 端到端 | Session + AI-Service + 模型 | 固定模型版本 + 录制回放 | 意图分流、工具选择、claim 引用正确性、拒答/降级/转人工 | 已有回放门禁：模型与外部服务用录制夹具，每日定时，见 `check_agent_replay.py` |
 | L4 SOP | SOP 集合 + 意图路由 + 模板渲染 | KB 支持 `source_type=SOP` | 场景路由正确、固定分节齐全、缺字段如实待确认 | 缺失 |
 
 硬约束：**L1/L2 不得依赖生成式 LLM，判定必须确定**；L2 使用契约夹具，可完全离线。
@@ -1049,6 +1052,12 @@ L1 仍需要已启动的 knowledge_base、BGE-M3 与 Milvus，不是“无模型
 | --- | --- | --- |
 | `.github/workflows/ci.yml` | push `main` / PR / 手动 | `lint`（ruff）、`test`（全量 pytest）、`eval-l2`（`tests/test_catalog_eval.py -v`） |
 | `.github/workflows/eval-l1.yml` | push `main` / 每日 02:30 UTC / 手动 | 自托管 runner（标签 `kb-milvus`）跑 `check_retrieval.py` 并归档报告 |
+| `.github/workflows/eval-l3.yml` | 每日 03:10 UTC / 手动 | 托管 runner 跑 `check_agent_replay.py`（录制回放），归档 `last_l3_report.json` |
+
+L3 不进 push 阻塞门禁，只做每日定期与手动触发；报告版本锁的 `collection` /
+`source_version` 写 `not_applicable`，`model` 写 `replay`，`prompt_version` 与
+`contract_version` 取代码常量，缺失即不可复现。L3 回放只覆盖固定夹具内的意图/工具/
+claims 路径，不替代真实模型质量评测。
 
 L1 需要 Milvus、已导入集合与 knowledge_base 服务，GitHub 托管 runner 无法提供，
 因此固定在自托管 runner；缺 runner 或集合时**不会**给出「通过」结论，

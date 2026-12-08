@@ -8,7 +8,7 @@
 退出码：0 = 全部非 observe_only 用例通过；1 = 有失败；2 = 请求/配置错误。
 报告写入 ``datasets/expected/last_retrieval_report.json``（可用 --report 改路径）。
 报告带 ``version_lock``：缺 ``collection`` / ``source_version`` 时 ``reproducible=false``，
-该报告不得作为回归结论（见 docs/DESIGN.md §14.3）。
+该报告不得作为回归结论，脚本以退出码 2 失败（见 docs/DESIGN.md §14.3、§14.5）。
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ def _version_lock(*, collection: str, source_version: str) -> dict[str, Any]:
         "prompt_version": NOT_APPLICABLE,
         "contract_version": NOT_APPLICABLE,
     }
-    missing = [key for key in ("collection", "source_version") if not lock[key]]
+    missing = [key for key in ("collection", "source_version") if not lock[key].strip()]
     lock["missing"] = missing
     lock["reproducible"] = not missing
     return lock
@@ -233,9 +233,11 @@ def main() -> int:
     lock = report["version_lock"]
     if not lock["reproducible"]:
         print(
-            f"[警告] 版本锁缺失 {lock['missing']}，本报告不可复现，不得作为回归结论。",
+            f"[配置错误] 版本锁缺失 {lock['missing']}，本报告不可复现，不得作为回归结论。",
             file=sys.stderr,
         )
+        print(f"报告：{args.report}")
+        return 2
     print(f"报告：{args.report}")
     return 1 if failed or errored else 0
 

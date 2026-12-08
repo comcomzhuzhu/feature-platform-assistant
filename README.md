@@ -52,10 +52,11 @@
 | 引用强制策略（无引用时拒答/转工单） | 待拍板 |
 | 飞书流式更新 | 未开始（事件加密已支持） |
 | 网页聊天窗口、SSO/JWT | JWT 已支持；完整 Web UI/SSO 对接未开始 |
-| 告警/Grafana、完整评测平台、审计 | 未建设；已有 Prometheus 导出、L1/L2 评测、CI 工作流与诊断/候选导出 |
+| 告警/Grafana、完整评测平台、审计 | 未建设；已有 Prometheus 导出、L1/L2/L3 评测、CI 工作流与诊断/候选导出 |
 
 质量门禁：`ruff` 全绿；2026-12-07 最新指标变更记录为沙箱外 `pytest` 473 passed。
-CI 工作流已添加（ruff + pytest + L2 目录评测，L1 走自托管 Milvus runner），但尚未实际执行验证。
+CI 工作流已实跑通过：2026-12-08 Ruff/Pytest/L2 × Python 3.12/3.13 六个矩阵组合全绿，
+L1 检索评测在自托管 Milvus runner 上 success；L3 Agent 回放每日定时运行。
 真实环境已完成基础飞书问答联调；“有没有用户分享特征 / 分享视频的”降级案例仍待按
 `merged_question → RAG 命中/过滤 → 模型 → claim 校验` 取证，详见
 [联调进展与待定位案例](discuss/20261207-feishu-e2e-retrieval-triage.md)。
@@ -226,7 +227,7 @@ python -m alembic revision --autogenerate -m "描述"          # 模型改动后
 3. 在本项目 `.env`/生产环境配置 `AGENT_SEARCH_KNOWLEDGE_ENABLED=true`、`RAG_BASE_URL`、`RAG_RETRIEVAL_TOKEN`。候选选择 token 复用 `INTERNAL_SERVICE_TOKEN` 派生，默认 10 分钟有效，可用 `FEATURE_SELECTION_TTL_SECONDS` 调整。
 4. 配置 `MODEL_BASE_URL`、`MODEL_API_KEY`、`MODEL_NAME`，重启 AI-Service。模型只生成结构化 claims，最终引用由服务端校验和渲染；不再有 placeholder 生成兜底。
 
-完整资料格式、列映射、错误码与限制见 [RAG 接入记录](discuss/20261204-feature-knowledge-rag.md)。早期已用独立冒烟集合和脱敏样例验证真实 BGE-M3/Milvus 检索及 qwen-flash + AgentDriver 生成；2026-12-07 真实 Session/PostgreSQL/飞书基础问答已由用户确认跑通。真实内部资料覆盖、L1/L2 持续门禁、L3 端到端与质量评测仍待补；无证据时安全降级，不会断言特征不存在。
+完整资料格式、列映射、错误码与限制见 [RAG 接入记录](discuss/20261204-feature-knowledge-rag.md)。早期已用独立冒烟集合和脱敏样例验证真实 BGE-M3/Milvus 检索及 qwen-flash + AgentDriver 生成；2026-12-07 真实 Session/PostgreSQL/飞书基础问答已由用户确认跑通。真实内部资料覆盖、L1/L2 持续门禁、L3 回放与质量评测仍需补；无证据时安全降级，不会断言特征不存在。
 
 ## 5. 目录结构
 
@@ -456,4 +457,4 @@ python -m pytest
 - 回答上下文取同一会话最近 10 轮完整问答，尚未做 token 预算与摘要压缩；RAG query 不自动使用历史改写，省略式追问可能召回不足。
 - 值班同学读取会话的权限未实现（当前 API 严格按 owner 校验）。
 - 指标为进程内聚合、单实例重启清零；长期趋势需叠加 Prometheus（见 §4.2），无告警与看板。
-- 评测只覆盖 L1 检索与 L2 权威目录；L3 端到端与 L4 SOP 未建。无限流、审计。
+- 评测覆盖 L1 检索、L2 权威目录与 L3 Agent 回放（录制夹具、每日定时）；L4 SOP 未建。无限流、审计。

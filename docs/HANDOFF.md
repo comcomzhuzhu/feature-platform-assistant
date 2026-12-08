@@ -478,10 +478,24 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
 - 评审当时的评测结论：**只覆盖检索层**（`check_retrieval.py` 26 条 + `smoke_retrieval.py` 25 条），
   Agent 端到端、权威目录、SOP 三层零覆盖；无 CI；数据大部分合成；无相关性阈值；
   质量指标（Recall@k / 引用正确率 / faithfulness）只有文档没有实现；无模型与集合版本锁。
-  后续已补 L2 目录用例、版本锁和 CI 工作流，但 L3/L4 与质量指标仍缺。
+  后续已补 L2 目录用例、版本锁、CI 工作流与 L3 回放，但 L4 与质量指标仍缺。
 - 已明确分层：L1 检索（已有，需 KB/BGE/Milvus）/ L2 权威目录（已有，可离线）/
-  L3 Agent 端到端（缺失，需固定模型）/ L4 SOP（缺失，依赖 KB 支持 `source_type=SOP`）。
+  L3 Agent 回放（已有：录制夹具 + 每日定时，`check_agent_replay.py`）/ L4 SOP（缺失，依赖 KB 支持 `source_type=SOP`）。
   L1/L2 不依赖生成式 LLM；L1 由自托管 runner 执行。
+
+### 1.14 文档一致性校正与 L3 回放门禁（2026-12-08）
+
+- 按 [review/20261208-code-design-consistency-review.md](../review/20261208-code-design-consistency-review.md)
+  修复 6 项文档落后：DESIGN §3.2 组件表移除已删除的 `services/answer` 与旧 provider 描述；
+  §6.3 补 `PLATFORM_API` 与 `EvidenceKind`；§7.2 补权威目录来源；README/FEATURES/DESIGN
+  的 CI 状态统一为实跑通过；`check_retrieval.py` 在 `version_lock` 不可复现时返回退出码 2。
+- 新增 L3 回放评测：`datasets/l3/agent_replay_cases.jsonl`（6 条：定义问答、存在性命中、
+  完整否定、覆盖不足、多候选澄清、无证据降级）、`datasets/scripts/check_agent_replay.py`、
+  `.github/workflows/eval-l3.yml`（每日 03:10 UTC 与手动，归档 `last_l3_report.json`）。
+- L3 用录制夹具替代真实模型/RAG/目录，判定确定性；不替代真实模型质量评测，
+  也不进 push 阻塞门禁。
+- 实测：本地 6/6 PASS；报告版本锁 `model=replay`、`collection/source_version=not_applicable`。
+- 变更记录：[20261208-l3-replay-gate-and-doc-sync.md](../discuss/20261208-l3-replay-gate-and-doc-sync.md)。
 
 ## 2. 待办
 
@@ -578,7 +592,7 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
       `PYTHON_EXE` 指定，避免 `python` 命中 Microsoft Store 占位 stub。
     - 当时评测剩余 P0：`last_smoke_report.json` 仍是旧产物、无 `version_lock`，需用 `smoke_retrieval.py` 重跑；后续是否已补齐以 `docs/DESIGN.md` §14 和最新报告为准。
     - 评测 P1：实现 L1 指标聚合（Recall@k、过滤正确率、歧义正确率）；积累 50–100 条真实脱敏
-      样本并人工标注；建 L3 端到端录制回放评测；KB 支持 `source_type=SOP` 后建 L4 评测。
+      样本并人工标注；L3 回放已落地（6 条固定用例），剩余为扩充真实脱敏样本与质量指标；KB 支持 `source_type=SOP` 后建 L4 评测。
     - 依据：`discuss/20261207-observability-review-and-spec.md`、
       `discuss/20261207-eval-system-review-and-spec.md`、
       `discuss/20261207-observability-and-eval-implementation.md`。

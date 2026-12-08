@@ -1,0 +1,103 @@
+{
+  "layer": "L3",
+  "version_lock": {
+    "collection": "not_applicable",
+    "source_version": "not_applicable",
+    "model": "replay",
+    "prompt_version": "structured-claims-v1",
+    "contract_version": "2026-12-08",
+    "reproducible": true
+  },
+  "cases": [
+    {
+      "id": "L3-01",
+      "question": "user_gender 这个特征的定义和单位是什么？",
+      "status": "PASS",
+      "outcome": "ANSWER",
+      "claim_kinds": [
+        "definition"
+      ],
+      "evidence_kinds": [
+        "RAG_CHUNK"
+      ],
+      "rag_calls": 1,
+      "catalog_calls": 0,
+      "answer": "user_gender 表示用户性别。 [S1]",
+      "failures": []
+    },
+    {
+      "id": "L3-02",
+      "question": "平台有 user_gender 吗",
+      "status": "PASS",
+      "outcome": "ANSWER",
+      "claim_kinds": [
+        "existence"
+      ],
+      "evidence_kinds": [
+        "CATALOG_RECORD"
+      ],
+      "rag_calls": 0,
+      "catalog_calls": 1,
+      "answer": "存在。权威特征目录快照 catalog-snapshot-1 中已登记 user_gender，状态为 ACTIVE。如需口径、单位或接入方式，可继续提问；如与预期不符，请联系值班同学核对。 [S1]",
+      "failures": []
+    },
+    {
+      "id": "L3-03",
+      "question": "平台有 user_fake_feature 吗",
+      "status": "PASS",
+      "outcome": "ANSWER",
+      "claim_kinds": [
+        "existence"
+      ],
+      "evidence_kinds": [
+        "CATALOG_COVERAGE"
+      ],
+      "rag_calls": 0,
+      "catalog_calls": 1,
+      "answer": "在权威特征目录快照 catalog-snapshot-1 的完整查询范围内，未查询到 user_fake_feature 的登记记录，因此本次结论为不存在。该结论只覆盖上述目录范围；如认为应已接入，请联系值班同学核对，不要仅依据 RAG 或历史文档判断。 [S1]",
+      "failures": []
+    },
+    {
+      "id": "L3-04",
+      "question": "平台有 user_fake_feature 吗",
+      "status": "PASS",
+      "outcome": "DEGRADED",
+      "claim_kinds": [],
+      "evidence_kinds": [],
+      "rag_calls": 0,
+      "catalog_calls": 1,
+      "answer": "当前资料未能核实这个问题。请补充特征名、所属业务域或相关文档链接，我再帮你查证；也可以转人工进一步确认。",
+      "failures": []
+    },
+    {
+      "id": "L3-05",
+      "question": "平台有 user_gender 吗",
+      "status": "PASS",
+      "outcome": "CLARIFY",
+      "claim_kinds": [],
+      "evidence_kinds": [],
+      "rag_calls": 0,
+      "catalog_calls": 1,
+      "answer": "目录中匹配到多个特征，请补充完整特征名或所属业务域。",
+      "failures": []
+    },
+    {
+      "id": "L3-06",
+      "question": "user_gender 这个特征的定义是什么？",
+      "status": "PASS",
+      "outcome": "DEGRADED",
+      "claim_kinds": [],
+      "evidence_kinds": [],
+      "rag_calls": 1,
+      "catalog_calls": 0,
+      "answer": "当前资料未能核实这个问题。请补充特征名、所属业务域或相关文档链接，我再帮你查证；也可以转人工进一步确认。",
+      "failures": []
+    }
+  ],
+  "summary": {
+    "total": 6,
+    "passed": 6,
+    "failed": 0,
+    "errored": 0
+  }
+}
