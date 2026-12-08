@@ -259,26 +259,30 @@ def _evaluate_case(
 
 
 def _summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
-    recalls = [item["recall_at_5"] for item in records if item["recall_at_5"] is not None]
-    legals = [
-        item["citation_legal"]
+    recalls = [
+        item.get("recall_at_5")
         for item in records
-        if item["citation_legal"] is not None
+        if item.get("recall_at_5") is not None
+    ]
+    legals = [
+        item.get("citation_legal")
+        for item in records
+        if item.get("citation_legal") is not None
     ]
     corrects = [
-        item["citation_correct"]
+        item.get("citation_correct")
         for item in records
-        if item["citation_correct"] is not None
+        if item.get("citation_correct") is not None
     ]
     unsupported = [
-        item["unsupported_structural"]
+        item.get("unsupported_structural")
         for item in records
-        if item["unsupported_structural"] is not None
+        if item.get("unsupported_structural") is not None
     ]
     latencies = sorted(
         item["latency_seconds"]
         for item in records
-        if isinstance(item["latency_seconds"], (int, float))
+        if isinstance(item.get("latency_seconds"), (int, float))
     )
 
     def ratio(values: list[float]) -> float | None:
@@ -293,7 +297,7 @@ def _summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "total": len(records),
         "answered": sum(
-            1 for item in records if item["status"] == "SUCCEEDED"
+            1 for item in records if item.get("status") == "SUCCEEDED"
         ),
         "recall_at_5": ratio(recalls),
         "recall_denominator": len(recalls),
