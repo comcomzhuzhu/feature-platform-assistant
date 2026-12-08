@@ -50,6 +50,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261208-task-card-a-evidence-verdict.md](../discuss/20261208-task-card-a-evidence-verdict.md) | 任务卡 A 执行记录：真实网关 `deepseek-chat` 两轮 tool calling 通过（含 usage）；A2 真实样本缺失未完成；L3+金标 E2E 有限归因（19 个未解决：INTENT 8/NO_EVIDENCE 1/COVERAGE 1/OTHER 9）；§8 条件 1 证据不足、2–5 不满足；含哈希与卡 B 交接 |
 | [20261208-task-card-understanding-shadow.md](../discuss/20261208-task-card-understanding-shadow.md) | 任务卡 B（待执行）：LLM 理解 shadow 竖切——新增 `ConversationUnderstanding` 契约与默认关闭的旁路理解调用，只记录不参与路由；不改规则分类器/claims/workflow；含禁止项、指标维度、事件契约三条裁定项与卡间交接 |
 | [20261208-task-card-evidence-and-s8-verdict.md](../discuss/20261208-task-card-evidence-and-s8-verdict.md) | 任务卡 A（待执行）：阶段 0 收口与取证——真实网关 `--live` 探针、真实脱敏样本（≥50 条）意图基线、端到端失败归因、§8 五条触发条件逐条判定表；纯取证不改生产代码，含停手条件与三项裁定项 |
 | [20261208-gateway-probe-coverage-and-intent-baseline.md](../discuss/20261208-gateway-probe-coverage-and-intent-baseline.md) | 阶段 0 模型网关 tool calling 探针（默认离线自检；真实 `--live` 未验证）；RAG coverage 三态归一化与 `INSUFFICIENT_COVERAGE` 归因；AI-Service 共享 httpx 连接池；意图混淆矩阵数据集与评测脚本首轮基线；标注运行时选型文档冲突 |

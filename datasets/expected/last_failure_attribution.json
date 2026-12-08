@@ -1,0 +1,261 @@
+{
+  "schema_version": "failure-attribution-v1",
+  "scope": "仅意图层 + L3 录制回放 + 既有金标 E2E 汇总；E2E 报告无 error_code，其 DEGRADED 除可由意图报告判定为 INTENT_ERROR 外均归 OTHER。未覆盖本轮真实 RAG/目录/模型调用，不能当作线上失败分布。",
+  "inputs": {
+    "intent_schema": "intent-confusion-v1",
+    "e2e_included": true,
+    "l3_summary": {
+      "total": 6,
+      "passed": 6,
+      "failed": 0,
+      "errored": 0
+    }
+  },
+  "categories": [
+    "INTENT_ERROR",
+    "NO_EVIDENCE",
+    "INSUFFICIENT_COVERAGE",
+    "CATALOG_UNAVAILABLE",
+    "CLAIM_VALIDATION",
+    "MODEL_ERROR",
+    "OTHER"
+  ],
+  "total_unresolved": 19,
+  "counts": {
+    "INTENT_ERROR": 8,
+    "NO_EVIDENCE": 1,
+    "INSUFFICIENT_COVERAGE": 1,
+    "CATALOG_UNAVAILABLE": 0,
+    "CLAIM_VALIDATION": 0,
+    "MODEL_ERROR": 0,
+    "OTHER": 9
+  },
+  "shares": {
+    "INTENT_ERROR": 0.4211,
+    "NO_EVIDENCE": 0.0526,
+    "INSUFFICIENT_COVERAGE": 0.0526,
+    "CATALOG_UNAVAILABLE": 0.0,
+    "CLAIM_VALIDATION": 0.0,
+    "MODEL_ERROR": 0.0,
+    "OTHER": 0.4737
+  },
+  "examples": {
+    "INTENT_ERROR": "G008",
+    "NO_EVIDENCE": "L3-06",
+    "INSUFFICIENT_COVERAGE": "L3-04",
+    "CATALOG_UNAVAILABLE": null,
+    "CLAIM_VALIDATION": null,
+    "MODEL_ERROR": null,
+    "OTHER": "G001"
+  },
+  "by_layer": {
+    "E2E_GOLD": 17,
+    "L3": 2
+  },
+  "intent_split": {
+    "intent_error": 8,
+    "intent_error_share": 0.4211,
+    "intent_correct_but_failed": 2,
+    "intent_correct_share": 0.1053,
+    "unknown_intent": 9,
+    "unknown_intent_share": 0.4737,
+    "denominator": 19
+  },
+  "resolved_clarification_ids": [
+    "L3-05"
+  ],
+  "succeeded_ids": [
+    "G002",
+    "G003",
+    "G004",
+    "G005",
+    "G006",
+    "G009",
+    "G011",
+    "G014",
+    "G018",
+    "G021",
+    "G023",
+    "G024",
+    "G065",
+    "G066",
+    "G068",
+    "G069",
+    "L3-01",
+    "L3-02",
+    "L3-03"
+  ],
+  "records": [
+    {
+      "id": "G001",
+      "layer": "E2E_GOLD",
+      "category": "OTHER",
+      "intent_correct": "unknown",
+      "outcome": "DEGRADED",
+      "status": "SUCCEEDED",
+      "evidence": "历史报告缺少 error_code/诊断，不能推测具体失败层"
+    },
+    {
+      "id": "G007",
+      "layer": "E2E_GOLD",
+      "category": "OTHER",
+      "intent_correct": "unknown",
+      "outcome": "DEGRADED",
+      "status": "SUCCEEDED",
+      "evidence": "历史报告缺少 error_code/诊断，不能推测具体失败层"
+    },
+    {
+      "id": "G008",
+      "layer": "E2E_GOLD",
+      "category": "INTENT_ERROR",
+      "intent_correct": "false",
+      "outcome": "DEGRADED",
+      "status": "SUCCEEDED",
+      "evidence": "intent mismatches=aspect_missing:definition,task_intent"
+    },
+    {
+      "id": "G010",
+      "layer": "E2E_GOLD",
+      "category": "OTHER",
+      "intent_correct": "unknown",
+      "outcome": "DEGRADED",
+      "status": "SUCCEEDED",
+      "evidence": "历史报告缺少 error_code/诊断，不能推测具体失败层"
+    },
+    {
+      "id": "G016",
+      "layer": "E2E_GOLD",
+      "category": "INTENT_ERROR",
+      "intent_correct": "false",
+      "outcome": "DEGRADED",
+      "status": "SUCCEEDED",
+      "evidence": "intent mismatches=aspect_missing:definition"
+    },
+    {
+      "id": "G017",
+      "layer": "E2E_GOLD",
+      "category": "INTENT_ERROR",
+      "intent_correct": "false",
+      "outcome": "DEGRADED",
+      "status": "SUCCEEDED",
+      "evidence": "intent mismatches=aspect_missing:definition,task_intent"
+    },
+    {
+      "id": "G019",
+      "layer": "E2E_GOLD",
+      "category": "OTHER",
+      "intent_correct": "unknown",
+      "outcome": "DEGRADED",
+      "status": "SUCCEEDED",
+      "evidence": "历史报告缺少 error_code/诊断，不能推测具体失败层"
+    },
+    {
+      "id": "G022",
+      "layer": "E2E_GOLD",
+      "category": "OTHER",
+      "intent_correct": "unknown",
+      "outcome": "DEGRADED",
+      "status": "SUCCEEDED",
+      "evidence": "历史报告缺少 error_code/诊断，不能推测具体失败层"
+    },
+    {
+      "id": "G025",
+      "layer": "E2E_GOLD",
+      "category": "OTHER",
+      "intent_correct": "unknown",
+      "outcome": "DEGRADED",
+      "status": "SUCCEEDED",
+      "evidence": "历史报告缺少 error_code/诊断，不能推测具体失败层"
+    },
+    {
+      "id": "G026",
+      "layer": "E2E_GOLD",
+      "category": "OTHER",
+      "intent_correct": "unknown",
+      "outcome": "DEGRADED",
+      "status": "SUCCEEDED",
+      "evidence": "历史报告缺少 error_code/诊断，不能推测具体失败层"
+    },
+    {
+      "id": "G055",
+      "layer": "E2E_GOLD",
+      "category": "OTHER",
+      "intent_correct": "unknown",
+      "outcome": "DEGRADED",
+      "status": "SUCCEEDED",
+      "evidence": "历史报告缺少 error_code/诊断，不能推测具体失败层"
+    },
+    {
+      "id": "G057",
+      "layer": "E2E_GOLD",
+      "category": "OTHER",
+      "intent_correct": "unknown",
+      "outcome": "DEGRADED",
+      "status": "SUCCEEDED",
+      "evidence": "历史报告缺少 error_code/诊断，不能推测具体失败层"
+    },
+    {
+      "id": "G060",
+      "layer": "E2E_GOLD",
+      "category": "INTENT_ERROR",
+      "intent_correct": "false",
+      "outcome": "DEGRADED",
+      "status": "SUCCEEDED",
+      "evidence": "intent mismatches=clarify_missing"
+    },
+    {
+      "id": "G077",
+      "layer": "E2E_GOLD",
+      "category": "INTENT_ERROR",
+      "intent_correct": "false",
+      "outcome": "DEGRADED",
+      "status": "SUCCEEDED",
+      "evidence": "intent mismatches=out_of_scope_missed"
+    },
+    {
+      "id": "G078",
+      "layer": "E2E_GOLD",
+      "category": "INTENT_ERROR",
+      "intent_correct": "false",
+      "outcome": "DEGRADED",
+      "status": "SUCCEEDED",
+      "evidence": "intent mismatches=out_of_scope_missed"
+    },
+    {
+      "id": "G079",
+      "layer": "E2E_GOLD",
+      "category": "INTENT_ERROR",
+      "intent_correct": "false",
+      "outcome": "DEGRADED",
+      "status": "SUCCEEDED",
+      "evidence": "intent mismatches=out_of_scope_missed"
+    },
+    {
+      "id": "G080",
+      "layer": "E2E_GOLD",
+      "category": "INTENT_ERROR",
+      "intent_correct": "false",
+      "outcome": "DEGRADED",
+      "status": "SUCCEEDED",
+      "evidence": "intent mismatches=out_of_scope_missed"
+    },
+    {
+      "id": "L3-04",
+      "layer": "L3",
+      "category": "INSUFFICIENT_COVERAGE",
+      "intent_correct": "true",
+      "outcome": "DEGRADED",
+      "status": "PASS",
+      "evidence": "error_code=INSUFFICIENT_COVERAGE"
+    },
+    {
+      "id": "L3-06",
+      "layer": "L3",
+      "category": "NO_EVIDENCE",
+      "intent_correct": "true",
+      "outcome": "DEGRADED",
+      "status": "PASS",
+      "evidence": "error_code=NO_EVIDENCE"
+    }
+  ]
+}
