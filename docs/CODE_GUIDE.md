@@ -47,7 +47,8 @@
 
 | 文档 | 内容 |
 | --- | --- |
-| [20261208-gold-eval-observability-and-model-hardening-design.md](../discuss/20261208-gold-eval-observability-and-model-hardening-design.md) | 设计提案（待评审）：金标问答集（80 条，含粘性多消息）与 Recall@5/引用正确率/无依据陈述率/P95；统一评测报告与 histogram；模型 fallback、上下文预算与字段级 claim 检查；含现状缺口证据与 6 项待拍板 |
+| [20261208-eval-channel-and-design-updates.md](../discuss/20261208-eval-channel-and-design-updates.md) | 内部评测通道实施：复用 `feishu_group` 通道与 `ConversationService.ask`，预建会话免工单绑定，评测环境不配飞书凭据以抑制出站；含设计口径修正与实测限制 |
+| [20261208-gold-eval-observability-and-model-hardening-design.md](../discuss/20261208-gold-eval-observability-and-model-hardening-design.md) | 设计提案（已被三份 docs 取代）：金标问答集（80 条，含粘性多消息）与 Recall@5/引用正确率/无依据陈述率/P95；统一评测报告与 histogram；模型 fallback、上下文预算与字段级 claim 检查；含现状缺口证据与 6 项待拍板 |
 | [20261208-l3-replay-gate-and-doc-sync.md](../discuss/20261208-l3-replay-gate-and-doc-sync.md) | 文档一致性校正（组件表/枚举/CI 状态/版本锁退出码）与 L3 Agent 回放门禁：6 条录制用例、`check_agent_replay.py`、每日 `eval-l3.yml`；确定性判定，不含真实模型质量结论 |
 | [20261208-fallback-removal-existence-and-review-fixes.md](../discuss/20261208-fallback-removal-existence-and-review-fixes.md) | 删除 dev_header/disabled 与 placeholder/旧 AnswerService；CLOSED 归档提示和内部运维 ID 日志边界；权威目录完整 coverage + 固定 EXISTENCE 回答；E1–E5 部署/验收/指标/CI 整改；含契约变化、无迁移说明与未闭环实测限制 |
 | [20261207-code-docs-consistency-review.md](../discuss/20261207-code-docs-consistency-review.md) | 代码↔文档一致性审查：修正上下文/claims/校验/指标/CI/CLOSED 等过时描述；完整报告见 `review/20261207-code-docs-consistency-review.md`，列出生产安全、关单重开、日志脱敏、EXISTENCE、旧 AnswerService 去留等待决策项 |

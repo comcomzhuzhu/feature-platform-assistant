@@ -1,0 +1,57 @@
+# 2026-12-08：内部评测通道实施与设计口径修正
+
+> 范围：按用户裁决修正评测通道设计，并实现内部评测端点。
+> 未改数据库迁移、未改生产会话语义、未改投递链路。
+
+## 1. 设计修正
+
+用户指出：飞书与 web 只差前端交互与出站，核心召回/生成逻辑完全一致，
+没有理由另造一套评测逻辑。复核代码后确认该判断成立，修正如下：
+
+| 原设计 | 修正后 |
+| --- | --- |
+| 新增 `eval:` 前缀分支，跳过工单绑定闸门与投递 | **不改生产分支**；改为预建会话 + 评测环境不配置飞书凭据 |
+| 自建一套消息处理 | **薄适配器**，直接调用 `ConversationService.ask`，走完整生产链路 |
+| 评测通道独立语义 | 复用 `feishu_group` 通道，粘性合并/串行/租约/结算与生产一致 |
+
+关键代码依据：
+
+- `channels/feishu/client.py`：未配置 `FEISHU_APP_ID`/`FEISHU_APP_SECRET` 时不创建客户端，
+  `build_delivery_service` 返回 None，出站消息保持 PENDING —— 无需新增抑制分支。
+- `conversation_service.py:934-941`：按 `channel + external_ref` 命中已有会话时不再走绑定闸门，
+  因此预建会话即可免工单。
+
+## 2. 实施内容
+
+| 文件 | 说明 |
+| --- | --- |
+| `feature_assistant/schemas/eval_channel.py` | 评测请求/响应模型；`eval_session_id` 限安全字符 |
+| `feature_assistant/services/eval_session_service.py` | 幂等建会话、提交消息（转调 `ConversationService.ask`）、快照读取 |
+| `feature_assistant/routers/internal_eval.py` | `POST /internal/v1/eval/sessions`、`POST /internal/v1/eval/messages`、`GET /internal/v1/eval/sessions/{id}`，内部 token 鉴权 |
+| `feature_assistant/dependencies.py` | 装配 `EvalSessionService` |
+| `feature_assistant/app.py` | 注册路由 |
+| `tests/test_internal_eval_channel.py` | 鉴权、幂等、免工单、粘性合并、404、非法 id |
+
+## 3. 行为约定
+
+- 会话：`channel=feishu_group`、`external_ref=eval:{id}`、`owner=eval_user`。
+- 消息：`external_message_id=client_message_id`，重复提交幂等返回。
+- 粘性：`GROUP_COLLECT_SECONDS`（默认 30 秒）窗口内合并；COLLECTING 期间
+  `merged_question` 为空，封口后生成。
+- 出站：评测环境不配置飞书凭据 → 投递服务不构建 → 消息停在 PENDING。
+- 评测会话不创建工单行。
+
+## 4. 实测
+
+- `ruff check feature_assistant tests datasets`：通过。
+- 服务层内存 SQLite 验证：会话幂等、两条消息合并为 1 个 turn（`message_count=2`）、
+  封口后 `merged_question` 含两条内容、run 为 QUEUED、未知会话抛 `EvalSessionNotFound`。
+- `pytest tests/test_internal_eval_channel.py`：本机沙箱仍在 Alembic 建
+  `ix_conversations_channel` 时报 `no such table: main.conversations`（既有环境限制），
+  未取得本地通过结论；CI 具备正常迁移环境，需在 CI 复核。
+
+## 5. 影响面
+
+- 公开 API：无变化；新增内部端点仅 `INTERNAL_SERVICE_TOKEN` 可访问。
+- 数据契约：无迁移；复用 conversations/turns/runs/messages。
+- 风险：内部端点误用会创建 `eval:` 会话；已限制 id 字符集并保持内部鉴权。

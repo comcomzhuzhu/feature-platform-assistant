@@ -13,6 +13,9 @@
 | 引用正确率 | **进阻塞门禁** |
 | P95 口径 | 从 `ask` 受理到 answer 落库（端到端） |
 | 评测入口 | 后台服务 HTTP 接口，不启动飞书机器人、不发飞书消息 |
+| 评测通道 | **复用 `feishu_group` 通道**，与生产同一服务链路；不复制消息逻辑 |
+| 运行位置 | 自托管 runner（需能访问 Session 服务） |
+| 前端技术栈 | 静态页 + 原生 ES Module，由 Session 服务托管 |
 
 ## 2. 现状与约束（代码事实）
 
@@ -45,44 +48,89 @@ flowchart LR
     style I fill:#fff3e0,color:#e65100
 ```
 
-## 4. 评测通道设计
+## 4. 评测通道：复用 feishu_group 通道
 
-### 4.1 为什么需要专用通道
+### 4.1 结论
 
-粘性多消息依赖 COLLECTING 窗口，而该窗口只对群语义开放；群语义又绑定工单与飞书出站。
-因此新增**内部评测端点**，复用群语义但隔离副作用。
+评测**不复制一套消息逻辑**，也**不使用 web 通道**。统一走 `feishu_group` 通道，
+与生产同一条 `ConversationService.ask` 链路；只新增两个内部适配端点（建会话、读状态），
+消息提交直接调用现有服务方法。
 
-### 4.2 端点
+### 4.2 为什么不用 web 通道
+
+- web 走 `_submit_immediately(supersede=True)`（`conversation_service.py:257-270`），
+  连续消息会作废上一轮，**无法验证 COLLECTING 合并**。
+- `feishu_group` 在 `group_collect_seconds`（默认 30 秒）窗口内合并，正是粘性多消息语义。
+- 两者在意图、检索、目录、claims、结算上完全一致，差异只在前端交互与出站投递；
+  因此只测 feishu_group 即可覆盖逻辑功能。
+
+### 4.3 出站抑制（无需改投递代码）
+
+`channels/feishu/client.py` 明确：**未配置 `FEISHU_APP_ID`/`FEISHU_APP_SECRET` 时不创建客户端，
+出站消息保持 PENDING**。因此约定：
+
+- 评测环境**不配置飞书应用凭据**，回答、卡片、提醒全部停在 PENDING，不产生任何真实发送；
+- 评测不在生产环境运行，避免误发；
+- 投递链路不加 `eval:` 分支，保持生产代码唯一。
+
+### 4.4 与工单解耦
+
+`_resolve_conversation` 对 `feishu_group` **新建**会话要求工单已绑定，否则 409
+（`conversation_service.py:942-944`）。评测通过内部端点**预建会话**：
+`channel=feishu_group`、`external_ref=eval:{eval_session_id}`、`owner=eval_user`。
+后续提交命中「按 channel+external_ref 查已有会话」分支（:934-941），不触发绑定闸门，
+也不产生 ticket 行。**不修改** `_resolve_conversation` 的生产分支。
+
+### 4.5 端点（已实现）
 
 ```text
-POST /api/v1/internal/eval/messages
+POST /internal/v1/eval/sessions
+Authorization: Bearer <INTERNAL_SERVICE_TOKEN>
+{"eval_session_id": "eval_20261208_001"}
+→ 201 {"conversation_id": "conv_...", "external_ref": "eval:eval_20261208_001"}
+```
+
+```text
+POST /internal/v1/eval/messages
 Authorization: Bearer <INTERNAL_SERVICE_TOKEN>
 {
   "eval_session_id": "eval_20261208_001",
   "question": "点击内容特征有吗？",
   "event_time": "2026-12-08T10:00:00Z",   // 可选，用于乱序合并
-  "sender_ref": "eval_user",
-  "client_message_id": "m1"                 // 幂等键
+  "client_message_id": "m1"                // 幂等键
 }
-→ 202 {"turn_id": "...", "run_id": "...", "turn_status": "COLLECTING"}
+→ 202 {"conversation_id", "turn_id", "message_id", "run_id", "turn_status"}
 ```
 
 ```text
-GET /api/v1/internal/eval/sessions/{eval_session_id}
-→ {"conversation_id", "turns": [{turn_id, status, merged_question, runs: [...]}]}
+GET /internal/v1/eval/sessions/{eval_session_id}
+→ {
+  "conversation_id": "...",
+  "turns": [{"turn_id", "status", "merged_question", "message_count", "created_at",
+             "runs": [{"run_id", "attempt_no", "status", "outcome_type", "last_error"}]}]
+}
 ```
 
-### 4.3 服务端行为
+实现要求：`messages` 端点是**薄适配器**，内部构造
+`AskRequest(channel=feishu_group, external_ref=eval:{id}, sender_ref=eval_user,
+question, event_time, external_message_id=client_message_id)` 并调用
+`ConversationService.ask(user_id="eval_user", payload)`；不复制任何会话语义。
 
-1. `external_ref = "eval:{eval_session_id}"`，`channel = feishu_group`，`owner = sender_ref`。
-2. **免工单绑定**：`external_ref` 以 `eval:` 开头时跳过 `conversation_service.py:942` 的绑定闸门。
-3. **抑制出站**：投递、空闲单卡、满意度、群生命周期关单对 `eval:` 前缀一律跳过；outbound 消息只落库不发送。
-4. 其余链路（会话串行、COLLECTING 合并、run 领取、Agent 执行、claims 校验、结算）**完全复用生产逻辑**，不做 mock。
-5. 事件与诊断照常落库，供可观测页与指标统计使用。
-6. 幂等：`client_message_id` 唯一，重复提交返回既有 turn。
+代码：`routers/internal_eval.py`、`services/eval_session_service.py`、
+`schemas/eval_channel.py`。
 
-> 备选方案（不推荐）：先调 `POST /api/v1/internal/feishu/ticket-groups/bind` 造绑定再走公开 `ask`。
-> 缺点是评测数据会污染工单表，且仍需改投递抑制，收益相同、风险更高。
+### 4.6 幂等、乱序与窗口
+
+- `client_message_id` → `external_message_id`，重复提交返回既有结果。
+- `event_time` 递增提交可验证乱序合并；缺省时按到达时间。
+- 会话内串行、COLLECTING 封口、run 领取、租约与重试全部沿用生产逻辑。
+- **COLLECTING 期间 `merged_question` 为空**，封口后由 `close_collecting_turns` 生成；
+  评测必须等待封口（worker 维护轮询）或调用封口后再读快照。
+- 评测环境建议把 `GROUP_COLLECT_SECONDS` 调小（如 2 秒）以缩短用例时长；
+  粘性用例需在该窗口内连续提交。
+- 出站抑制依赖「未配置飞书凭据 → `build_delivery_service` 返回 None」，
+  因此评测环境不要配置 `FEISHU_APP_ID`/`FEISHU_APP_SECRET`。
+
 
 ## 5. 粘性多消息与历史继承
 
@@ -257,18 +305,22 @@ GET /api/v1/internal/eval/sessions/{eval_session_id}
 
 ## 10. 开发顺序
 
-1. 内部评测端点 + `eval:` 前缀副作用抑制（含单测）
-2. `generate_gold_questions.py` + 候选集 + 标注规范
-3. `run_eval_suite.py`（提交/轮询/诊断拉取）
-4. 指标计算：Recall@5、引用合法/正确率、无依据率、粘性与继承
-5. histogram 与 P95 埋点
-6. 历史继承（Driver + intent）与对应金标用例
-7. 字段级 claim 检查接入无依据率
-8. 阈值门禁与基线
+1. 内部评测端点：`sessions` 建会话 + `messages` 薄适配 + `GET sessions` 读状态（含单测）
+2. 评测环境约定与验证：不配置飞书凭据时出站保持 PENDING 的回归测试
+3. `generate_gold_questions.py` + 候选集 + 复核表格（CSV）
+4. `run_eval_suite.py`（提交/轮询/诊断拉取）
+5. 指标计算：Recall@5、引用合法/正确率、无依据率、粘性与继承
+6. histogram 与 P95 埋点
+7. 历史继承（Driver + intent）与对应金标用例
+8. 字段级 claim 检查接入无依据率
+9. 阈值门禁与基线
 
 ## 11. 待确认
 
-1. **评测运行位置**：自托管 runner（需能访问 Session 服务）还是部署环境定时？影响工作流设计。
-2. **金标标注人力**：引用正确率进阻塞门禁后，谁负责标注与复核节奏。
-3. **单位别名表**：`datasets/gold/unit_aliases.json` 由业务提供，覆盖范围与维护方式。
-4. **评测数据清理**：`eval:` 会话与工单是否定期清理，保留多久用于趋势对比。
+1. **金标标注**：引用正确率进阻塞门禁后，标注以表格形式反馈给你复核。
+   脚本产出 `gold_qa.candidates.csv`（含特征名、问题、候选答案要点、来源、状态），
+   你确认后置 `LABELED`。
+2. **评测数据清理**：`eval:` 会话与 PENDING 出站是否定期清理，保留多久用于趋势对比。
+3. **特征别名表**：`datasets/gold/feature_aliases.json` 由业务提供，覆盖常用别名与英文名。
+   单位不作为重点（特征大多与单位无关）。
+4. **备用模型确切名称**：裁决为同供应商 `qwen-max`；若实际模型 id 不是该值，请给出准确名称。

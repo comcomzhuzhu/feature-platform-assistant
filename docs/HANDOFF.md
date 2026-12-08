@@ -497,6 +497,22 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
 - 实测：本地 6/6 PASS；报告版本锁 `model=replay`、`collection/source_version=not_applicable`。
 - 变更记录：[20261208-l3-replay-gate-and-doc-sync.md](../discuss/20261208-l3-replay-gate-and-doc-sync.md)。
 
+### 1.15 内部评测通道（2026-12-08）
+
+- 评测统一走 `feishu_group` 通道，与生产同一条 `ConversationService.ask` 链路；
+  不复制会话语义，不改绑定闸门与投递链路。
+- 新增 `POST /internal/v1/eval/sessions`（幂等预建会话）、`POST /internal/v1/eval/messages`
+  （薄适配）、`GET /internal/v1/eval/sessions/{id}`（turn/run 快照），内部 token 鉴权。
+- 免工单：预建会话后按 `channel+external_ref` 命中，不触发「群必须先绑定」的 409。
+- 抑制出站：评测环境不配置 `FEISHU_APP_ID`/`FEISHU_APP_SECRET`，
+  `build_delivery_service` 返回 None，出站保持 PENDING。
+- 粘性：`GROUP_COLLECT_SECONDS` 窗口内合并；COLLECTING 期间 `merged_question` 为空，
+  封口后生成。评测环境建议把窗口调小（如 2 秒）。
+- 实测：ruff 通过；服务层内存 SQLite 验证幂等/合并/封口/快照。本地 pytest 仍受
+  Alembic SQLite 环境限制，需在 CI 复核。
+- 设计：`docs/EVAL_SYSTEM.md` §4；变更记录
+  [20261208-eval-channel-and-design-updates.md](../discuss/20261208-eval-channel-and-design-updates.md)。
+
 ## 2. 待办
 
 ### P0（下一轮优先）

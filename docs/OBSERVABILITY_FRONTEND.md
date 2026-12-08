@@ -135,15 +135,17 @@ GET /api/v1/observability/metrics/summary?from=...&to=...&group_by=node|reason
 - 端到端：`ask` → answer 的 P50/P95（与评测口径一致）。
 - 数据源：短期用 pipeline 聚合（按 turn 实时计算）；长期接 Prometheus `/metrics`（含新增 histogram）。
 
-## 5. 前端技术栈（待确认）
+## 5. 前端技术栈（已裁决：A）
 
-| 方案 | 优点 | 代价 |
-| --- | --- | --- |
-| A. FastAPI 静态托管 + 原生 ES Module + 轻量 CSS（推荐） | 无构建链、部署包不变、仓库当前无前端工程 | 组件化弱，页面复杂度上升后维护成本高 |
-| B. Vue 3 + Vite 构建产物由 FastAPI 托管 | 组件化好、生态成熟 | 需引入 Node 构建、镜像与发布包变更 |
-| C. React + Vite | 同上 | 同上 |
+| 方案 | 结论 |
+| --- | --- |
+| **A. FastAPI 静态托管 + 原生 ES Module + 轻量 CSS** | **采用**：无构建链、部署包不变、仓库当前无前端工程 |
+| B. Vue 3 + Vite | 暂不采用；页面增多后再评估迁移 |
+| C. React + Vite | 暂不采用；同上 |
 
-推荐 A 起步（两个页面、交互简单），若后续页面增多再迁移。
+- 静态资源放 `feature_assistant/web/`，由 Session 服务以 `StaticFiles` 挂到 `/app/`，与 API 同源。
+- 不引入 Node 构建、不加打包步骤；页面用原生 `fetch` 调 API。
+- 评测运行位置已裁决为自托管 runner，可观测页与其共用同一部署环境。
 
 ## 6. 安全与边界
 
@@ -163,8 +165,6 @@ GET /api/v1/observability/metrics/summary?from=...&to=...&group_by=node|reason
 
 ## 8. 待确认
 
-1. **前端技术栈**：A / B / C（影响目录结构、构建与部署包）。
-2. **部署形态**：静态资源由 Session 服务托管，还是独立 nginx/容器？
-3. **可观测页权限**：仅会话 owner，还是需要值班/管理员跨会话视角（涉及新角色与 ACL）。
-4. **数据保留**：pipeline 明细保留多久用于趋势（依赖 run_events 生命周期）。
-5. **是否需要实时推送**：轮询（简单）还是 SSE（更及时但需新增端点）。
+1. **可观测页权限**：仅会话 owner，还是需要值班/管理员跨会话视角（涉及新角色与 ACL）。
+2. **数据保留**：pipeline 明细保留多久用于趋势（依赖 run_events 生命周期）。
+3. **是否需要实时推送**：轮询（简单）还是 SSE（更及时但需新增端点）。

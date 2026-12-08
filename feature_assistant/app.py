@@ -27,6 +27,7 @@ from feature_assistant.routers import (
     chat,
     health,
     internal_agent,
+    internal_eval,
     internal_feishu,
     tickets,
 )
@@ -136,6 +137,7 @@ def create_app() -> FastAPI:
     application.include_router(channels.router)
     application.include_router(internal_feishu.router)
     application.include_router(internal_agent.router)
+    application.include_router(internal_eval.router)
     return application
 
 
