@@ -55,3 +55,24 @@
 - 公开 API：无变化；新增内部端点仅 `INTERNAL_SERVICE_TOKEN` 可访问。
 - 数据契约：无迁移；复用 conversations/turns/runs/messages。
 - 风险：内部端点误用会创建 `eval:` 会话；已限制 id 字符集并保持内部鉴权。
+
+## 6. 金标生成与标注资产（2026-12-08 追加）
+
+| 文件 | 内容 |
+| --- | --- |
+| `datasets/gold/feature_inventory.csv` / `.md` | 全部特征总表 37 行（23 行有特征 ID）；含「可评测」列 |
+| `datasets/gold/gold_qa.candidates.csv` | 80 条复核表：序号/特征名/问题/期望要点/期望结论/来源/状态 |
+| `datasets/gold/gold_qa.candidates.jsonl` | 同批用例机器可读版（含 group/history/gold） |
+| `datasets/gold/feature_aliases.json` | 总表「别名 + 中文名」生成的别名组初版 |
+| `datasets/gold/LABELING.md` | 标注步骤、状态流转、分组题量与注意事项 |
+| `datasets/scripts/generate_gold_questions.py` | 生成器（确定性） |
+| `datasets/scripts/merge_gold_candidates.py` | 把复核后的 CSV 合并为 `gold_qa.jsonl` |
+
+构成：定义 26、来源 8、状态 6、存在命中 10、存在否定 4、歧义 6、粘性 10、历史 6、越界 4。
+
+约束：
+- 仅带 `特征ID` 的行进入金标；UCI 字段字典与无 ID 的同名行只进总表作参考。
+- 歧义题由同名跨文件自动识别（pay_amount / user_click_cnt_1d / refund_rate_30d），
+  另加 2 条多名称与 1 条省略指代。
+- 未标注（`PENDING`）不进入 `gold_qa.jsonl`，不进入评测分母。
+- 评测数据保留 1 个月；备用模型 `qwen4-max`；单位不作为字段级检查重点。

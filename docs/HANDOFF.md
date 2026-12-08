@@ -510,7 +510,10 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
   封口后生成。评测环境建议把窗口调小（如 2 秒）。
 - 实测：ruff 通过；服务层内存 SQLite 验证幂等/合并/封口/快照。本地 pytest 仍受
   Alembic SQLite 环境限制，需在 CI 复核。
-- 设计：`docs/EVAL_SYSTEM.md` §4；变更记录
+- 金标资产已生成：`datasets/gold/feature_inventory.csv|.md`（37 行特征总表，23 行可评测）、
+  `gold_qa.candidates.csv|.jsonl`（80 条候选）、`feature_aliases.json`（别名初版）、
+  `LABELING.md`（标注说明）；复核后用 `merge_gold_candidates.py` 合并为 `gold_qa.jsonl`。
+- 设计：`docs/EVAL_SYSTEM.md` §4、§6；变更记录
   [20261208-eval-channel-and-design-updates.md](../discuss/20261208-eval-channel-and-design-updates.md)。
 
 ## 2. 待办

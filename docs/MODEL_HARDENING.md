@@ -1,7 +1,7 @@
 # 模型加固设计：fallback、上下文预算与字段级 claim
 
 > 状态：设计已评审待开发（2026-12-08 裁决）。
-> 裁决：fallback **不允许跨供应商**，备用模型为同供应商 `qwen-max`；上下文预算用**字符估算**；
+> 裁决：fallback **不允许跨供应商**，备用模型为同供应商 `qwen4-max`；上下文预算用**字符估算**；
 > 字段级检查聚焦**特征相关字段**（特征身份/状态/来源/版本/上下游），**暂不考虑单位**
 > （特征大多与单位无关）
 > 口径基准：`docs/DESIGN.md` §7.3、§7.4；`docs/AI_SERVICE.md` §7–§9。
@@ -28,7 +28,7 @@
 
 ```text
 MODEL_BASE_URL / MODEL_API_KEY / MODEL_NAME          # 主模型，必需（不变）
-MODEL_FALLBACK_NAME = qwen-max                        # 可选；同供应商的备用模型名
+MODEL_FALLBACK_NAME = qwen4-max                        # 可选；同供应商的备用模型名
 MODEL_FALLBACK_ON = timeout,connect,http_429,http_5xx # 默认集合，可收窄不可扩大
 ```
 
@@ -156,12 +156,12 @@ AGENT_CONTEXT_MIN_HISTORY_TURNS = 2    # 至少保留最近 N 轮，不被预算
 
 1. 字段级 claim 检查（特征身份/状态/来源/版本/血缘）+ 特征别名表 + 测试矩阵（收益最大、风险最低）
 2. 上下文预算 + 裁剪事件 + 指标
-3. 模型 fallback（同供应商，备用 `qwen-max`）+ 错误码 + 指标标签
+3. 模型 fallback（同供应商，备用 `qwen4-max`）+ 错误码 + 指标标签
 4. 与评测指标打通（无依据率、fallback 触发率、裁剪率）
 
 ## 7. 待确认
 
 1. **特征别名表**由谁提供初版、覆盖哪些特征（`datasets/gold/feature_aliases.json`）。
-2. **备用模型确切 id**：裁决为 `qwen-max`；若实际模型 id 不同请给出准确名称。
+2. **备用模型确切 id**：裁决为 `qwen4-max`；若实际模型 id 不同请给出准确名称。
 3. **上下文预算默认值**：`12000` 字符是否与实际模型上下文窗口匹配，是否需要按模型区分。
 4. 字段级检查对 `USER_REQUIREMENT`/`USER_INPUT` 豁免（当前设计：豁免，只对事实型 kind 生效）。

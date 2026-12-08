@@ -16,6 +16,8 @@
 | 评测通道 | **复用 `feishu_group` 通道**，与生产同一服务链路；不复制消息逻辑 |
 | 运行位置 | 自托管 runner（需能访问 Session 服务） |
 | 前端技术栈 | 静态页 + 原生 ES Module，由 Session 服务托管 |
+| 评测数据保留 | `eval:` 会话与 PENDING 出站保留 **1 个月** |
+| 备用模型 | 同供应商 `qwen4-max` |
 
 ## 2. 现状与约束（代码事实）
 
@@ -212,10 +214,48 @@ question, event_time, external_message_id=client_message_id)` 并调用
 - `status`：`PENDING` → `LABELED` → `VERIFIED`；只有 `LABELED`/`VERIFIED` 计入分母。
 - 合成题（`origin=synthetic`）在报告中单列，**不得用于上线质量结论**（沿用 §14.3.1）。
 
-### 6.3 规模与构成
+### 6.3 规模与构成（已生成）
 
-首期 80 条：单条事实 36、存在性 12、歧义 8、粘性多消息 12、历史追问 8、越界 4。
-真实脱敏问题需人工补充至 ≥60%，脚本只负责把候选铺满。
+脚本已产出 80 条候选，构成与计划一致：
+
+| group | 条数 | 说明 |
+| --- | --- | --- |
+| `single_definition` | 26 | 4 种问法轮换，避免完全重复 |
+| `single_source` | 8 | 来源表 |
+| `single_status` | 6 | 含对抗集 ACTIVE/DEPRECATED 冲突 |
+| `single_existence_found` | 10 | 有特征 ID 的目录命中 |
+| `single_existence_not_found` | 4 | 构造不存在名称 |
+| `single_ambiguity` | 6 | 3 条同名跨域/跨资源 + 2 条多名称 + 1 条省略指代 |
+| `multi_sticky` | 10 | 两条消息同轮合并 |
+| `multi_history` | 6 | 先问口径，再问「它来自哪张表」 |
+| `out_of_scope` | 4 | 非特征问答 |
+
+数据源：`feature_csv` + `adversarial_csv` 共 37 行，其中 **23 行有特征 ID** 进入金标；
+无 ID 的 UCI 字段字典与同名参考行只进总表。
+
+### 6.4 生成物与标注
+
+| 文件 | 用途 |
+| --- | --- |
+| `datasets/gold/feature_inventory.csv` / `.md` | 全部特征总表（37 行，含「可评测」列），供人工通读 |
+| `datasets/gold/gold_qa.candidates.csv` | 80 条复核表（序号/特征名/问题/期望要点/期望结论/来源/状态） |
+| `datasets/gold/gold_qa.candidates.jsonl` | 同批用例的机器可读版本 |
+| `datasets/gold/feature_aliases.json` | 由总表「别名 + 中文名」自动生成的别名组 |
+| `datasets/gold/LABELING.md` | 标注说明与状态流转 |
+| `datasets/gold/gold_qa.jsonl` | 合并后的可执行金标（仅 LABELED/VERIFIED），由 `merge_gold_candidates.py` 生成 |
+
+流程：
+
+```powershell
+.\.venv\Scripts\python.exe datasets\scripts\generate_gold_questions.py   # 生成/刷新
+# 人工复核 gold_qa.candidates.csv，把确认行状态改为 LABELED / VERIFIED
+.\.venv\Scripts\python.exe datasets\scripts\merge_gold_candidates.py     # 合并为 gold_qa.jsonl
+```
+
+- `merge_gold_candidates.py` 按「特征名」从总表回填 `feature_ids` / `source_ids`；
+  名称不在总表时留空，并在报告中体现。
+- 合成题（`origin=synthetic`）在报告中单列，**不得用于上线质量结论**（沿用 §14.3.1）。
+- 真实脱敏问题需人工补充至 ≥60%，脚本只负责把候选铺满。
 
 ## 7. 指标定义
 
@@ -241,7 +281,7 @@ question, event_time, external_message_id=client_message_id)` 并调用
 | 层 | 判定 | 门禁 |
 | --- | --- | --- |
 | 结构性 | claim 无 `evidence_ids`、引用不存在、引用被 `RESTRICTED` 过滤 | 必须 0 |
-| 字段级 | `UNIT`/`VERSION`/`SOURCE`/`LINEAGE` 的关键值未出现在绑定证据文本中 | 必须 0（依赖字段级 claim 检查上线） |
+| 字段级 | 特征身份/状态/`VERSION`/`SOURCE`/`LINEAGE` 的关键值未出现在绑定证据文本中 | 必须 0（依赖字段级 claim 检查上线） |
 | 语义级 | 自然语言断言无法被引用支持 | 人工抽检 20%，记 `OBSERVE`，不进阻塞门禁 |
 
 `无依据陈述率 = 无依据 claim 数 / 全部 claim 数`，三层分别输出。
@@ -315,12 +355,12 @@ question, event_time, external_message_id=client_message_id)` 并调用
 8. 字段级 claim 检查接入无依据率
 9. 阈值门禁与基线
 
-## 11. 待确认
+## 11. 已裁决项
 
-1. **金标标注**：引用正确率进阻塞门禁后，标注以表格形式反馈给你复核。
-   脚本产出 `gold_qa.candidates.csv`（含特征名、问题、候选答案要点、来源、状态），
-   你确认后置 `LABELED`。
-2. **评测数据清理**：`eval:` 会话与 PENDING 出站是否定期清理，保留多久用于趋势对比。
-3. **特征别名表**：`datasets/gold/feature_aliases.json` 由业务提供，覆盖常用别名与英文名。
+1. **金标标注**：已生成 80 条复核表 + 37 行特征总表；标注以表格形式反馈，确认后置
+   `LABELED`/`VERIFIED` 并合并为 `gold_qa.jsonl`。
+2. **评测数据清理**：`eval:` 会话与 PENDING 出站**保留 1 个月**后清理；历史报告不受影响。
+3. **特征别名表**：无现成清单，已由总表的「别名 + 中文名」生成初版
+   `datasets/gold/feature_aliases.json`；业务补充时改总表并重新生成。
    单位不作为重点（特征大多与单位无关）。
-4. **备用模型确切名称**：裁决为同供应商 `qwen-max`；若实际模型 id 不是该值，请给出准确名称。
+4. **备用模型**：同供应商 `qwen4-max`。
