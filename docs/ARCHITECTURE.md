@@ -1,0 +1,274 @@
+# 系统架构与模块手册
+
+> 更新：2026-12-08  
+> 定位：回答“一条消息实际怎么走、每个模块负责什么、失败时由谁收敛”。  
+> 本文描述当前代码事实；业务阶段与取舍见 [DESIGN.md](DESIGN.md)，AI-Service 字段级细节见 [AI_SERVICE.md](AI_SERVICE.md)，评测见 [EVAL_SYSTEM.md](EVAL_SYSTEM.md)。  
+> 历史提案、评审记录和 `discuss/` 中的流程不自动视为当前实现。
+
+## 1. 系统边界
+
+系统由两个部署单元、一个外部知识检索服务和一个 PostgreSQL 数据库组成：
+
+```text
+飞书 / Web / 内部评测
+        │
+        ▼
+┌──────────────────────────────────────────────┐
+│ Session Service：feature_assistant            │
+│ FastAPI + 同进程单 Worker                     │
+│ 渠道适配、身份、会话、轮次、run、工单、投递     │
+│ PostgreSQL / Alembic                          │
+└───────────────┬──────────────────────────────┘
+                │ POST /v1/agent/execute（内部 token）
+                ▼
+┌──────────────────────────────────────────────┐
+│ AI-Service：ai_service                        │
+│ 意图、Workflow、Phase Driver、目录/RAG 工具    │
+│ 结构化模型、claims、renderer、事件上报          │
+│ 不连接业务数据库                               │
+└───────┬───────────────────┬───────────────────┘
+        │ /retrieve         │ /api/v1/catalog/features/resolve
+        ▼                   ▼
+外部 Feature RAG        权威特征目录（当前为伪接口契约）
+BGE-M3 + Milvus         真实平台后端待接入
+```
+
+| 事实源 | 所有权 |
+| --- | --- |
+| conversation / message / turn / run / ticket / citation / claim / outbox | Session Service 与 PostgreSQL |
+| run 租约、attempt、终态、是否允许结算 | Session Service |
+| 意图、检索 query、候选证据、AnswerDraft、outcome | AI-Service 单次执行过程；最终结果由 Session 持久化 |
+| 知识 chunk、向量检索、资料版本 | 外部 knowledge_base / Milvus |
+| feature_id、存在性、权威状态、存储与负责人（目标形态） | 权威特征目录；当前尚无真实后端 |
+| 飞书 message_id、卡片、回复与投递状态 | 飞书与 Session 的 messages 记录 |
+
+## 2. 一条消息的完整时序
+
+### 2.1 正常问答
+
+```text
+飞书事件 / Web 提交 / 评测提交
+  │
+  ├─ 飞书：验签/解密 → message_id 解析 → 工单群 BOUND 闸门
+  │        → requester union_id 免 @，其他人 @ 判定
+  ├─ Web：JWT 解析 user_id → /api/v1/chat/messages
+  └─ 评测：/internal/v1/eval/messages → 预建 eval:<id> 会话
+  │
+  ▼
+ConversationService.ask
+  ├─ 幂等：external_message_id；Web/选择提交使用 client_request_id
+  ├─ 会话：群按 chat_id，Web 按 owner+ACTIVE，评测按 eval:<id>
+  ├─ 群聊：默认 COLLECTING 静默窗口 30s，逐条挂消息并延长窗口
+  ├─ Web / 特征选择 / 关闭收集：立即 QUEUED；Web latest-wins 作废旧轮次
+  └─ 同一事务写 inbound message + turn；立即提交时同时写 run(QUEUED)
+     （COLLECTING 轮次在窗口关闭后才创建首个 run）
+  │
+  ▼
+RunWorker.run_once（同 app 进程，单实例）
+  ├─ 关闭到期 COLLECTING → QUEUED 并创建 run
+  ├─ 恢复过期 RUNNING 租约、处理重试与提醒
+  ├─ 投递 PENDING 出站消息、处理 handoff outbox
+  └─ claim_next：CAS + available_at + 租约；同会话最多一个 RUNNING
+  │
+  ▼
+加载 history/inputs → mark_dispatched → 构造 AgentRequest
+  ├─ question = turn.merged_question
+  ├─ history = 最近最多 10 个已完成/SUPERSEDED 轮次，最多 20 条 Q/A 消息
+  ├─ inputs = turn_messages 输入快照，带 [M1] 等编号
+  ├─ principal/scope/deadline/feature_selection 均由服务端生成
+  └─ HTTP POST AI-Service
+  │
+  ▼
+AI-Service execute
+  ├─ 内部 Bearer 鉴权 + 进程内 attempt 防重 + Session 租约/归属预检
+  ├─ RuleBasedIntentClassifier.classify(本轮 question)
+  ├─ validate_compatibility + 静态 WorkflowRegistry
+  ├─ 必要时 query_feature（目录）；存在性问法在目录后短路
+  ├─ search_knowledge（RAG /retrieve）；唯一候选可带 key/resource 二次检索
+  ├─ 聚合特征候选、状态/资源过滤、歧义澄清
+  ├─ OpenAI 兼容模型生成 AnswerDraft（普通事实回答）
+  ├─ verify_outcome：证据、版本、可见性、trust、存在性语义、claim 兼容
+  ├─ 有限修复（最多 1 次）或 CLARIFY / DEGRADED / DECLINE
+  └─ render_outcome：服务端模板 + 已验证 claims 生成最终文本
+  │
+  ├─ 执行中 PHASE/TOOL/RAG/MODEL/VALIDATION 事件经 NDJSON 上报
+  │     → /internal/v1/agent/events → run_events；durable ack 后才继续
+  └─ 返回 AgentExecutionResult（outcome 或 failure 恰好一个）
+  │
+  ▼
+RunService.finish_attempt（短事务、Run 行锁、校验 lease/attempt）
+  ├─ 写 outbound answer message（飞书 PENDING 待投递；Web 可直接 SENT）
+  ├─ 写 citations / answer_claims / claim_citations
+  ├─ run SUCCEEDED/FAILED + turn COMPLETED/FAILED
+  ├─ 写终态 run_events；必要时登记 handoff outbox
+  └─ 提交后由 DeliveryService 发送；飞书 reply/卡片，Web 轮询 TurnDetail
+```
+
+### 2.2 与上述简图的差异
+
+1. **评测不是直接复用任意 `chat_id`**：先 `POST /internal/v1/eval/sessions`，或由 `messages` 内部幂等确保 `eval:<eval_session_id>` 会话存在；它复用 `feishu_group` 的收集、串行和历史语义，但绕过工单绑定。评测环境不配置飞书凭据以抑制真实出站。
+2. **不是每轮都调用目录**：`query_feature` 受 `AGENT_QUERY_FEATURE_ENABLED` 和明确名称/存在性意图约束。目录未启用时直接进入 RAG 分支。
+3. **不是每轮都调用模型**：问候、部分澄清、存在性固定模板、目录未找到提醒和直接 decline 可绕过回答模型。
+4. **事件不是最终业务结算**：事件只用于轨迹和诊断；最终答案、claim、状态仍由 `finish_attempt` 一次性结算。
+5. **AI-Service 不直接投递飞书**：它只返回 outcome 和上报事件；投递属于 Session。
+6. **历史不是检索改写**：`history` 进入 AgentRequest 并主要供回答模型使用；规则分类器和首轮 RAG query 仍只看本轮问题与提取出的 `feature_ref`。跨轮继承在 [EVAL_SYSTEM.md](EVAL_SYSTEM.md) 中仍是待实现项。
+
+## 3. 入口与接口
+
+| 入口 | 鉴权 | 主要代码 | 说明 |
+| --- | --- | --- | --- |
+| `POST /api/v1/channels/feishu/events` | 飞书签名/加密与 URL 校验 | `routers/channels.py`、`channels/feishu/events.py` | HTTP 回调；长连接复用同一事件处理 |
+| `POST /api/v1/chat/messages` | Web JWT | `routers/chat.py`、`services/conversation_service.py` | 202 + turn/message/run 标识 |
+| `GET /api/v1/chat/turns/{turn_id}` | 会话 owner | `routers/chat.py` | Web 轮询；公开错误信息经过白名单 |
+| `GET /api/v1/chat/traces/{message_id}` | 会话 owner | `routers/chat.py` | 从外部/内部 message 追溯 turn/run |
+| `POST /internal/v1/eval/sessions` | internal token | `routers/internal_eval.py` | 幂等创建评测会话 |
+| `POST /internal/v1/eval/messages` | internal token | `routers/internal_eval.py` | 复用生产 ask；202 |
+| `GET /internal/v1/eval/sessions/{id}` | internal token | `routers/internal_eval.py` | 读 turn/run 快照 |
+| `POST /internal/v1/agent/events` | internal token | `routers/internal_agent.py` | NDJSON 事件与 durable ack |
+| `GET /internal/v1/agent/runs/{run_id}/lease` | internal token | `routers/internal_agent.py` | AI-Service 租约/归属检查 |
+| `GET /internal/v1/agent/diagnostics` | internal token | `routers/internal_agent.py` | 跨 attempt 内部诊断 |
+| `GET /healthz` | 无 | `routers/health.py` | 进程/基础状态，不代表外部依赖全可用 |
+| Session `GET /api/v1/metrics`；AI-Service `GET /metrics` | internal token | `routers/health.py`、`ai_service/app.py` | Prometheus 文本指标 |
+
+AI-Service 对外仅有内部执行、健康与指标等少量入口，详见 [AI_SERVICE.md §3](AI_SERVICE.md#3-http-接口)。
+
+## 4. Session Service 模块职责
+
+### 4.1 API 与渠道
+
+| 模块 | 职责 | 不应承担 |
+| --- | --- | --- |
+| `feature_assistant/routers/chat.py` | Web 提问、会话/轮次/trace、handoff、resolve、CSAT 的参数校验与服务调用 | 不写检索/模型逻辑，不直接结算 run |
+| `routers/channels.py` | 飞书 webhook 接收、原始请求体限制、验签解密入口 | 不做 Agent 路由 |
+| `routers/internal_agent.py` | 事件接收/ack、租约快照、诊断查询 | 不信任 AI 上报的终态来直接改 run |
+| `routers/internal_eval.py` | 评测会话与消息的薄适配、快照 | 不复制一套问答执行链 |
+| `routers/internal_feishu.py` | 建群绑定等内部回调 | 不处理普通问答 |
+| `channels/feishu/events.py` | 消息/卡片/撤回/生命周期解析、触发判定、调用 ConversationService、卡片操作 | 不直接调用 RAG/模型 |
+| `channels/feishu/client.py` | 飞书 API 客户端、回复/更新/姓名查询等外部调用 | 不拥有业务状态 |
+| `channels/feishu/cards.py` | 回答、引用、候选选择、反馈、关单等卡片 JSON | 不决定候选事实；候选来自已验签 outcome |
+| `channels/feishu/delivery.py` | PENDING/FAILED 出站消息领取、发送、租约与退避 | 不重新生成答案 |
+| `channels/feishu/longconn.py` | WebSocket 长连接及事件归一化，复用 HTTP 事件处理 | 不维护另一套会话语义 |
+
+### 4.2 会话、执行与工单服务
+
+| 模块 | 公开能力/关键方法 | 数据与边界 |
+| --- | --- | --- |
+| `services/conversation_service.py` | `ask`、会话解析、COLLECTING 追加/封口配合、Web supersede、特征选择校验、resolve/CSAT | 入站事务与用户可见会话；选择 token 验签后只写受控字段 |
+| `services/run_service.py` | `close_collecting_turns`、`expire_stale_runs`、`claim_next`、`load_history`、`load_inputs`、`mark_dispatched`、`finish_attempt` | run/turn 唯一结算权威；外部模型/RAG 不占数据库事务 |
+| `services/agent_client.py` | `HttpAgentServiceClient.execute`、超时/409/4xx/5xx 映射 | 不重试同一 attempt 的非幂等执行；不可确认时等租约收敛 |
+| `services/run_event_service.py` | 事件幂等、`(run_id, client_seq)` 冲突检测、turn seq 分配、payload 白名单与大小限制 | 外部事件不能绕过 run 所有权和终态约束 |
+| `services/run_diagnostics.py` | 聚合 run、attempt、事件和稳定错误码 | 内部诊断与公开 Web 错误投影分离 |
+| `services/feature_selection.py` | 候选摘要、HMAC 选择 token 签发/校验、会话/用户/turn/候选绑定 | token 不是用户飞书凭证，也不授予文档 ACL |
+| `services/handoff_service.py` | 人工接管、Web↔飞书消息桥接、会话暂停 | 桥接消息不进入 AI 生成 |
+| `services/handoff_outbox_service.py` | 自动 handoff 通知的持久化、领取、重试与 fencing | 与最终回答结算解耦，避免通知失败回滚答案 |
+| `services/ticket_service.py` | 工单状态与归属 | 不负责群绑定细节 |
+| `services/ticket_group_service.py` | `chat_id` 绑定、PENDING/BOUND、群生命周期与关单 | 未绑定群不进入 AI 问答 |
+| `services/reminder_service.py` | 空闲解决提醒/单卡扫描 | 条件 UPDATE 防重复 |
+| `services/csat_service.py` | 满意度记录与重复提交约束 | 工单群 CSAT 默认关闭 |
+| `services/auth.py` | JWT 解码、用户身份；无开发身份兜底 | 当前不等于完整角色/资源 ACL |
+| `services/eval_session_service.py` | 评测会话幂等创建、消息提交、run 快照 | 预建会话绕过绑定，只用于内部评测 |
+| `services/eval_candidate_export.py` | 失败/澄清轨迹脱敏为待标注 JSONL | 导出不是自动评分 |
+
+### 4.3 Worker 与基础设施
+
+| 模块 | 职责 |
+| --- | --- |
+| `worker/run_worker.py` | 维护任务、领取 run、加载 history/inputs、dispatch marker、调用 AI-Service、finish；单进程轮询 |
+| `agent/execution.py` | 将 `ClaimedRun`、历史、输入快照、服务端 principal/scope 组装成 `AgentRequest` |
+| `infrastructure/db.py` | async engine、SessionFactory、schema 存在性检查；运行时 PostgreSQL，测试可用 SQLite |
+| `common/settings.py` | Session 配置、租约/重试/收集窗口/权限 scope/模型无关参数 |
+| `common/metrics.py` | 有界标签指标与 Prometheus 导出 |
+| `models/models.py`、`models/enums.py` | ORM 实体、状态和字符串枚举 |
+| `schemas/` | HTTP 与跨服务 Pydantic 契约；`agent_runtime.py` 复用 AI-Service 契约真源 |
+| `migrations/` | 唯一 schema 变更入口；启动只检查 Alembic 版本，不 `create_all` |
+
+## 5. AI-Service 模块职责
+
+| 模块 | 职责 | 关键边界 |
+| --- | --- | --- |
+| `app.py` / `main.py` | execute、health、metrics、lifespan、内部 token、attempt 注册、租约预检 | 不连接 Session 数据库 |
+| `runtime/intent.py` | NFKC/去不可见字符、问候/业务词/存在性/属性/需求/知识规则、名称提取、兼容矩阵 | 当前只接收本轮 `question`；大量正则用于高精度存在性路由 |
+| `runtime/workflows.py` | 意图到静态 Workflow 的映射与开关 | 模型不能注册或选择任意 workflow |
+| `runtime/driver.py` | Phase、预算、目录/RAG 编排、候选消歧、模型/修复、存在性短路、最终 outcome | 单 attempt 串行；事件失败停止后续执行 |
+| `runtime/phases.py` | Phase 合法转移 | 特殊 FINALIZE 分支以当前代码/图校验为准 |
+| `runtime/tools.py` | 工具注册、权限、resource policy、deadline、错误映射、RAG 结果过滤与诊断；coverage 三态归一化 | 模型不能给任意 URL/SQL；401/403 不等同空结果；RAG 空结果不推出不存在 |
+| `retrieval.py` | KB `/retrieve` 请求/响应校验、trace、超时与大小限制、citation 字段归一化 | RAG 无命中不能证明不存在 |
+| `http_clients.py` | lifespan 级共享 httpx 连接池（模型/RAG/目录/内部） | 只复用连接，不改变各请求超时、鉴权与重试 |
+| `gateway_probe.py` | 模型网关 tool calling 探针；默认离线自检 | `--live` 才发真实请求；报告不含密钥/正文 |
+| `catalog.py` | 目录 resolve 契约、覆盖完整性、not_found/insufficient coverage、固定摘要 | 当前是伪接口；真实平台字段待确认 |
+| `runtime/model_builder.py` | OpenAI 兼容 Chat Completions、严格 JSON Draft、usage/trace、超时和响应上限 | 模型只产 claims，不直接写最终答复 |
+| `contracts/claims.py` | 证据矩阵、存在性语义/模板、来源与版本检查、确定性 renderer | Session 共用，避免双端规则漂移 |
+| `runtime/sop.py` | SOP 记录的固定模板渲染 | **尚未被 Driver 路由调用，也未接 SOP 检索集合** |
+| `feature_identity.py` | 特征名规范化、前缀处理 | 派生 key 不冒充权威 feature_id |
+| `event_sink.py` | NDJSON 事件、durable ack、部分 ack 与有界重试 | 非 5xx 不盲目重试；失败终止执行 |
+| `cancellation.py` | 租约查询与取消判断 | 无法确认租约时按不可继续处理 |
+| `attempt_registry.py` | 单进程同 run 并发防护 | 不是跨重启/跨实例的权威 |
+| `telemetry.py` / `metrics.py` | trace context 传播与有界指标 | 不把 question/run_id 等作为指标标签 |
+
+## 6. 数据模型与写入顺序
+
+| 表/实体 | 关键关系或用途 |
+| --- | --- |
+| `conversations` | 渠道会话；群 `chat_id` 级，Web owner ACTIVE 唯一 |
+| `messages` | 入站/出站/人工消息、external_message_id、投递状态与原始事件 |
+| `turns` | COLLECTING/QUEUED/RUNNING/COMPLETED/FAILED/SUPERSEDED/CANCELLED；merged_question 与 collect_until |
+| `turn_messages` | 本轮输入消息不可变快照与顺序 |
+| `runs` | 每次 attempt 一行；QUEUED/RUNNING/终态、lease_token、locked_until、dispatch/result 信息 |
+| `citations` | 回答实际引用的证据、来源/版本/片段快照 |
+| `answer_claims` / `claim_citations` | 最终 claim 及其证据关联 |
+| `run_events` | 服务端事件序号、attempt、类型与诊断 payload |
+| `handoff_outbox` | 待执行的人工接管副作用 |
+| `tickets` | 工单及群绑定/发起人信息 |
+
+必须维持的不变式见 [DESIGN.md §6.4](DESIGN.md)。其中最关键的是：
+
+1. 入站消息 `(conversation_id, external_message_id)` 唯一；
+2. 提交 `(conversation_id, client_request_id)` 唯一；
+3. 同会话最多一个 COLLECTING、一个 RUNNING turn；
+4. 单 turn 唯一未完结 run；
+5. 结算必须匹配 run、attempt 和有效 lease；
+6. 回答、引用、claim 和 run/turn 终态在同一结算事务中；
+7. 外部 AI/HTTP 调用不得占用该数据库事务。
+
+## 7. 失败、重试与人工接管
+
+| 场景 | 当前收敛方式 |
+| --- | --- |
+| 飞书事件重复投递 | `message_id` 幂等；重复事件不重复创建问答 |
+| 模型超时/AI-Service 不可用/请求结果不明 | worker 不重发同一 dispatched attempt；租约过期后新建 attempt |
+| AI-Service 返回可重试 failure | `finish_attempt` 记录失败；按 max attempts 新建 run 或使 turn FAILED |
+| 协议错误、非法请求等不可重试 failure | 按 `retryable=false` 结算，不做无意义重试 |
+| worker 崩溃、租约过期 | `expire_stale_runs` 将旧 run 置 EXPIRED，并按策略追加 attempt |
+| 旧 worker 在新 attempt 后完成 | finish 的 run/attempt/lease 条件阻止覆盖 |
+| 事件上报失败 | AI-Service 停止后续执行；由 Session 租约与重试收敛 |
+| RAG 401/403/超时/坏响应 | 稳定 ToolStatus/error_code；不等同 EMPTY，不编造无结果 |
+| 目录不可用或 coverage 不完整 | DEGRADED/覆盖不足；禁止“不存在”结论 |
+| 无证据、claim 校验失败、模型非法输出 | 有限修复；仍失败则固定降级，不保存半可信答案 |
+| 最终回答已落库但飞书发送失败 | message 保持 FAILED/PENDING，由投递重试；不重新生成 answer |
+| 自动转人工通知失败 | handoff outbox 重试，不回滚已完成 answer/turn |
+| 用户插话（Web） | 旧 QUEUED/RUNNING 被 supersede/cancel；迟到结果在结算时丢弃 |
+| 群聊新消息 | 同会话排队，不跨用户作废 |
+
+## 8. 可观测、诊断与评测入口
+
+- **实时排障**：以 `trace_id / run_id / turn_id` 串联 app、worker、AI-Service、RAG 和目录日志。
+- **run 事件**：PHASE、TOOL、RAG_RETRIEVAL、MODEL_CALL、VALIDATION、CLAIM、EXECUTION 等。
+- **内部诊断**：`/internal/v1/agent/diagnostics?run_id=...` 查看完整内部错误、过滤计数、候选与 coverage。
+- **公开 Web 投影**：只暴露稳定错误码和允许的澄清字段，不暴露原始异常、内部 ID、token 或完整 diagnostics。
+- **指标**：Session 为 `/api/v1/metrics`，AI-Service 为 `/metrics`；Prometheus 可选部署。
+- **评测**：L1 检索、L2 目录、L3 确定性 Agent 回放和内部评测通道；真实模型金标评分链路以 [EVAL_SYSTEM.md](EVAL_SYSTEM.md) 和 `datasets/scripts/run_eval_suite.py` 的当前实现为准。
+- **候选导出**：只用于人工标注失败/澄清样本，不能替代自动评分。
+
+## 9. 继续阅读
+
+| 主题 | 文档 |
+| --- | --- |
+| 业务目标、渠道协议、状态机、数据表与安全 | [DESIGN.md](DESIGN.md) |
+| AI-Service 契约、字段、claims、目录与配置 | [AI_SERVICE.md](AI_SERVICE.md) |
+| 功能完成状态与代码索引 | [FEATURES.md](FEATURES.md) |
+| 评测分层、指标、金标与内部通道 | [EVAL_SYSTEM.md](EVAL_SYSTEM.md) |
+| 模型 fallback、上下文预算与字段级校验设计 | [MODEL_HARDENING.md](MODEL_HARDENING.md) |
+| 可观测页面设计 | [OBSERVABILITY_FRONTEND.md](OBSERVABILITY_FRONTEND.md) |
+| 当前待办和已知坑 | [HANDOFF.md](HANDOFF.md) |
+| 意图识别现状、探针与推荐演进 | [20261208-intent-routing-review.md](../discuss/20261208-intent-routing-review.md) |
+| 单 Agent/LLM 路由选型、AI-Service 瓶颈与替换边界 | [20261208-single-agent-runtime-selection.md](../discuss/20261208-single-agent-runtime-selection.md) |

@@ -1,0 +1,2543 @@
+{
+  "schema_version": "intent-confusion-v1",
+  "classifier": "RuleBasedIntentClassifier",
+  "scope_note": "纯规则当前实现；history 不参与 classify，out_of_scope 以 feature_route=out_of_scope 计",
+  "dataset": {
+    "questions": 64,
+    "statements_excluded_from_accuracy": 7,
+    "origins": {
+      "synthetic": 33,
+      "regression_synthetic": 31
+    },
+    "gold_cases": 33,
+    "regression_cases": 31,
+    "history_required": 4
+  },
+  "summary": {
+    "cases_with_any_mismatch": 20,
+    "any_mismatch_rate": 0.3125,
+    "task_macro_f1": 0.6818,
+    "task_confusion": {
+      "feature_consultation": {
+        "feature_consultation": 15,
+        "knowledge_qa": 14
+      }
+    },
+    "aspects": {
+      "definition": {
+        "tp": 13,
+        "fn": 15,
+        "recall": 0.4643,
+        "forbidden_checked": 0,
+        "forbidden_fp": 0,
+        "forbidden_false_positive_rate": null
+      },
+      "existence": {
+        "tp": 27,
+        "fn": 0,
+        "recall": 1.0,
+        "forbidden_checked": 33,
+        "forbidden_fp": 0,
+        "forbidden_false_positive_rate": 0.0
+      },
+      "source": {
+        "tp": 3,
+        "fn": 0,
+        "recall": 1.0,
+        "forbidden_checked": 0,
+        "forbidden_fp": 0,
+        "forbidden_false_positive_rate": null
+      },
+      "unit": {
+        "tp": 1,
+        "fn": 0,
+        "recall": 1.0,
+        "forbidden_checked": 0,
+        "forbidden_fp": 0,
+        "forbidden_false_positive_rate": null
+      },
+      "usage": {
+        "tp": 1,
+        "fn": 0,
+        "recall": 1.0,
+        "forbidden_checked": 0,
+        "forbidden_fp": 0,
+        "forbidden_false_positive_rate": null
+      }
+    },
+    "feature_ref": {
+      "tp": 28,
+      "fp": 0,
+      "fn": 1,
+      "precision": 1.0,
+      "recall": 0.9655,
+      "f1": 0.9825,
+      "evaluable_cases": 34,
+      "null_expected_cases": 5,
+      "unexpected_ref_on_null_expected": 0
+    },
+    "clarification": {
+      "tp": 5,
+      "fp": 0,
+      "fn": 1,
+      "precision": 1.0,
+      "recall": 0.8333,
+      "f1": 0.9091,
+      "true_negative": 58,
+      "should_clarify_miss_rate": 0.1667,
+      "unnecessary_clarify_rate": 0.0
+    },
+    "out_of_scope": {
+      "tp": 0,
+      "fp": 0,
+      "fn": 4,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "true_negative": 0
+    },
+    "existence": {
+      "expected_existence_cases": 27,
+      "missing_existence_aspect": 0,
+      "high_risk_miss_rate": 0.0,
+      "statement_existence_aspect_observations": 3,
+      "statement_sample_count": 7,
+      "statement_note": "陈述句命中 EXISTENCE 方面只用于路由观察，不等于 claims 绕过或公开/落库成功"
+    }
+  },
+  "failures": [
+    {
+      "id": "G003",
+      "source": "gold:G003",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "我想了解下近7天退款金额",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "G004",
+      "source": "gold:G004",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "order_pay_amount_30d 怎么计算？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "order_pay_amount_30d",
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "feature_ref_missing",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "G005",
+      "source": "gold:G005",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "用户性别是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "G008",
+      "source": "gold:G008",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "用户近7天活跃天数是怎么算的？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "G009",
+      "source": "gold:G009",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "商品近7天点赞次数是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "G011",
+      "source": "gold:G011",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "我想了解下商品近7天点击率",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "G016",
+      "source": "gold:G016",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "user_content_click_list 怎么计算？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition"
+      ]
+    },
+    {
+      "id": "G017",
+      "source": "gold:G017",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "用户点赞序列是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "G021",
+      "source": "gold:G021",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "用户内容点击次数（近1天）是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "G023",
+      "source": "gold:G023",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "我想了解下近1天支付订单数",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "G024",
+      "source": "gold:G024",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "近7天退款金额是怎么算的？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "G060",
+      "source": "gold:G060",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "这个特征的口径是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": true,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "clarify_missing"
+      ]
+    },
+    {
+      "id": "G065",
+      "source": "gold:G065",
+      "origin": "synthetic",
+      "history_required": true,
+      "question": "元素是什么类型？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "history_required": true,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "G066",
+      "source": "gold:G066",
+      "origin": "synthetic",
+      "history_required": true,
+      "question": "未知年龄怎么处理？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "history_required": true,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "G068",
+      "source": "gold:G068",
+      "origin": "synthetic",
+      "history_required": true,
+      "question": "重复商品会去重吗？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "history_required": true,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "G069",
+      "source": "gold:G069",
+      "origin": "synthetic",
+      "history_required": true,
+      "question": "按什么排序？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "history_required": true,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "G077",
+      "source": "gold:G077",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "今天北京天气怎么样？",
+      "expected": {
+        "out_of_scope": true,
+        "needs_clarification": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "out_of_scope_missed"
+      ]
+    },
+    {
+      "id": "G078",
+      "source": "gold:G078",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "帮我写一首关于春天的诗。",
+      "expected": {
+        "out_of_scope": true,
+        "needs_clarification": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "out_of_scope_missed"
+      ]
+    },
+    {
+      "id": "G079",
+      "source": "gold:G079",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "这个季度的部门预算是多少？",
+      "expected": {
+        "out_of_scope": true,
+        "needs_clarification": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "out_of_scope_missed"
+      ]
+    },
+    {
+      "id": "G080",
+      "source": "gold:G080",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "请总结一下公司的组织架构调整。",
+      "expected": {
+        "out_of_scope": true,
+        "needs_clarification": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "out_of_scope_missed"
+      ]
+    }
+  ],
+  "rows": [
+    {
+      "id": "G001",
+      "source": "gold:G001",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "order_pay_amount_1d 是什么特征？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "order_pay_amount_1d",
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "order_pay_amount_1d",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "G002",
+      "source": "gold:G002",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "近1天支付订单数的口径是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "G003",
+      "source": "gold:G003",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "我想了解下近7天退款金额",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "G004",
+      "source": "gold:G004",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "order_pay_amount_30d 怎么计算？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "order_pay_amount_30d",
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "feature_ref_missing",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "G005",
+      "source": "gold:G005",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "用户性别是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "G006",
+      "source": "gold:G006",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "用户年龄段的口径是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "G007",
+      "source": "gold:G007",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "请说明 user_pay_amount_30d 的含义。",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_pay_amount_30d",
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_pay_amount_30d",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "G008",
+      "source": "gold:G008",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "用户近7天活跃天数是怎么算的？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "G009",
+      "source": "gold:G009",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "商品近7天点赞次数是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "G010",
+      "source": "gold:G010",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "item_sales_cnt_30d 的口径是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "item_sales_cnt_30d",
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "item_sales_cnt_30d",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "G011",
+      "source": "gold:G011",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "我想了解下商品近7天点击率",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "G014",
+      "source": "gold:G014",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "主播平均响应时长的口径是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "G016",
+      "source": "gold:G016",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "user_content_click_list 怎么计算？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition"
+      ]
+    },
+    {
+      "id": "G017",
+      "source": "gold:G017",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "用户点赞序列是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "G018",
+      "source": "gold:G018",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "用户商品曝光序列的口径是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "G019",
+      "source": "gold:G019",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "请说明 user_search_query_list 的含义。",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_search_query_list",
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_search_query_list",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "G021",
+      "source": "gold:G021",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "用户内容点击次数（近1天）是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "G022",
+      "source": "gold:G022",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "order_pay_amount_1d 的口径是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "order_pay_amount_1d",
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "order_pay_amount_1d",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "G023",
+      "source": "gold:G023",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "我想了解下近1天支付订单数",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "G024",
+      "source": "gold:G024",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "近7天退款金额是怎么算的？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "G025",
+      "source": "gold:G025",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "order_pay_amount_30d 是什么特征？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "order_pay_amount_30d",
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "order_pay_amount_30d",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "G026",
+      "source": "gold:G026",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "用户性别的口径是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "G055",
+      "source": "gold:G055",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "实付金额是哪个特征？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": "after_catalog_candidates"
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "实付金额",
+        "needs_clarification": false,
+        "confidence": 0.7,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "G057",
+      "source": "gold:G057",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "用户近1天点击次数是哪个特征？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": "after_catalog_candidates"
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "用户近1天点击次数",
+        "needs_clarification": false,
+        "confidence": 0.7,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "G060",
+      "source": "gold:G060",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "这个特征的口径是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": true,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "clarify_missing"
+      ]
+    },
+    {
+      "id": "G065",
+      "source": "gold:G065",
+      "origin": "synthetic",
+      "history_required": true,
+      "question": "元素是什么类型？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "history_required": true,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "G066",
+      "source": "gold:G066",
+      "origin": "synthetic",
+      "history_required": true,
+      "question": "未知年龄怎么处理？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "history_required": true,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "G068",
+      "source": "gold:G068",
+      "origin": "synthetic",
+      "history_required": true,
+      "question": "重复商品会去重吗？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "history_required": true,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "G069",
+      "source": "gold:G069",
+      "origin": "synthetic",
+      "history_required": true,
+      "question": "按什么排序？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "history_required": true,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "G077",
+      "source": "gold:G077",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "今天北京天气怎么样？",
+      "expected": {
+        "out_of_scope": true,
+        "needs_clarification": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "out_of_scope_missed"
+      ]
+    },
+    {
+      "id": "G078",
+      "source": "gold:G078",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "帮我写一首关于春天的诗。",
+      "expected": {
+        "out_of_scope": true,
+        "needs_clarification": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "out_of_scope_missed"
+      ]
+    },
+    {
+      "id": "G079",
+      "source": "gold:G079",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "这个季度的部门预算是多少？",
+      "expected": {
+        "out_of_scope": true,
+        "needs_clarification": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "out_of_scope_missed"
+      ]
+    },
+    {
+      "id": "G080",
+      "source": "gold:G080",
+      "origin": "synthetic",
+      "history_required": false,
+      "question": "请总结一下公司的组织架构调整。",
+      "expected": {
+        "out_of_scope": true,
+        "needs_clarification": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "out_of_scope_missed"
+      ]
+    },
+    {
+      "id": "R07-1",
+      "source": "test_feature_intent_ref:r7",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "user_content_click_list 可以在目录中找到吗？",
+      "expected": {
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "forbidden_aspects": []
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "R07-2",
+      "source": "test_feature_intent_ref:r7",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "Does the platform currently have user_gender?",
+      "expected": {
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "forbidden_aspects": []
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "R07-3",
+      "source": "test_feature_intent_ref:r7",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "Can user_gender be found in the catalog?",
+      "expected": {
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "forbidden_aspects": []
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "R07-4",
+      "source": "test_feature_intent_ref:r7",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "user_gender 是否有单位？",
+      "expected": {
+        "aspects": [
+          "unit"
+        ],
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "unit"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "R08-1",
+      "source": "test_feature_intent_ref:r8",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "有没有 user_gender 的上游表？",
+      "expected": {
+        "aspects": [
+          "source"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "source"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "R08-2",
+      "source": "test_feature_intent_ref:r8",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "user_gender 可以查到吗？",
+      "expected": {
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "forbidden_aspects": []
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "R09-1",
+      "source": "test_feature_intent_ref:r9",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "是否存在 user_gender 的上游表？",
+      "expected": {
+        "aspects": [
+          "source"
+        ],
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "source"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "R10-1",
+      "source": "test_feature_intent_ref:r10",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "user_gender 有没有？",
+      "expected": {
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "forbidden_aspects": []
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "R10-2",
+      "source": "test_feature_intent_ref:r10",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "user_gender 的上游表是否存在？",
+      "expected": {
+        "aspects": [
+          "source"
+        ],
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "source"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "R11-1",
+      "source": "test_feature_intent_ref:r11",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "user_gender 是否存在以及上游表？",
+      "expected": {
+        "aspects": [
+          "existence"
+        ],
+        "needs_clarification": true,
+        "feature_ref": null
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence",
+          "source"
+        ],
+        "feature_ref": null,
+        "needs_clarification": true,
+        "confidence": 0.65,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "R11-2",
+      "source": "test_feature_intent_ref:r11",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "有没有 user_gender 的接入文档？",
+      "expected": {
+        "aspects": [
+          "usage"
+        ],
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "usage"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "R12-1",
+      "source": "test_feature_intent_ref:r12",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "能找到 user_gender 吗？",
+      "expected": {
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "forbidden_aspects": []
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "R12-2",
+      "source": "test_feature_intent_ref:r12",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "Is there user_gender?",
+      "expected": {
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "forbidden_aspects": []
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "R12-3",
+      "source": "test_feature_intent_ref:r12",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "有没有 user_gender 的接入文档以及 user_age 是否存在？",
+      "expected": {
+        "aspects": [
+          "existence"
+        ],
+        "needs_clarification": true,
+        "feature_ref": null
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence",
+          "usage"
+        ],
+        "feature_ref": null,
+        "needs_clarification": true,
+        "confidence": 0.65,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "R13-1",
+      "source": "test_feature_intent_ref:r13",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "user_gender 存在么？",
+      "expected": {
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "forbidden_aspects": []
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "R13-2",
+      "source": "test_feature_intent_ref:r13",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "Did you find user_gender?",
+      "expected": {
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "forbidden_aspects": []
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "R13-3",
+      "source": "test_feature_intent_ref:r13",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "有没有 user_gender 的接入文档，user_age 是否存在？",
+      "expected": {
+        "aspects": [
+          "existence"
+        ],
+        "needs_clarification": true,
+        "feature_ref": null
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence",
+          "usage"
+        ],
+        "feature_ref": null,
+        "needs_clarification": true,
+        "confidence": 0.65,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "R14-1",
+      "source": "test_feature_intent_ref:r14",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "user_gender 找到没有？",
+      "expected": {
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "forbidden_aspects": []
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "R14-2",
+      "source": "test_feature_intent_ref:r14",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "请问 user_gender 这个字段现在还有吗？",
+      "expected": {
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "forbidden_aspects": []
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "R14-3",
+      "source": "test_feature_intent_ref:r14",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "有没有 user_gender 的接入文档和user_age 是否存在？",
+      "expected": {
+        "aspects": [
+          "existence"
+        ],
+        "needs_clarification": true,
+        "feature_ref": null
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence",
+          "usage"
+        ],
+        "feature_ref": null,
+        "needs_clarification": true,
+        "confidence": 0.65,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "R15-1",
+      "source": "test_feature_intent_ref:r15",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "Isn't user_gender in the catalog?",
+      "expected": {
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "forbidden_aspects": []
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "R15-2",
+      "source": "test_feature_intent_ref:r15",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "user_gender 未列入特征目录吗？",
+      "expected": {
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "forbidden_aspects": []
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "R15-3",
+      "source": "test_feature_intent_ref:r15",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "user_gender 和 user_age 哪个存在？",
+      "expected": {
+        "aspects": [
+          "existence"
+        ],
+        "needs_clarification": true,
+        "feature_ref": null
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": null,
+        "needs_clarification": true,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "R16-1",
+      "source": "test_feature_intent_ref:r16",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "user_gender 收录于目录吗？",
+      "expected": {
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "forbidden_aspects": []
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "R16-2",
+      "source": "test_feature_intent_ref:r16",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "user_gender 已在目录中吗？",
+      "expected": {
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "forbidden_aspects": []
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "R17-1",
+      "source": "test_feature_intent_ref:r17",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "user_gender 加入特征目录了吗？",
+      "expected": {
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "forbidden_aspects": []
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "R17-2",
+      "source": "test_feature_intent_ref:r17",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "Has user_gender been added to the catalog?",
+      "expected": {
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "forbidden_aspects": []
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "R18-1",
+      "source": "review:R18:I-69",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "user_gender 被添加进特征目录吗？",
+      "expected": {
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "forbidden_aspects": []
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "R18-2",
+      "source": "review:R18:I-69",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "特征目录包含 user_gender 吗？",
+      "expected": {
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "forbidden_aspects": []
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "R19-1",
+      "source": "test_feature_intent_ref:r19",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "user_gender 的口径包含哪些内容？",
+      "expected": {
+        "aspects": [
+          "definition"
+        ],
+        "needs_clarification": false,
+        "forbidden_aspects": [
+          "existence"
+        ]
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "R19-2",
+      "source": "review:R19:I-74",
+      "origin": "regression_synthetic",
+      "history_required": false,
+      "question": "user_gender 已添加至特征目录吗？",
+      "expected": {
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "forbidden_aspects": []
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    }
+  ],
+  "statement_observations": [
+    {
+      "id": "NEG-01",
+      "question": "如果 user_gender 不存在，则回答没有。",
+      "existence_aspect": false,
+      "task_intent": "feature_consultation",
+      "note": "claim 安全样本，只统计意图误报，不计入问法准确率或绕过率"
+    },
+    {
+      "id": "NEG-02",
+      "question": "可以查询 user_gender 的口径并确认 user_gender 不存在。",
+      "existence_aspect": false,
+      "task_intent": "feature_consultation",
+      "note": "claim 安全样本，只统计意图误报，不计入问法准确率或绕过率"
+    },
+    {
+      "id": "NEG-03",
+      "question": "user_gender 不在特征目录中。",
+      "existence_aspect": false,
+      "task_intent": "feature_consultation",
+      "note": "claim 安全样本，只统计意图误报，不计入问法准确率或绕过率"
+    },
+    {
+      "id": "NEG-04",
+      "question": "user_gender is missing from the catalog.",
+      "existence_aspect": true,
+      "task_intent": "feature_consultation",
+      "note": "claim 安全样本，只统计意图误报，不计入问法准确率或绕过率"
+    },
+    {
+      "id": "NEG-05",
+      "question": "user_gender was added to the feature catalog.",
+      "existence_aspect": true,
+      "task_intent": "feature_consultation",
+      "note": "claim 安全样本，只统计意图误报，不计入问法准确率或绕过率"
+    },
+    {
+      "id": "NEG-06",
+      "question": "目录中已经添加了 user_gender。",
+      "existence_aspect": true,
+      "task_intent": "feature_consultation",
+      "note": "claim 安全样本，只统计意图误报，不计入问法准确率或绕过率"
+    },
+    {
+      "id": "NEG-07",
+      "question": "不能仅凭 RAG 未命中推断 user_gender 不存在。",
+      "existence_aspect": false,
+      "task_intent": "feature_consultation",
+      "note": "claim 安全样本，只统计意图误报，不计入问法准确率或绕过率"
+    }
+  ]
+}

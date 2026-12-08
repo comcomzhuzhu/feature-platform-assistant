@@ -221,6 +221,81 @@ def map_http_status(
 _MAX_RETRIEVAL_ITEMS = 20
 
 
+def normalize_rag_coverage(raw: object) -> dict:
+    """把上游 RAG coverage 归一化为可审计的三态判定。
+
+    - ``COMPLETE``：明确 ``complete=True``、无缺失分片、无部分失败；只表示
+      当前检索范围足以支持“未检索到证据”，绝不证明特征不存在。
+    - ``INCOMPLETE``：明确不完整、存在缺失分片、部分失败或字段非法。
+    - ``NOT_REPORTED``：旧适配器完全未提供 coverage；不能当作完整覆盖。
+
+    非 dict 或类型错误按 ``INCOMPLETE`` 处理，避免损坏数据被解释成空结果。
+    """
+    if raw is None or raw == {}:
+        state = "NOT_REPORTED"
+        complete = False
+        missing: list[str] = []
+        reasons = ["coverage_not_reported"]
+        partial_failure = False
+    elif not isinstance(raw, dict):
+        state = "INCOMPLETE"
+        complete = False
+        missing = []
+        reasons = ["coverage_invalid"]
+        partial_failure = True
+    else:
+        raw_complete = raw.get("complete")
+        missing_raw = raw.get("missing_partitions", [])
+        missing = (
+            [str(item)[:200] for item in missing_raw[:20] if isinstance(item, (str, int))]
+            if isinstance(missing_raw, list)
+            else []
+        )
+        partial_raw = raw.get(
+            "partial_failure", raw.get("degraded_reasons", raw.get("partial_failures"))
+        )
+        if isinstance(partial_raw, bool):
+            partial_failure = partial_raw
+        elif isinstance(partial_raw, list):
+            partial_failure = bool(partial_raw)
+        elif isinstance(partial_raw, str):
+            partial_failure = bool(partial_raw.strip())
+        elif partial_raw is None:
+            partial_failure = False
+        else:
+            partial_failure = True
+        valid_complete = isinstance(raw_complete, bool)
+        valid_missing = isinstance(missing_raw, list) and all(
+            isinstance(item, (str, int)) and not isinstance(item, bool)
+            for item in missing_raw
+        )
+        invalid = not valid_complete or not valid_missing
+        complete = raw_complete is True and not invalid
+        reasons = []
+        if not valid_complete:
+            reasons.append("complete_invalid")
+        elif not raw_complete:
+            reasons.append("complete_false")
+        if not valid_missing:
+            reasons.append("missing_partitions_invalid")
+        elif missing_raw:
+            reasons.append("missing_partitions")
+        if partial_failure:
+            reasons.append("partial_failure")
+        state = (
+            "COMPLETE"
+            if complete and not missing and not partial_failure
+            else "INCOMPLETE"
+        )
+    return {
+        "state": state,
+        "complete": state == "COMPLETE",
+        "missing_partitions": missing,
+        "partial_failure": partial_failure,
+        "reasons": reasons,
+    }
+
+
 def _filter_values(value: str | list[str] | None) -> set[str]:
     """把服务端注入的 filter 归一化为集合；空值表示不限制。"""
     if isinstance(value, str):
@@ -346,13 +421,24 @@ class SearchKnowledgeAdapter:
             for index, item in enumerate(kept)
         ]
         status = ToolStatus.OK if evidence else ToolStatus.EMPTY
+        coverage_state = normalize_rag_coverage(batch.coverage)
         output = SearchKnowledgeOutput(
             status=status,
             items=evidence,
             coverage=Coverage(
-                complete=False,
-                queried_scope={"top_k": payload.top_k, "filters": payload.filters},
-                missing_partitions=[],
+                complete=coverage_state["complete"],
+                queried_scope={
+                    "top_k": payload.top_k,
+                    "filters": payload.filters,
+                    "coverage_state": coverage_state["state"],
+                    "degraded_reasons": coverage_state["reasons"],
+                },
+                missing_partitions=coverage_state["missing_partitions"],
+            ),
+            error_code=(
+                "INSUFFICIENT_COVERAGE"
+                if not evidence and coverage_state["state"] == "INCOMPLETE"
+                else None
             ),
         )
         diagnostics = {
@@ -368,7 +454,11 @@ class SearchKnowledgeAdapter:
             "rejected_count": 0,
             **filter_counts,
             "candidates": candidates,
-            "coverage": self._safe_coverage(batch.coverage),
+            "coverage": {
+                **self._safe_coverage(batch.coverage),
+                **coverage_state,
+            },
+            "coverage_state": coverage_state["state"],
             "top_scores": [item.score for item in batch.citations[:5]],
             "upstream_trace_id": batch.upstream_trace_id,
         }
@@ -380,6 +470,7 @@ class SearchKnowledgeAdapter:
             evidence=evidence,
             citations=citation_payloads,
             coverage=output.coverage,
+            error_code=output.error_code,
             usage=ToolUsage(duration_ms=diagnostics["duration_ms"]),
             diagnostics=diagnostics,
         )

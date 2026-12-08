@@ -236,7 +236,10 @@ dewu-feature-platform-assistant/
 ├── README.md                      # 唯一入口（本文件）
 ├── AGENTS.md                      # 协作规范（Agent / 开发者必读）
 ├── docs/                          # 当前态文档
+│   ├── ARCHITECTURE.md            # 消息全链路、架构时序与模块手册
 │   ├── DESIGN.md                  # 设计文档 v3
+│   ├── AI_SERVICE.md              # AI-Service 当前态设计与契约
+│   ├── FEATURES.md                # 功能地图与代码入口
 │   ├── HANDOFF.md                 # 交接：结论、待办、替换点、已知坑
 │   └── CODE_GUIDE.md              # 文档索引
 ├── discuss/                       # 历史变更与调研（append-only）

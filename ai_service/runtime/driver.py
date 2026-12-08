@@ -431,11 +431,12 @@ class AgentDriver:
                 reason="SELECTION_NOT_IN_SCOPE",
             )
         if not evidence:
+            coverage_code = self._empty_coverage_code(result)
             return await self._finalize(
                 state,
                 sink,
                 self._degraded_outcome(
-                    state, intent=intent, code="NO_EVIDENCE", retryable=False
+                    state, intent=intent, code=coverage_code, retryable=False
                 ),
             )
         has_catalog_evidence = any(
@@ -614,6 +615,18 @@ class AgentDriver:
                 result = refined
                 evidence = list(refined.evidence)
                 resolution = self._feature_resolution(result, intent)
+            elif not refined.evidence and refined.error_code == "INSUFFICIENT_COVERAGE":
+                # 精确二次检索暴露部分失败/缺失分片时，不得继续用首轮证据强答。
+                return await self._finalize(
+                    state,
+                    sink,
+                    self._degraded_outcome(
+                        state,
+                        intent=intent,
+                        code="INSUFFICIENT_COVERAGE",
+                        retryable=False,
+                    ),
+                )
 
         try:
             draft = await self._build_draft(state, sink, intent, evidence)
@@ -1285,6 +1298,7 @@ class AgentDriver:
                 "rejected_count": int(diagnostics.get("rejected_count", 0)),
                 "candidates": diagnostics.get("candidates", []),
                 "coverage": diagnostics.get("coverage", {}),
+                "coverage_state": diagnostics.get("coverage_state"),
                 "top_scores": diagnostics.get("top_scores", []),
                 "upstream_trace_id": diagnostics.get("upstream_trace_id"),
             },
@@ -1668,6 +1682,20 @@ class AgentDriver:
             draft=draft,
             evidence=[evidence],
         )
+
+    @staticmethod
+    def _empty_coverage_code(result: ToolResult) -> str:
+        """空结果按 coverage 三态归因；未知 coverage 不冒充“已确认无资料”。
+
+        旧静态适配器不上报 coverage 时保留 ``NO_EVIDENCE``，避免一次性改变
+        所有历史测试/导出分类；真实 HTTP RAG 必须显式返回 coverage。
+        """
+        if result.error_code == "INSUFFICIENT_COVERAGE":
+            return "INSUFFICIENT_COVERAGE"
+        scope = result.coverage.queried_scope if result.coverage else {}
+        if isinstance(scope, dict) and scope.get("coverage_state") == "INCOMPLETE":
+            return "INSUFFICIENT_COVERAGE"
+        return "NO_EVIDENCE"
 
     def _degraded_outcome(
         self,

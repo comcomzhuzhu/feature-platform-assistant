@@ -1,6 +1,12 @@
 # Agent 运行时选型规范
 
-> 状态：**现行**（当前态专题文档）
+> 状态：**现行**（当前态专题文档），但 §1「不选 ReAct / 暂不引入单 Agent」的结论
+> **已被 2026-12-08 提案挑战（待确认）**：见
+> [20261208-single-agent-runtime-selection.md](../discuss/20261208-single-agent-runtime-selection.md)
+> 与 [20261208-intent-routing-review.md](../discuss/20261208-intent-routing-review.md)。
+> 两份文档主张“普通问题默认 LLM 理解 + 有界只读单 Agent”，与本文结论方向相反；
+> 目前尚未拍板，代码仍为本文描述的确定性 Phase FSM。引入前必须先完成该提案的阶段 0
+> 网关 tool calling 实测（探针见 `ai_service/gateway_probe.py`），且不得放松存在性/权限/claims 门禁。
 > 适用范围：`ai_service/` 运行时，以及后续任何新增 Agent 能力的选型决策。
 > 关联文档：[AI_SERVICE.md](AI_SERVICE.md)（当前态实现）、[DESIGN.md](DESIGN.md) §7、[HANDOFF.md](HANDOFF.md)、[review/qoder/20261208-qoder-ai-service-architecture-review.md](../review/qoder/20261208-qoder-ai-service-architecture-review.md)
 > 维护要求见 §10。本文件与代码冲突时，以代码与 `AI_SERVICE.md` 为准，并在本文件标注「待确认」。

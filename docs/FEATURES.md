@@ -11,6 +11,7 @@
 | --- | --- |
 | 项目定位、快速启动、接口与数据模型速览 | [`README.md`](../README.md) |
 | 总体架构、渠道协议、状态机、数据表、安全与评测 | [`DESIGN.md`](DESIGN.md) |
+| **一条消息的完整链路、Session/渠道/Worker 模块职责、失败恢复** | [`ARCHITECTURE.md`](ARCHITECTURE.md) |
 | **AI-Service 模块、接口、Phase、工具、模型、claims、配置** | [`AI_SERVICE.md`](AI_SERVICE.md) |
 | 已定结论、当前待办、已知坑、关键文件 | [`HANDOFF.md`](HANDOFF.md) |
 | 全部现行/历史文档 | [`CODE_GUIDE.md`](CODE_GUIDE.md) |
@@ -129,6 +130,8 @@
 
 ## 4. 一次请求如何追踪
 
+> 完整时序、入口差异和模块职责见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+
 ```text
 飞书事件 / Web 提问
   → messages + turns + runs（Session DB）
@@ -180,7 +183,7 @@ curl -fsS "http://127.0.0.1:8000/internal/v1/agent/diagnostics?run_id=<run_id>" 
 | 真实 RAG/模型/PostgreSQL | 真实链路已跑通；曾修复 observed_at 结算问题 | 知识覆盖和回答质量不是“跑通”即可证明 |
 | 飞书 | 用户反馈联调评测已调通、初步体验正常 | 全部按钮、权限异常、群生命周期、复杂多轮/跨线程待覆盖 |
 | Docker/部署 | 本机无 Docker，未执行真实镜像构建；脚本/YAML/zip 已检查 | Linux 构建与运行结果以部署机为准 |
-| 评测集 | 有样例、smoke/retrieval cases 和失败轨迹导出 | 尚无 50–100 条真实人工标注集与持续 Recall@5/正确率看板 |
+| 评测集 | 有样例、smoke/retrieval cases 和失败轨迹导出；2026-12-08 新增意图混淆基线（64 条问法 + 7 条陈述句，`datasets/scripts/eval_intent_confusion.py`） | 意图样本以合成与历史回归为主，不代表真实线上误报率；尚无 50–100 条真实人工标注集与持续 Recall@5/正确率看板 |
 
 ## 6. 待办优先级（从功能地图角度）
 

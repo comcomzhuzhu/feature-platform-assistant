@@ -58,9 +58,11 @@ AI-Service → Session : http://app:8000/internal/v1/agent/...
 | `runtime/intent.py` | 当前规则分类器与特征名提取 |
 | `runtime/workflows.py` | 静态 Workflow Registry 与 MVP 开关 |
 | `runtime/phases.py` | Phase 枚举、合法转移与图校验 |
-| `runtime/tools.py` | 工具注册、权限/资源策略、超时与错误归一化；RAG/目录适配器 |
+| `runtime/tools.py` | 工具注册、权限/资源策略、超时与错误归一化；RAG/目录适配器；RAG coverage 三态归一化 |
 | `retrieval.py` | 外部 Feature RAG HTTP 客户端、响应校验、scope 过滤与 Evidence 转换 |
 | `catalog.py` | 权威特征目录 HTTP 契约；`not_found` 与覆盖不足判定；当前后端为伪接口 |
+| `http_clients.py` | 进程级共享 httpx 连接池（模型/RAG/目录/内部四类），由 lifespan 创建与关闭 |
+| `gateway_probe.py` | 模型网关 tool calling 能力探针；默认离线自检，`--live` 才发真实请求 |
 | `runtime/model_builder.py` | 唯一 OpenAI 兼容 Chat Completions 结构化 DraftBuilder；无 placeholder provider |
 | `runtime/sop.py` | SOP 固定模板与“未查询到”提醒渲染；**尚未接入 SOP 检索集合** |
 | `event_sink.py` | 向 Session 批量上报 NDJSON 事件，durable ack 后才返回，有界重试 |
@@ -68,6 +70,18 @@ AI-Service → Session : http://app:8000/internal/v1/agent/...
 | `attempt_registry.py` | 进程内拒绝同一 `run_id` 并发执行；不是重启后的防重权威 |
 | `telemetry.py` | `X-Trace-ID/X-Run-ID/X-Turn-ID/X-Attempt-No` ContextVar 与传播 |
 | `metrics.py` | 有界标签的进程内计数器/耗时汇总，`/metrics` 导出 |
+
+HTTP 连接复用与网关探针：
+
+- `SharedHttpClients` 在 FastAPI lifespan 启动时创建四个 `httpx.AsyncClient`
+  （模型 / RAG / 目录 / 内部 Session），请求依赖注入到各适配器，lifespan 退出时统一关闭；
+  模型/RAG/目录分别沿用各自 `*_TRUST_ENV_PROXY`，内部 Session 调用保持原有代理行为；
+- 单次请求超时仍按各自 deadline 计算，共享实例只复用连接，不改变超时与重试语义；
+- 测试或脚本直接调用 `build_driver/build_event_sink/build_lease_checker` 且无 request 时，
+  仍退回组件内部短生命周期 client，避免跨事件循环复用；
+- `python -m ai_service.gateway_probe` 默认用 `MockTransport` 做离线协议自检；
+  `--live` 才读取 `MODEL_BASE_URL/MODEL_API_KEY/MODEL_NAME` 发起两轮工具调用，
+  报告只含状态、延迟、用量与错误类别，不含密钥、问题正文、工具参数值或响应正文。
 
 Session 侧对应代码：
 
@@ -160,6 +174,15 @@ Phase 转移由 `runtime/phases.py` 校验；`GATHER` 自环与 `REPAIR` 次数�
 | 需澄清/多特征身份/状态冲突 | 返回 `CLARIFY` 与最多 5 个真实候选 |
 
 当前意图分类是**确定性规则**，不是 LLM function calling，也没有独立 embedding 意图分类器。
+已知误判、history 缺口与推荐演进见 [20261208-intent-routing-review.md](../discuss/20261208-intent-routing-review.md)；
+跨轮检索继承尚待实现，不能把 `history` 已传入模型理解为分类器已支持多轮。
+
+意图基线可复跑：`datasets/intent/intent_cases.jsonl` +
+`datasets/scripts/eval_intent_confusion.py`，分别统计 task macro-F1、aspect 召回、
+feature_ref、澄清、域外和存在性高危漏判；R1–R18 绕过陈述句作为独立观察集，
+不计入问法准确率。2026-12-08 首轮基线（64 条问法 + 7 条陈述句）：存在性 27 条零漏标、
+33 条“不得误判存在性”零误标；definition 召回 0.4643、task macro-F1 0.6818、域外召回 0、
+4 条多轮样本缺历史继承。样本以合成与历史回归为主，**不代表真实线上误报率**。
 
 ### 5.2 预算与取消
 
@@ -181,7 +204,16 @@ Phase 转移由 `runtime/phases.py` 校验；`GATHER` 自环与 `REPAIR` 次数�
 - RAG 返回的 hit 必须有稳定版本、合法来源类型/可见性/trust，否则拒绝或过滤；
 - 记录上游数、返回数、各类过滤数、coverage、候选摘要、耗时与 upstream trace id。
 
-`coverage.complete=false` 时，无命中只能得到 `NO_EVIDENCE`/降级，**不能推断特征不存在**。
+`coverage` 由 `normalize_rag_coverage` 归一化为三态并写入
+`ToolResult.coverage.queried_scope.coverage_state` 与诊断事件 `coverage_state`：
+
+| 状态 | 判定 | 空结果归因 |
+| --- | --- | --- |
+| `COMPLETE` | 明确 `complete=true`、无 `missing_partitions`、无 `partial_failure/degraded_reasons` | `NO_EVIDENCE`，只表示“当前检索范围未找到证据”，**不表示特征不存在** |
+| `INCOMPLETE` | `complete=false`、有缺失分区、部分失败或字段类型非法 | `INSUFFICIENT_COVERAGE`，禁止据此推断不存在 |
+| `NOT_REPORTED` | 旧适配器完全未提供 coverage | 保留 `NO_EVIDENCE`，但按“未确认覆盖”处理，不冒充已核实 |
+
+唯一候选的精确二次检索若返回 `INSUFFICIENT_COVERAGE`，Driver 直接降级，不再用首轮证据强答。
 
 ### 6.2 `query_feature`
 

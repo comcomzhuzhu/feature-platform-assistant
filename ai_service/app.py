@@ -7,11 +7,13 @@ import logging
 import os
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 
 from ai_service import metrics as ai_metrics
 from ai_service.attempt_registry import AttemptAlreadyExecuting, AttemptRegistry
 from ai_service.cancellation import HttpLeaseChecker
+from ai_service.catalog import HttpCatalogClient
 from ai_service.contracts.agent import (
     AgentEvent,
     AgentEventType,
@@ -20,6 +22,7 @@ from ai_service.contracts.agent import (
     ExecutionFailure,
 )
 from ai_service.event_sink import HttpEventSink
+from ai_service.http_clients import SharedHttpClients
 from ai_service.runtime.driver import (
     AgentCancelledError,
     AgentDriver,
@@ -29,6 +32,7 @@ from ai_service.runtime.driver import (
 )
 from ai_service.runtime.model_builder import OpenAICompatibleStructuredDraftBuilder
 from ai_service.runtime.tools import build_default_tool_registry
+from ai_service.retrieval import HttpRagRetrieval
 from ai_service.settings import (
     AIServiceSettings,
     get_ai_settings,
@@ -48,6 +52,8 @@ async def lifespan(_: FastAPI):
     )
     settings = get_ai_settings()
     validate_production_settings(settings)
+    shared_clients = SharedHttpClients(settings)
+    app.state.http_clients = shared_clients
     logger.info(
         "[启动] app_env=%s model=%s model_base_url=%s "
         "search_enabled=%s rag_base_url=%s rag_token_configured=%s "
@@ -63,6 +69,7 @@ async def lifespan(_: FastAPI):
         settings.ai_model_timeout_seconds,
     )
     yield
+    await shared_clients.close()
 
 
 app = FastAPI(
@@ -73,30 +80,50 @@ _attempts = AttemptRegistry()
 
 def build_event_sink(
     settings: AIServiceSettings = Depends(get_ai_settings),
+    request: Request = None,  # type: ignore[assignment]
 ) -> HttpEventSink:
-    return HttpEventSink(settings)
+    clients = getattr(request.app.state, "http_clients", None) if request else None
+    return HttpEventSink(settings, client=clients.internal if clients else None)
 
 
 def build_lease_checker(
     settings: AIServiceSettings = Depends(get_ai_settings),
+    request: Request = None,  # type: ignore[assignment]
 ) -> HttpLeaseChecker:
-    return HttpLeaseChecker(settings)
+    clients = getattr(request.app.state, "http_clients", None) if request else None
+    return HttpLeaseChecker(settings, client=clients.internal if clients else None)
 
 
-def build_draft_builder(settings: AIServiceSettings) -> DraftBuilder:
+def build_draft_builder(
+    settings: AIServiceSettings,
+    *,
+    client: httpx.AsyncClient | None = None,
+) -> DraftBuilder:
     """创建唯一的 OpenAI 兼容结构化 DraftBuilder。"""
     validate_production_settings(settings)
-    return OpenAICompatibleStructuredDraftBuilder.from_settings(settings)
+    return OpenAICompatibleStructuredDraftBuilder.from_settings(settings, client=client)
 
 
 def build_driver(
     settings: AIServiceSettings = Depends(get_ai_settings),
+    request: Request = None,  # type: ignore[assignment]
 ) -> AgentDriver:
     validate_production_settings(settings)
+    clients = getattr(request.app.state, "http_clients", None) if request else None
+    retrieval = None
+    catalog = None
+    if clients is not None and settings.agent_search_knowledge_enabled:
+        retrieval = HttpRagRetrieval.from_settings(settings, client=clients.rag)
+    if clients is not None and settings.agent_query_feature_enabled:
+        catalog = HttpCatalogClient.from_settings(settings, client=clients.catalog)
     return AgentDriver(
         settings,
-        tools=build_default_tool_registry(settings),
-        draft_builder=build_draft_builder(settings),
+        tools=build_default_tool_registry(
+            settings, retrieval=retrieval, catalog=catalog
+        ),
+        draft_builder=build_draft_builder(
+            settings, client=clients.model if clients else None
+        ),
     )
 
 

@@ -209,7 +209,13 @@ class HttpCatalogClient:
         self._client = client
 
     @classmethod
-    def from_settings(cls, settings: AIServiceSettings) -> "HttpCatalogClient":
+    def from_settings(
+        cls,
+        settings: AIServiceSettings,
+        *,
+        transport: httpx.AsyncBaseTransport | None = None,
+        client: httpx.AsyncClient | None = None,
+    ) -> "HttpCatalogClient":
         base_url = (settings.catalog_base_url or "").strip()
         if not base_url:
             raise ValueError("启用权威目录时必须配置 CATALOG_BASE_URL")
@@ -221,6 +227,8 @@ class HttpCatalogClient:
             max_request_bytes=settings.catalog_max_request_bytes,
             max_response_bytes=settings.catalog_max_response_bytes,
             trust_env_proxy=settings.catalog_trust_env_proxy,
+            transport=transport,
+            client=client,
         )
 
     async def resolve(

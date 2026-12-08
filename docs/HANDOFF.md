@@ -11,7 +11,7 @@
 > 固定存在性问答（D4）与 E1–E5 发布/验收整改；沙箱外全量 `pytest` 745 passed，
 > GitHub Actions 六个 matrix 组合与自托管 L1 检索评测实跑通过。
 > 本文用途：把「已定结论、待办、后续替换点」一次性交接给下一个会话/下一位开发者。代码是最终事实，本文与代码冲突时以代码为准。
-> 功能与代码入口总览见 [FEATURES.md](FEATURES.md)；AI-Service 专题见 [AI_SERVICE.md](AI_SERVICE.md)。
+> 功能与代码入口总览见 [FEATURES.md](FEATURES.md)；消息全链路与 Session/渠道/Worker 模块见 [ARCHITECTURE.md](ARCHITECTURE.md)；AI-Service 专题见 [AI_SERVICE.md](AI_SERVICE.md)。
 
 ## 0. 如何接手
 
@@ -657,6 +657,12 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
     - 2026-12-07 沙箱外完整 `pytest`：451 passed（`observed_at` 修复记录）。
     - 2026-12-08 沙箱外完整 `pytest`：**745 passed / 0 failed**（真实 Alembic 迁移建表，约 64 秒；
       含 D4 存在性问答、JWT-only 身份与 E1–E5 发布资产回归）。
+    - 2026-12-08 追加阶段 0 探针与意图基线：模型网关 tool calling 探针默认离线自检（真实
+      `--live` 因无 `MODEL_API_KEY` 未验证）；RAG coverage 改三态（`COMPLETE/INCOMPLETE/
+      NOT_REPORTED`），明确不完整归 `INSUFFICIENT_COVERAGE`；AI-Service 改为 lifespan 共享
+      httpx 连接池；新增 64 条问法意图混淆基线（存在性 27/27、禁误判 33 条 0 误标，
+      definition 召回 0.4643、域外召回 0）。详见
+      [20261208-gateway-probe-coverage-and-intent-baseline.md](../discuss/20261208-gateway-probe-coverage-and-intent-baseline.md)。
     - 剩余：多进程并发争抢、飞书卡片全场景和 PostgreSQL 专项回归（含绑定 `FOR UPDATE` 与导出查询计划）。
 13. **并发约束**：同一用户 ACTIVE 会话唯一、提交幂等键，随模型 v2 落地。
 14. **会话生命周期**：关闭/超时策略随 ConversationStatus ACTIVE/RESOLVED/CLOSED 落地。
@@ -723,9 +729,11 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
   群聊会话按 `chat_id` 而非 `thread_root` 隔离，不同线程会共享历史与 FIFO 队列。
 - RAG 检索 query 只用本轮 `merged_question` 和显式 `feature_ref`，不会自动利用历史改写 query；
   追问中的省略表达可能召回不足。是否增加受控 query 改写需结合真实失败样本评估。
-- 无 RAG 命中只代表当前资料未能核实；`coverage.complete=false`，不能据此断言特征不存在。
-  存在性结论只走权威目录固定模板：唯一记录或完整空结果 + 快照版本；多候选澄清，
-  目录失败/覆盖不足/快照缺失/未启用均降级，不调用 RAG 或模型补猜。真实后端尚未联调。
+- 无 RAG 命中只代表当前资料未能核实：coverage 明确不完整/部分失败归
+  `INSUFFICIENT_COVERAGE`，明确完整归 `NO_EVIDENCE`，旧适配器未上报按未确认覆盖处理；
+  三者都不能据此断言特征不存在。存在性结论只走权威目录固定模板：唯一记录或完整空结果 +
+  快照版本；多候选澄清，目录失败/覆盖不足/快照缺失/未启用均降级，不调用 RAG 或模型补猜。
+  真实后端尚未联调。
 - 工单分类为独立枚举；早期占位回答逻辑已被 AI-Service 的确定性降级/claims 渲染取代。
 - 已有 `.github/workflows/ci.yml`（ruff + pytest + L2）与 `eval-l1.yml`（自托管 `kb-milvus` runner）；
   2026-12-08 提交 `8272106` 推送后实跑通过：CI 六个 matrix 组合（Ruff/Pytest/L2 × Python 3.12/3.13）

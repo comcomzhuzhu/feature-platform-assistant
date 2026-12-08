@@ -9,10 +9,12 @@
 | 文档 | 状态 | 内容 |
 | --- | --- | --- |
 | [README.md](../README.md) | 现行 | 项目定位、当前状态、文档地图、快速开始、接口 |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | 现行 | 系统架构与模块手册：端到端消息时序、评测入口、Session/渠道/Worker/AI-Service 模块职责、数据写入顺序、失败恢复与排障入口 |
 | [FEATURES.md](FEATURES.md) | 现行 | 功能地图：渠道/会话/AI-Service/RAG/部署的功能状态、代码入口、历史设计与限制；含本会话工作清单 |
 | [AI_SERVICE.md](AI_SERVICE.md) | 现行 | AI-Service 当前态设计：服务边界、execute/health/metrics、AgentRequest/Outcome、Phase Driver、工具、RAG/目录、模型/claims、事件诊断、配置与限制 |
 | [DESIGN.md](DESIGN.md) | 现行 | 总体设计 v3：分阶段范围、整体架构、飞书交互协议、功能流程、数据表、状态机、可观测规范（§13）、评测规范（§14）、参考实现、路线 |
 | [HANDOFF.md](HANDOFF.md) | 现行 | 交接：已定结论、待办、后续替换点、已知坑、关键文件索引 |
+| [PACKAGING.md](PACKAGING.md) | 现行 | 打包流程：前置检查、`build_deploy_zip.py` 用法、包内容/排除项、SHA256 与关键文件自检、部署覆盖与回滚、PG uid 70 / 端口绑定约束 |
 | [agent-runtime-selection.md](agent-runtime-selection.md) | 现行 | Agent 运行时选型规范：ReAct / Plan-and-Execute / 状态机 / 图框架 / Temporal 的判据与决策清单；本项目现状（自研 Phase FSM）与不选 ReAct 的理由；换框架的可观测触发条件 |
 | [EVAL_SYSTEM.md](EVAL_SYSTEM.md) | 设计待开发 | 接口驱动评测：内部评测端点（免工单绑定、抑制出站）、粘性多消息与历史继承、金标生成脚本、Recall@5/引用正确率/无依据率/P95、一键评测与阈值门禁 |
 | [OBSERVABILITY_FRONTEND.md](OBSERVABILITY_FRONTEND.md) | 设计待开发 | 前端两页：用户会话页与可观测流水线页（11 节点、状态与原因码）、pipeline 视图接口与指标统计 |
@@ -24,6 +26,7 @@
 | 文档 | 状态 | 内容 |
 | --- | --- | --- |
 | [20261205-ai-agent-architecture-research.md](../discuss/20261205-ai-agent-architecture-research.md) | 外部调研与适配建议（未实施） | Agent 工作流、RAG、权威特征目录、引用校验、人工接管、观测与评测；含 GitHub 作者/Star 快照和分阶段建议 |
+| [20261208-project-engineering-management.md](../discuss/20261208-project-engineering-management.md) | 外部工具调研与工程治理建议（未实施） | 多会话角色分工、任务状态与交接契约、GitHub Projects/CODEOWNERS、架构/依赖/死代码/覆盖率/链接工具、文档防漂移和定期清理节奏；含 21 个工具 Star 快照与用法 |
 | [20261203-agent-runtime-design.md](../discuss/20261203-agent-runtime-design.md) | 历史设计提案（部分内容已被后续裁决取代） | 原始 Runtime 方案；与最终裁决或实施契约冲突的部分不作为实现依据，保留供追溯 |
 | [20261203-agent-runtime-final-decision.md](../discuss/20261203-agent-runtime-final-decision.md) | 历史设计基线（已被实施契约与当前代码取代） | 分层意图、Workflow Router、状态机、事件所有权、RAG/HTTP 工具边界、证据判定与 MVP 顺序；当前实现以 `AI_SERVICE.md` 为准 |
 | [20261203-agent-runtime-implementation-contract.md](../discuss/20261203-agent-runtime-implementation-contract.md) | 实施契约（已实现，含 §15.11 跨服务协议与 §15.11.9 消歧） | 定义 AgentRequest/AgentOutcome 等 Pydantic Schema、RunEvent/claims/citations/handoff_outbox Migration、finish_attempt 事务、EventSink/EventAck、at-most-once attempt 调度、HANDOFF 恢复、独立 AI-Service 端点/NDJSON/鉴权/超时与 Fake Tool Adapter 契约测试 |
@@ -47,6 +50,9 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261208-gateway-probe-coverage-and-intent-baseline.md](../discuss/20261208-gateway-probe-coverage-and-intent-baseline.md) | 阶段 0 模型网关 tool calling 探针（默认离线自检；真实 `--live` 未验证）；RAG coverage 三态归一化与 `INSUFFICIENT_COVERAGE` 归因；AI-Service 共享 httpx 连接池；意图混淆矩阵数据集与评测脚本首轮基线；标注运行时选型文档冲突 |
+| [20261208-single-agent-runtime-selection.md](../discuss/20261208-single-agent-runtime-selection.md) | 单 Agent/LLM 路由选型：GitHub 成熟方案与 Star 快照，拆解当前 Driver 复杂度、跨轮检索、预算/延迟、HTTP 连接和事件 ack 瓶颈；推荐先验证网关 tool calling，再以 Pydantic AI 替换通用编排，保留 claims/目录策略/事件与 Session 结算 |
+| [20261208-intent-routing-review.md](../discuss/20261208-intent-routing-review.md) | 意图识别 review：确认纯规则现状与实测误判，核对历史继承/SOP/需求 workflow 缺口；结合 Anthropic、Dify、Pydantic AI 与既有调研，给出“规则前置 + 按需结构化语义理解 + 确定性 Dispatcher”的分阶段方案 |
 | [20261208-eval-channel-and-design-updates.md](../discuss/20261208-eval-channel-and-design-updates.md) | 内部评测通道实施：复用 `feishu_group` 通道与 `ConversationService.ask`，预建会话免工单绑定，评测环境不配飞书凭据以抑制出站；含设计口径修正与实测限制 |
 | [20261208-gold-eval-observability-and-model-hardening-design.md](../discuss/20261208-gold-eval-observability-and-model-hardening-design.md) | 设计提案（已被三份 docs 取代）：金标问答集（80 条，含粘性多消息）与 Recall@5/引用正确率/无依据陈述率/P95；统一评测报告与 histogram；模型 fallback、上下文预算与字段级 claim 检查；含现状缺口证据与 6 项待拍板 |
 | [20261208-l3-replay-gate-and-doc-sync.md](../discuss/20261208-l3-replay-gate-and-doc-sync.md) | 文档一致性校正（组件表/枚举/CI 状态/版本锁退出码）与 L3 Agent 回放门禁：6 条录制用例、`check_agent_replay.py`、每日 `eval-l3.yml`；确定性判定，不含真实模型质量结论 |

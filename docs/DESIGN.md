@@ -53,6 +53,8 @@
 
 ### 3.1 架构图
 
+> 2026-12-08 校准：下方为总体逻辑视图。**与当前代码完全对应的端到端时序、评测入口、AI-Service/目录分支和逐模块职责，以 [ARCHITECTURE.md](ARCHITECTURE.md) 为准**；AI-Service 字段级契约见 [AI_SERVICE.md](AI_SERVICE.md)。
+
 ```text
 飞书工单群(Phase 1)              特征平台网页(Phase 2)
    │ 事件订阅(WS/回调)               │ HTTP(SSO)
@@ -350,7 +352,10 @@ AI-Service HttpRagRetrieval ← /retrieve（名称直查 + 混合召回 + scope�
 ```
 
 - 来源版本必填；未确认工单为 `unverified`，不能成为正式事实引用。废弃状态独立记录为 `DEPRECATED`，不再自动等同 `unverified`。
-- `coverage.complete=false`：RAG 不是权威目录，无命中不能推出“特征不存在”。
+- `coverage` 按三态解释：明确完整（`complete=true`、无缺失分区、无部分失败）→ 空结果归
+  `NO_EVIDENCE`，仅表示当前检索范围未找到证据；明确不完整/部分失败/字段非法 →
+  `INSUFFICIENT_COVERAGE`；旧适配器未上报 → `NOT_REPORTED`，按未确认覆盖处理。
+  三种情况都不能推出“特征不存在”；RAG 不是权威目录。
 - `as_of` 仅过滤可解析的资料更新时间，不是历史版本回放。
 - 特征身份为 `feature_key + resource_id`：有正式 `feature_id` 时 key 为 `id:<feature_id>`，否则为 `derived:<domain>:<normalized_name>`；派生 key 不冒充正式 ID。原始 `feature_ref` 只增强 query，唯一解析或用户选择后才以 `feature_key` 硬过滤。
 - 多 key/resource、同身份 ACTIVE+DEPRECATED、唯一 DEPRECATED 且未明确询问历史时，Driver 在事实 DraftBuilder 前返回 CLARIFY；状态冲突展开为 ACTIVE/DEPRECATED 两个选项。明确历史问法只使用 DEPRECATED 证据，无历史证据则安全降级，版本/状态仍须由证据支持。
