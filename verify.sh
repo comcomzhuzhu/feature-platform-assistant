@@ -20,7 +20,8 @@ RAG_BASE_URL="$(env_value RAG_BASE_URL)"
 RAG_HOST_PORT="$(env_value RAG_HOST_PORT)"
 RAG_RETRIEVAL_TOKEN="$(env_value RAG_RETRIEVAL_TOKEN)"
 INTERNAL_SERVICE_TOKEN="$(env_value INTERNAL_SERVICE_TOKEN)"
-DEV_USER_ID="$(env_value DEV_USER_ID)"
+VERIFY_BEARER_TOKEN="${VERIFY_BEARER_TOKEN:-$(env_value VERIFY_BEARER_TOKEN)}"
+VERIFY_TOKEN_FILE="${VERIFY_TOKEN_FILE:-$(env_value VERIFY_TOKEN_FILE)}"
 
 APP_URL="http://127.0.0.1:8000"
 if [ "$RAG_MODE" = "builtin" ] || [ -z "$RAG_BASE_URL" ]; then
@@ -28,11 +29,29 @@ if [ "$RAG_MODE" = "builtin" ] || [ -z "$RAG_BASE_URL" ]; then
 else
   RAG_URL="${RAG_BASE_URL%/}"
 fi
-USER_ID="${DEV_USER_ID:-verify-user}"
 QUESTION="${1:-user_content_click_list 的序列长度、顺序和去重规则是什么？}"
 
 command -v curl >/dev/null || { echo "需要 curl"; exit 2; }
 command -v python3 >/dev/null || { echo "需要 python3 解析 JSON"; exit 2; }
+
+if [ -z "$VERIFY_BEARER_TOKEN" ] && [ -n "$VERIFY_TOKEN_FILE" ]; then
+  [ -f "$VERIFY_TOKEN_FILE" ] || {
+    echo "VERIFY_TOKEN_FILE 不存在或不是普通文件：$VERIFY_TOKEN_FILE" >&2
+    exit 2
+  }
+  VERIFY_BEARER_TOKEN="$(tr -d '\r\n' < "$VERIFY_TOKEN_FILE")"
+fi
+if [ -z "$VERIFY_BEARER_TOKEN" ]; then
+  cat >&2 <<'MSG'
+缺少 Web 用户 JWT：请设置 VERIFY_BEARER_TOKEN，或用 VERIFY_TOKEN_FILE 指向只含 token 的文件。
+生产环境请由 SSO/测试签发方提供有效 token，不要为了验收开启 JWT_ISSUE_ENABLED。
+本地联调可在 JWT_ISSUE_ENABLED=true 的非生产环境调用 POST /api/v1/auth/token 获取。
+内部诊断使用 INTERNAL_SERVICE_TOKEN，不能用作用户 JWT，也不要用可伪造的用户 ID 请求头替代。
+示例：VERIFY_TOKEN_FILE=/root/.verify-jwt bash verify.sh
+MSG
+  exit 2
+fi
+USER_AUTH=(-H "Authorization: Bearer $VERIFY_BEARER_TOKEN")
 
 echo "[1/3] RAG /retrieve（$RAG_URL）..."
 RAG_BODY=$(python3 - "$QUESTION" <<'PY'
@@ -61,7 +80,7 @@ if not hits:
     raise SystemExit("RAG 无命中：先检查 FEATURE_CHUNKS_COLLECTION、MILVUS_URL 与模型挂载")
 PY
 
-echo "[2/3] 提交 Web 问题（X-User-Id: $USER_ID）..."
+echo "[2/3] 提交 Web 问题（JWT Bearer）..."
 ASK_BODY=$(python3 - "$QUESTION" <<'PY'
 import json, sys
 print(json.dumps({"question": sys.argv[1], "channel": "web"}, ensure_ascii=False))
@@ -69,7 +88,7 @@ PY
 )
 ASK_RESPONSE=$(curl -fsS -X POST "$APP_URL/api/v1/chat/messages" \
   -H 'Content-Type: application/json' \
-  -H "X-User-Id: $USER_ID" \
+  "${USER_AUTH[@]}" \
   -d "$ASK_BODY")
 read -r CONV_ID TURN_ID < <(python3 - "$ASK_RESPONSE" <<'PY'
 import json, sys
@@ -83,7 +102,7 @@ echo "[3/3] 等待回答/澄清（最多 120 秒）..."
 FINAL=""
 RUN_ID=""
 for _ in $(seq 1 60); do
-  TURN_JSON=$(curl -fsS "$APP_URL/api/v1/chat/turns/$TURN_ID" -H "X-User-Id: $USER_ID")
+  TURN_JSON=$(curl -fsS "$APP_URL/api/v1/chat/turns/$TURN_ID" "${USER_AUTH[@]}")
   FINAL=$(python3 - "$TURN_JSON" <<'PY'
 import json, sys
 turn = json.loads(sys.argv[1])

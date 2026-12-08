@@ -1,4 +1,4 @@
-"""JWT 身份令牌签发：仅在 AUTH_MODE=jwt 且 JWT_ISSUE_ENABLED=true 时开放。"""
+"""JWT 身份令牌签发：仅在 JWT_ISSUE_ENABLED=true 时开放（生产必须关闭）。"""
 
 from fastapi import APIRouter
 
@@ -14,7 +14,7 @@ router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 async def issue_token(payload: AuthTokenRequest) -> AuthTokenResponse:
     """以 user_id 换取 HS256 JWT，供本地联调或测试使用。"""
     settings = get_settings()
-    if settings.auth_mode != "jwt" or not settings.jwt_issue_enabled:
+    if not settings.jwt_issue_enabled:
         raise AppError("JWT 签发未启用", status_code=404)
     return AuthTokenResponse(
         access_token=encode_user_token(payload.user_id, settings),

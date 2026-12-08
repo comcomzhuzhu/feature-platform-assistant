@@ -96,10 +96,8 @@ class OpenAICompatibleStructuredDraftBuilder(DraftBuilder):
         transport: httpx.AsyncBaseTransport | None = None,
         client: httpx.AsyncClient | None = None,
     ) -> "OpenAICompatibleStructuredDraftBuilder":
-        if settings.model_provider != "openai_compatible":
-            raise ValueError("仅 openai_compatible provider 可创建真实结构化模型")
         if not settings.model_api_key or not settings.model_api_key.strip():
-            raise ValueError("MODEL_PROVIDER=openai_compatible 时必须配置 MODEL_API_KEY")
+            raise ValueError("必须配置 MODEL_API_KEY")
         return cls(
             base_url=settings.model_base_url,
             api_key=settings.model_api_key,

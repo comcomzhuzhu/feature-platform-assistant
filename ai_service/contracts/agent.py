@@ -16,7 +16,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-CONTRACT_VERSION = "2026-12-05"
+CONTRACT_VERSION = "2026-12-08"
 
 
 class ContractModel(BaseModel):
@@ -54,12 +54,13 @@ class Aspect(StrEnum):
     USAGE = "usage"
     LINEAGE = "lineage"
     QUALITY = "quality"
+    EXISTENCE = "existence"
 
 
 class IntentResult(ContractModel):
     task_intent: TaskIntent
     feature_route: FeatureRoute | None = None
-    aspects: list[Aspect] = Field(default_factory=list, max_length=8)
+    aspects: list[Aspect] = Field(default_factory=list, max_length=16)
     feature_ref: str | None = Field(default=None, max_length=256)
     normalized_feature_ref: str | None = Field(default=None, max_length=256)
     scope: str | None = Field(default=None, max_length=256)
@@ -160,6 +161,8 @@ class Coverage(ContractModel):
 class EvidenceKind(StrEnum):
     RAG_CHUNK = "RAG_CHUNK"
     CATALOG_RECORD = "CATALOG_RECORD"
+    # 目录完整覆盖快照：只支撑确定性的否定存在性结论，不代表一条特征记录。
+    CATALOG_COVERAGE = "CATALOG_COVERAGE"
     HTTP_RECORD = "HTTP_RECORD"
     USER_INPUT = "USER_INPUT"
 

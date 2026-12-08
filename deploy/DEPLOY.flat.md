@@ -45,8 +45,8 @@ RAG_RETRIEVAL_TOKEN=<与 Windows RAG 一致>
 
 - `POSTGRES_PASSWORD` 与 `DATABASE_URL`（两处密码一致，且与已有 `PG_DATA_DIR` 中的库一致）；
 - `INTERNAL_SERVICE_TOKEN`（app 与 ai-service 必须一致）；
-- `AUTH_MODE=jwt` 时真实 `JWT_SECRET`，并保持 `JWT_ISSUE_ENABLED=false`；
-- `MODEL_PROVIDER=openai_compatible` 时真实 `MODEL_API_KEY`；
+- 真实 `JWT_SECRET`，并保持 `JWT_ISSUE_ENABLED=false`；
+- 真实 `MODEL_API_KEY`、`MODEL_BASE_URL`、`MODEL_NAME`（AI-Service 启动必需，无 placeholder 兜底）；
 - 飞书配置（如继续使用）。
 
 `deploy.sh` 会先校验配置，再构建 `app`、`ai-service`，检查外部 RAG `/health`，
@@ -133,6 +133,25 @@ export ENV_FILE=.env.production
 bash deploy.sh --skip-build
 ```
 
+`--skip-build` 仍会执行 `up -d --force-recreate app ai-service`，因此会重新创建容器并读取
+`env_file`。手工运维时必须区分：
+
+- `docker compose restart app ai-service` 只重启**现有容器**，不重建容器，也不会重新读取
+  `env_file`；修改 `.env.production` 后这样重启不会让新变量生效。
+- `docker compose ... up -d --force-recreate app ai-service` 会重建容器并重新读取 `env_file`，
+  但使用现有镜像，**不会编译新代码**。
+- 修改 Python 源码或镜像依赖后必须先 build：执行 `bash deploy.sh`；仅执行
+  `up -d --force-recreate` 或 `--skip-build` 仍会运行旧镜像。
+
+手工重建 app/ai-service 的完整命令（自定义 env 文件名时先替换）：
+
+```bash
+export ENV_FILE=.env.production
+export APP_ENV_FILE="$ENV_FILE"
+docker compose --env-file "$ENV_FILE" -f docker-compose.yml \
+  up -d --force-recreate app ai-service
+```
+
 ### 4.2 配置在 `/root/.env.product.txt`
 
 只有现网配置确实保存在包外 `/root/.env.product.txt` 时，才复制为包内配置：
@@ -159,13 +178,22 @@ curl -s http://127.0.0.1:8100/healthz
 curl -s http://<Windows局域网IP>:8009/health
 
 # 可选：RAG 检索 -> Web 提问 -> 轮询回答 + 内部诊断
-bash verify.sh "user_content_click_list 的序列长度、顺序和去重规则是什么？"
+# 二选一：VERIFY_BEARER_TOKEN=<用户 JWT>，或 VERIFY_TOKEN_FILE=<只含 JWT 的文件>
+VERIFY_TOKEN_FILE=/root/.verify-jwt bash verify.sh \
+  "user_content_click_list 的序列长度、顺序和去重规则是什么？"
 ```
 
 `verify.sh` 自动识别 `.env.production`、`.env.product`、`.env.product.txt`，
-也可用 `ENV_FILE=.env.product.txt bash verify.sh ...` 显式指定。
-它需要宿主机有 `python3` 和 `curl`；使用 `X-User-Id`，仅在
-`AUTH_MODE=dev_header` 时有效。JWT 模式请改用真实 Bearer token 调用。
+也可用 `ENV_FILE=.env.product.txt bash verify.sh ...` 显式指定。它需要宿主机有
+`python3`、`curl`，以及有效用户 JWT：优先读取环境变量 `VERIFY_BEARER_TOKEN`，
+未设置时读取 `VERIFY_TOKEN_FILE`（文件内容只含 token，首尾换行会被去除），
+也可把这两个键写入 `ENV_FILE`。两者都为空时脚本会在提问前报错退出。
+
+生产环境的 JWT 由 SSO 或测试签发方提供，**不要为了验收把生产
+`JWT_ISSUE_ENABLED` 改为 true**。非生产且已开启签发端点时，可调用
+`POST /api/v1/auth/token` 获取测试 token。用户请求只发送
+`Authorization: Bearer <VERIFY_BEARER_TOKEN>`；内部 diagnostics 继续使用
+`INTERNAL_SERVICE_TOKEN`，两种 token 不能混用。
 
 按 `run_id` 串联 Linux 两侧日志（`ENV_FILE` 换成实际文件名）：
 
@@ -189,18 +217,41 @@ Windows RAG 控制台应出现 `retrieve_start` 与 `retrieve_done`；Linux AI-S
 | `claim_validation` / `degraded run` | 证据校验失败码、修复结果和最终降级原因 |
 | `Agent 结算` | run 最终 `outcome_type`、turn 状态和耗时 |
 
-`MODEL_PROVIDER=placeholder` 时不会创建真实模型客户端，即使 RAG 有证据也会以
-`NO_STRUCTURED_DRAFT` 降级。要验收事实答案，必须设置：
+AI-Service 只有 OpenAI 兼容结构化模型链路；缺少以下任一配置时会拒绝启动，
+不会退化为空草稿或占位回答。验收事实答案前必须设置：
 
 ```bash
-MODEL_PROVIDER=openai_compatible
 MODEL_API_KEY=<真实密钥>
 MODEL_BASE_URL=<OpenAI 兼容地址>
 MODEL_NAME=<模型名>
 ```
 
-修改配置后执行 `bash deploy.sh --skip-build` 重建 app/ai-service 容器；仅重启
-进程不会重新读取 `env_file` 中的全部变量。
+存在性问答还必须设置 `AGENT_QUERY_FEATURE_ENABLED=true`、`CATALOG_BASE_URL` 与
+`CATALOG_READ_TOKEN`，并由真实目录返回完整 coverage 和 `snapshot_version`；未就绪时
+“有没有”类问题会降级，而不是由 RAG 或模型猜测不存在。
+
+修改配置后执行 `bash deploy.sh --skip-build` 重新创建 app/ai-service 容器；
+`docker compose restart` 不会重新读取 `env_file`，代码变更则必须重新 build。
+详见 §4.1。
+
+### 5.1 可选：Prometheus 长期指标
+
+默认部署不启动 Prometheus。需要长期趋势时，在解压目录执行（`ENV_FILE` 按实际文件名调整）：
+
+```bash
+export ENV_FILE=.env.production
+mkdir -p /opt/feature-assistant/prometheus deploy/prometheus/credentials
+chown 65534:65534 /opt/feature-assistant/prometheus
+INTERNAL_SERVICE_TOKEN="$(sed -n 's/^INTERNAL_SERVICE_TOKEN=//p' "$ENV_FILE" | tail -n 1)"
+printf '%s' "$INTERNAL_SERVICE_TOKEN" > deploy/prometheus/credentials/internal_service_token
+chown 65534:65534 deploy/prometheus/credentials/internal_service_token
+chmod 600 deploy/prometheus/credentials/internal_service_token
+docker compose --env-file "$ENV_FILE" \
+  -f docker-compose.yml -f docker-compose.prometheus.yml up -d
+```
+
+抓取配置位于 `deploy/prometheus/prometheus.yml`，凭据文件不进入发布包；Prometheus
+默认只绑定宿主机 `127.0.0.1:9090`。指标在应用进程内仍会于重启后清零。
 
 ## 6. 可选：builtin CPU RAG
 
@@ -224,7 +275,9 @@ BGE_FP16=False
 
 | 变量 | 说明 |
 | --- | --- |
-| `ENV_FILE` | 部署脚本外部覆盖配置文件名；自动探测 `.env.production` / `.env.product` / `.env.product.txt` |
+| `ENV_FILE` | 部署/验收脚本外部覆盖配置文件名；自动探测 `.env.production` / `.env.product` / `.env.product.txt` |
+| `VERIFY_BEARER_TOKEN` | `verify.sh` 使用的用户 JWT；与 `VERIFY_TOKEN_FILE` 二选一，优先于文件 |
+| `VERIFY_TOKEN_FILE` | 只含用户 JWT 的本地文件路径；不要提交或打入发布包 |
 | `LOG_LEVEL` | app 与 AI-Service 日志级别，默认 `INFO`；Windows RAG 也用同名变量 |
 | `RAG_MODE` | `external`（默认）或 `builtin` |
 | `AGENT_SEARCH_KNOWLEDGE_ENABLED` | `true` 时启用 RAG 工具 |
@@ -257,5 +310,5 @@ BGE_FP16=False
 - 不要提交 `.env.production`；本包不包含真实密钥。
 - PostgreSQL、AI-Service 默认只绑定 `127.0.0.1`。
 - 外部 RAG 必须配置 token，并只在内网暴露 8009。
-- `AUTH_MODE=dev_header` 仅适合内网联调；公网前必须改 JWT/网关。
+- Web 用户接口只接受有效 Bearer JWT；不要依赖可伪造的用户 ID 请求头，内部 token 也不能当用户 JWT。
 - 定期备份 `PG_DATA_DIR` 与 Milvus 集合。

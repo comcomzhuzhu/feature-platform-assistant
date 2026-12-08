@@ -73,6 +73,20 @@ def _signing_key(secret: str) -> bytes:
     return hmac.new(secret.encode("utf-8"), _KEY_DOMAIN, hashlib.sha256).digest()
 
 
+def candidate_dicts_from_diagnostics(diagnostics: object) -> list[dict[str, Any]]:
+    """从历史 run.diagnostics 安全读取对象候选；畸形 JSON 按无候选处理。
+
+    数据库中的 JSON 不保证仍是 dict，列表元素也可能是字符串/数字。选择核对与
+    卡片投递都必须先经过此边界，不能直接对任意 JSON 值调用 ``.get``。
+    """
+    if not isinstance(diagnostics, dict):
+        return []
+    raw_candidates = diagnostics.get("candidates")
+    if not isinstance(raw_candidates, list):
+        return []
+    return [item for item in raw_candidates if isinstance(item, dict)]
+
+
 def candidate_digest(candidate: dict[str, Any]) -> str:
     """对用户可见且参与身份判定的字段生成稳定摘要。"""
     payload = {field: candidate.get(field) for field in _CANDIDATE_FIELDS}

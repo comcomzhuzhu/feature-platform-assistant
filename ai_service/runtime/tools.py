@@ -614,6 +614,12 @@ class QueryFeatureAdapter:
                 "refs": [payload.feature_ref],
                 "resource_id": payload.scope,
                 "queried_scopes": list(result.coverage.queried_scopes),
+                "snapshot_version": snapshot_version,
+                "as_of": (
+                    result.coverage.as_of.isoformat()
+                    if result.coverage.as_of is not None
+                    else None
+                ),
             },
             missing_partitions=list(result.coverage.missing_partitions),
         )
@@ -625,6 +631,17 @@ class QueryFeatureAdapter:
         diagnostics = {
             "duration_ms": self._elapsed_ms(started),
             **catalog_result_digest(result),
+            "resolved": [
+                {
+                    "feature_id": item.feature_id,
+                    "feature_name": item.feature_name,
+                    "display_name": item.display_name,
+                    "aliases": item.aliases[:10],
+                    "status": item.status,
+                    "version": item.version,
+                }
+                for item in result.resolved[:20]
+            ],
             "similar": [
                 {
                     "feature_id": item.feature_id,

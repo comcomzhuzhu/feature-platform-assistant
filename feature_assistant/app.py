@@ -43,9 +43,9 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
         force=True,
     )
+    if not settings.jwt_secret.strip():
+        raise RuntimeError("必须配置 JWT_SECRET，Web API 不提供无身份兜底")
     validate_production_settings(settings)
-    if settings.auth_mode == "jwt" and not settings.jwt_secret:
-        logger.warning("AUTH_MODE=jwt 但未配置 JWT_SECRET，身份令牌将无法签发/校验")
     logger.info(
         "[启动] 版本=%s app_env=%s log_level=%s 飞书事件入口=%s bot_open_id=%s "
         "worker=%s ai_service_url=%s search_enabled=%s run_budget_s=%s",
@@ -59,13 +59,10 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         settings.agent_search_knowledge_enabled,
         settings.agent_run_budget_seconds,
     )
-    if settings.auth_mode == "dev_header":
-        logger.warning("AUTH_MODE=dev_header：X-User-Id 可伪造，公网必须置于鉴权网关后")
-    elif settings.auth_mode == "jwt":
-        logger.info(
-            "AUTH_MODE=jwt：使用 Bearer JWT（HS256）识别身份，签发=%s",
-            "on" if settings.jwt_issue_enabled else "off",
-        )
+    logger.info(
+        "Web 身份使用 Bearer JWT（HS256），测试签发=%s",
+        "on" if settings.jwt_issue_enabled else "off",
+    )
     if (
         settings.feishu_app_id
         and not settings.feishu_verification_token
@@ -118,7 +115,7 @@ def create_app() -> FastAPI:
     application = FastAPI(
         title=settings.app_name,
         version=__version__,
-        description="特征平台的咨询与工单处理服务（数据模型 v2；AI 与检索为占位实现）",
+        description="特征平台的咨询与工单处理服务（Session、工单、渠道与 Agent 执行结算）",
         lifespan=lifespan,
     )
 

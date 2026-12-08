@@ -27,7 +27,6 @@ JWT_SECRET="$(env_value JWT_SECRET)"
 RAG_RETRIEVAL_TOKEN="$(env_value RAG_RETRIEVAL_TOKEN)"
 MILVUS_URL="$(env_value MILVUS_URL)"
 BGE_MODEL_HOST_PATH="$(env_value BGE_MODEL_HOST_PATH)"
-MODEL_PROVIDER="$(env_value MODEL_PROVIDER)"
 MODEL_API_KEY="$(env_value MODEL_API_KEY)"
 RAG_HOST_PORT="$(env_value RAG_HOST_PORT)"
 APP_HOST_PORT="$(env_value APP_HOST_PORT)"
@@ -52,11 +51,9 @@ esac
 [ -n "${MILVUS_URL:-}" ] || fail "MILVUS_URL 为空"
 [ -n "${BGE_MODEL_HOST_PATH:-}" ] || fail "BGE_MODEL_HOST_PATH 为空"
 [ -d "$BGE_MODEL_HOST_PATH" ] || fail "BGE_MODEL_HOST_PATH 不是目录：$BGE_MODEL_HOST_PATH"
-if [ "${MODEL_PROVIDER:-placeholder}" = "openai_compatible" ]; then
-  case "${MODEL_API_KEY:-}" in
-    ""|CHANGE_ME*) fail "MODEL_PROVIDER=openai_compatible 时必须配置真实 MODEL_API_KEY；只验检索可改 MODEL_PROVIDER=placeholder" ;;
-  esac
-fi
+case "${MODEL_API_KEY:-}" in
+  ""|CHANGE_ME*) fail "必须配置真实 MODEL_API_KEY；AI-Service 不再提供 placeholder 生成兜底" ;;
+esac
 
 mkdir -p "${PG_DATA_DIR:-./data/pgdata}" "${KB_LOG_DIR:-./data/kb-logs}"
 # 容器内 uid：postgres=999，raguser=10002。bind mount 目录需可写。

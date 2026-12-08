@@ -45,7 +45,7 @@ def _mask_selection_tokens(diagnostics: dict | None) -> dict:
     校验选择，但它是可用的短期凭证，不应通过只读诊断接口原样回显。这里只做
     展示层掩码，不改库内数据，也不影响既有验签（token 本身已强制 ``exp``）。
     """
-    if not diagnostics:
+    if not isinstance(diagnostics, dict):
         return {}
     masked = dict(diagnostics)
     candidates = masked.get("candidates")
@@ -374,7 +374,7 @@ class RunDiagnosticsService:
                     client_seq=event.client_seq,
                     seq=event.seq,
                     event_type=event.event_type,
-                    payload=event.payload or {},
+                    payload=event.payload if isinstance(event.payload, dict) else {},
                     created_at=event.created_at,
                 )
                 for event in events[:MAX_EVENTS_PER_RUN]

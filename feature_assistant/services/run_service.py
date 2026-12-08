@@ -851,7 +851,7 @@ class RunService:
         run.locked_until = None
         run.lease_token = None
         run.finished_at = now
-        run.provider = run.provider or self._settings.model_provider
+        run.provider = run.provider or "openai_compatible"
         turn.status = TurnStatus.COMPLETED.value
         turn.updated_at = now
 
@@ -968,7 +968,8 @@ class RunService:
     ) -> FinishResult:
         run.status = RunStatus.FAILED.value
         run.last_error = failure.message[:2000]
-        run.diagnostics = failure.diagnostics or None
+        # 公开 TurnDetail 只读取结构化 error_code；原始 message 留在 last_error 供内部排障。
+        run.diagnostics = {**(failure.diagnostics or {}), "error_code": failure.code}
         run.locked_until = None
         run.lease_token = None
         run.finished_at = now
@@ -1101,7 +1102,8 @@ class RunService:
         """保留既有 source_type 语义；Agent 证据类型写入 evidence_kind 列。"""
         return {
             EvidenceKind.RAG_CHUNK: KnowledgeSourceType.MANUAL.value,
-            EvidenceKind.CATALOG_RECORD: KnowledgeSourceType.SQL.value,
+            EvidenceKind.CATALOG_RECORD: KnowledgeSourceType.PLATFORM_API.value,
+            EvidenceKind.CATALOG_COVERAGE: KnowledgeSourceType.PLATFORM_API.value,
             EvidenceKind.HTTP_RECORD: KnowledgeSourceType.MANUAL.value,
             EvidenceKind.USER_INPUT: KnowledgeSourceType.MANUAL.value,
         }[kind]

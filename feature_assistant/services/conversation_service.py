@@ -18,6 +18,7 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from feature_assistant.common import metrics
 from feature_assistant.common.errors import (
+    CLOSED_CONVERSATION_GUIDANCE,
     AppError,
     ConversationClosedError,
     ConversationHandedOffError,
@@ -56,6 +57,7 @@ from feature_assistant.schemas import (
 from feature_assistant.services.csat_service import request_csat, submit_csat
 from feature_assistant.services.feature_selection import (
     SelectionTokenClaims,
+    candidate_dicts_from_diagnostics,
     candidate_digest,
     selection_request_ref,
     verify_selection_token,
@@ -486,7 +488,7 @@ class ConversationService:
         ):
             raise AppError("会话不存在或无权访问", status_code=404)
         if conversation.status == ConversationStatus.CLOSED.value:
-            raise AppError("会话已关闭", status_code=409)
+            raise AppError(CLOSED_CONVERSATION_GUIDANCE, status_code=409)
 
         if conversation.status == ConversationStatus.ACTIVE.value:
             await self._mark_resolved(
@@ -606,10 +608,7 @@ class ConversationService:
                 sender_ref="bot",
                 sender_name="特征平台助手",
                 content_type="TEXT",
-                content=(
-                    "会话已关闭，无法继续自动应答；"
-                    "请在新线程中 @机器人 重新提问，或联系值班同学。"
-                ),
+                content=CLOSED_CONVERSATION_GUIDANCE,
                 reply_external_message_id=external_message_id,
                 status=MessageStatus.PENDING.value,
                 raw_payload={"kind": "closed_notice"},
@@ -1049,8 +1048,8 @@ class ConversationService:
             .order_by(Run.attempt_no.desc())
             .limit(1)
         )
-        diagnostics = (source_run.diagnostics if source_run is not None else None) or {}
-        candidates = diagnostics.get("candidates") or []
+        diagnostics = source_run.diagnostics if source_run is not None else None
+        candidates = candidate_dicts_from_diagnostics(diagnostics)
         matched = next(
             (
                 item

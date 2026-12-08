@@ -17,6 +17,8 @@ from datetime import datetime, timedelta
 
 from ai_service.contracts.claims import (
     ClaimVerificationError,
+    build_existence_template,
+    render_not_found_reminder,
     render_outcome,
     verify_outcome,
 )
@@ -27,6 +29,7 @@ from ai_service.contracts.agent import (
     AgentRequest,
     AnswerClaim,
     AnswerDraft,
+    Aspect,
     ClaimKind,
     Evidence,
     EvidenceKind,
@@ -45,7 +48,6 @@ from ai_service.runtime.intent import (
     validate_compatibility,
 )
 from ai_service.runtime.phases import Phase, assert_transition, validate_phase_graph
-from ai_service.runtime.sop import render_not_found_reminder
 from ai_service.runtime.tools import (
     CancellationChecker,
     ToolExecutor,
@@ -113,19 +115,6 @@ class DraftBuilder:
         raise NotImplementedError
 
 
-class NullDraftBuilder(DraftBuilder):
-    """未接入结构化模型时的安全实现：不生成事实回答，由 Driver 转 DEGRADED。"""
-
-    async def build(
-        self,
-        *,
-        request: AgentRequest,
-        intent: IntentResult,
-        evidence: list[Evidence],
-    ) -> AnswerDraft | None:
-        return None
-
-
 @dataclass
 class RunBudget:
     deadline_at: datetime
@@ -179,7 +168,15 @@ class AgentDriver:
         self._workflows = workflows or build_default_registry(self._settings)
         self._tools = tools or build_default_tool_registry(self._settings)
         self._executor = ToolExecutor(self._tools)
-        self._draft_builder = draft_builder or NullDraftBuilder()
+        if draft_builder is None:
+            from ai_service.runtime.model_builder import (
+                OpenAICompatibleStructuredDraftBuilder,
+            )
+
+            draft_builder = OpenAICompatibleStructuredDraftBuilder.from_settings(
+                self._settings
+            )
+        self._draft_builder = draft_builder
         validate_phase_graph()
 
     async def run(
@@ -380,11 +377,17 @@ class AgentDriver:
             and catalog_result.status is ToolStatus.EMPTY
             and catalog_result.error_code is None
             and catalog_result.diagnostics.get("not_found") is True
+            and not self._is_existence_intent(intent)
         ):
             return await self._finalize(
                 state,
                 sink,
                 self._catalog_not_found_outcome(intent, catalog_result),
+            )
+
+        if self._is_existence_intent(intent):
+            return await self._resolve_existence(
+                state, sink, intent, catalog_result
             )
 
         result = await self._gather_knowledge(
@@ -713,6 +716,8 @@ class AgentDriver:
         outcome: AgentOutcome,
         evidence: list[Evidence],
         intent: IntentResult,
+        *,
+        allow_repair: bool = True,
     ) -> AgentOutcome:
         await self._change_phase(state, sink, Phase.VERIFY, "CANDIDATE_READY")
         validation_started = time.monotonic()
@@ -726,7 +731,11 @@ class AgentDriver:
                 int((time.monotonic() - validation_started) * 1000),
             )
         except ClaimVerificationError as exc:
-            if not state.budget.can_repair() or state.budget.remaining_seconds() < 1.0:
+            if (
+                not allow_repair
+                or not state.budget.can_repair()
+                or state.budget.remaining_seconds() < 1.0
+            ):
                 await self._validation_event(
                     state,
                     sink,
@@ -904,6 +913,31 @@ class AgentDriver:
         feature_ref = intent.normalized_feature_ref or intent.feature_ref
         if not feature_ref:
             return None
+        request_scope = state.request.scope
+        resource_id = intent.scope
+        if request_scope.resource_ids:
+            if len(request_scope.resource_ids) != 1 or request_scope.feature_domains:
+                return ToolResult(
+                    tool_call_id="",
+                    tool_name="query_feature",
+                    status=ToolStatus.DENIED,
+                    error_code="CATALOG_SCOPE_UNSUPPORTED",
+                    diagnostics={
+                        "reason": (
+                            "目录 resolve 仅支持单一 resource_id，"
+                            "不能静默忽略多资源/业务域限制"
+                        )
+                    },
+                )
+            resource_id = request_scope.resource_ids[0]
+        elif request_scope.feature_domains:
+            return ToolResult(
+                tool_call_id="",
+                tool_name="query_feature",
+                status=ToolStatus.DENIED,
+                error_code="CATALOG_SCOPE_UNSUPPORTED",
+                diagnostics={"reason": "目录 resolve 不支持 feature_domains 过滤"},
+            )
         await self._check_cancelled(state, cancellation)
         if not state.budget.can_call_tool():
             return ToolResult(
@@ -914,8 +948,8 @@ class AgentDriver:
             )
         tool_input = QueryFeatureInput(
             feature_ref=feature_ref,
-            scope=intent.scope,
-            as_of=None,
+            scope=resource_id,
+            as_of=request_scope.as_of,
         )
         context = self._tool_context(state)
         tool_call_id = new_id("tc")
@@ -951,6 +985,157 @@ class AgentDriver:
             },
         )
         return result
+
+    @staticmethod
+    def _is_existence_intent(intent: IntentResult) -> bool:
+        return Aspect.EXISTENCE in intent.aspects
+
+    async def _resolve_existence(
+        self,
+        state: _RunState,
+        sink,
+        intent: IntentResult,
+        result: ToolResult | None,
+    ) -> AgentOutcome:
+        """只根据完整权威目录结果生成固定存在性回答，禁止 RAG/模型补猜。"""
+        if result is None:
+            outcome = self._degraded_outcome(
+                state,
+                intent=intent,
+                code="FEATURE_CATALOG_REQUIRED",
+                retryable=False,
+            )
+            return await self._finalize(state, sink, outcome)
+
+        snapshot_version = (
+            (result.coverage.queried_scope.get("snapshot_version")
+             if result.coverage is not None else None)
+            or result.diagnostics.get("snapshot_version")
+        )
+        if not snapshot_version:
+            outcome = self._degraded_outcome(
+                state,
+                intent=intent,
+                code="CATALOG_SNAPSHOT_MISSING",
+                retryable=False,
+            )
+            return await self._finalize(state, sink, outcome)
+
+        resolved = list(result.diagnostics.get("resolved") or [])
+        if len(resolved) > 1 or len(result.evidence) > 1:
+            candidates = [
+                {
+                    "feature_id": str(item.get("feature_id") or "")[:255],
+                    "feature_name": str(item.get("feature_name") or "")[:255],
+                    "display_name": str(item.get("display_name") or "")[:255],
+                    # 这些只是多匹配诊断，不签发选择 token，也不进入选择状态契约。
+                }
+                for item in resolved[:5]
+            ]
+            outcome = AgentOutcome(
+                outcome_type=ReplyType.CLARIFY,
+                intent=intent,
+                diagnostics={
+                    "clarification_question": (
+                        "目录中匹配到多个特征，请补充完整特征名或所属业务域。"
+                    ),
+                    "reason_code": "CATALOG_MULTIPLE_MATCHES",
+                    "candidates": candidates,
+                    "selection_required": False,
+                    "catalog": result.diagnostics,
+                },
+            )
+            return await self._finalize(state, sink, outcome)
+
+        query_name = (
+            intent.normalized_feature_ref
+            or intent.feature_ref
+            or "该特征"
+        )[:256]
+        coverage_payload = result.coverage.model_dump(mode="json") if result.coverage else {}
+        if result.evidence:
+            evidence = result.evidence[0]
+            negative = False
+            status = str(
+                (resolved[0].get("status") if resolved else None)
+                or evidence.title
+                or "UNKNOWN"
+            )[:64]
+            display_name = str(
+                (resolved[0].get("display_name") if resolved else None) or ""
+            )[:255]
+        elif result.diagnostics.get("not_found") is True and not result.evidence:
+            evidence_id = new_id("ev")
+            evidence = Evidence(
+                evidence_id=evidence_id,
+                kind=EvidenceKind.CATALOG_COVERAGE,
+                source_id=f"catalog-coverage:{query_name}"[:255],
+                source_version=str(snapshot_version)[:64],
+                title="权威特征目录完整覆盖结果",
+                snippet=(
+                    f"查询对象：{query_name}；覆盖完整；"
+                    f"快照：{snapshot_version}；解析记录数：0。"
+                )[:2000],
+                source_type="PLATFORM_API",
+                visibility="INTERNAL",
+                observed_at=utcnow(),
+                tool_call_id=result.tool_call_id or None,
+                trust="authoritative",
+            )
+            negative = True
+            status = "UNKNOWN"
+            display_name = ""
+        else:
+            outcome = self._degraded_outcome(
+                state,
+                intent=intent,
+                code="CATALOG_RESULT_INVALID",
+                retryable=False,
+            )
+            return await self._finalize(state, sink, outcome)
+
+        text, existence_template = build_existence_template(
+            query_name=query_name,
+            snapshot_version=str(snapshot_version),
+            negative=negative,
+            status=status,
+            display_name=display_name,
+        )
+        claim = AnswerClaim(
+            claim_id="existence-1",
+            kind=ClaimKind.EXISTENCE,
+            text=text,
+            evidence_ids=[evidence.evidence_id],
+        )
+        outcome = AgentOutcome(
+            outcome_type=ReplyType.ANSWER,
+            intent=intent,
+            draft=AnswerDraft(claims=[claim]),
+            evidence=[evidence],
+            diagnostics={
+                "catalog": result.diagnostics,
+                "coverage": coverage_payload,
+                "catalog_query": {
+                    "feature_ref": query_name,
+                    "resource_id": (
+                        state.request.scope.resource_ids[0]
+                        if state.request.scope.resource_ids
+                        else intent.scope
+                    ),
+                    "as_of": (
+                        state.request.scope.as_of.isoformat()
+                        if state.request.scope.as_of is not None
+                        else None
+                    ),
+                },
+                "existence_template": existence_template,
+                "existence_source": "AUTHORITATIVE_CATALOG",
+            },
+        )
+        await self._change_phase(state, sink, Phase.DECIDE, "EXISTENCE_DETERMINISTIC")
+        return await self._verify_and_finalize(
+            state, sink, outcome, [evidence], intent, allow_repair=False
+        )
 
     @staticmethod
     def _catalog_not_found_outcome(
@@ -1135,7 +1320,10 @@ class AgentDriver:
         effective_request = state.request.model_copy(
             update={"deadline_at": state.budget.deadline_at}
         )
-        metadata = ModelCallMetadata(model=self._settings.model_name)
+        # 测试可能注入仅含 Agent 预算字段的 Session 配置；遥测标签不能因此中断生成。
+        metadata = ModelCallMetadata(
+            model=getattr(self._settings, "model_name", "unknown")
+        )
         status = "OK"
         error_code: str | None = None
         try:
@@ -1495,13 +1683,12 @@ class AgentDriver:
         )
         logger.warning(
             "degraded run=%s turn=%s attempt=%s code=%s retryable=%s "
-            "model_provider=%s model_calls=%s tool_calls=%s repairs=%s",
+            "model_calls=%s tool_calls=%s repairs=%s",
             state.request.run_id,
             state.request.turn_id,
             state.request.attempt_no,
             code,
             retryable,
-            self._settings.model_provider,
             state.budget.model_calls,
             state.budget.tool_calls,
             state.budget.repairs,
@@ -1521,13 +1708,9 @@ class AgentDriver:
         )
 
     async def _finalize(self, state: _RunState, sink, outcome: AgentOutcome) -> AgentOutcome:
-        # 非事实型结果无需额外校验；事实型在上游已通过 verify。
-        if outcome.outcome_type in (
-            ReplyType.ANSWER,
-            ReplyType.FEATURE_GAP,
-            ReplyType.FEATURE_CHANGE,
-        ):
-            verify_outcome(outcome)
+        # 所有 outcome 都校验：CLARIFY/DEGRADED 不得携带隐藏 draft/evidence，
+        # 存在性固定文案与排他规则在 AI-Service 出口同样生效。
+        verify_outcome(outcome)
         rendered = render_outcome(outcome)
         if not rendered.text.strip():
             raise AgentExecutionError("EMPTY_RENDERED_ANSWER", "渲染结果为空")

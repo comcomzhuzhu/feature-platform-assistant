@@ -1,5 +1,6 @@
 """API 与领域结果的数据契约（全部使用 Pydantic 模型，不传裸 dict）。"""
 
+import re
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
@@ -163,6 +164,49 @@ class FeatureCandidateDetail(BaseModel):
     selection_token: str
 
 
+_PUBLIC_ERROR_TEXT = frozenset({"lease expired"})
+_PUBLIC_REASON_CODES = frozenset(
+    {
+        "INTENT_NEEDS_CLARIFICATION",
+        "CATALOG_MULTIPLE_MATCHES",
+        "FEATURE_AMBIGUOUS",
+        "FEATURE_STATUS_CONFLICT",
+        "SELECTION_NOT_IN_SCOPE",
+        "SELECTION_STATUS_REQUIRED",
+    }
+)
+_SAFE_PUBLIC_ERROR = re.compile(r"^[A-Z][A-Z0-9_]{1,80}$")
+_PUBLIC_CLARIFICATION_QUESTIONS = frozenset(
+    {
+        "请提供具体特征名。",
+        "请补充更具体的信息。",
+        "你指的是以下哪个特征？",
+        "请提供唯一、完整的字段名（如 user_click_cnt_1d）；"
+        "代词、中文泛称或多个名称不能用于判定是否存在。",
+        "一次请只查询一个特征；请提供单个完整字段名，例如 user_gender。",
+        "目录中匹配到多个特征，请补充完整特征名或所属业务域。",
+        "一次请只查询一个特征或一个方面；请拆分存在性与口径、来源等问题后分别提问。",
+    }
+)
+
+
+def _public_error_text(run: "RunDetail") -> str | None:
+    """公开 RunDetail 只返回结构化稳定错误码，不解析原始异常消息。"""
+    if not run.last_error:
+        return None
+    diagnostics = run.diagnostics
+    if not isinstance(diagnostics, dict):
+        return None
+    code = diagnostics.get("error_code")
+    if isinstance(code, str) and _SAFE_PUBLIC_ERROR.fullmatch(code):
+        return code
+    if run.last_error in _PUBLIC_ERROR_TEXT:
+        return run.last_error
+    if run.last_error and _SAFE_PUBLIC_ERROR.fullmatch(run.last_error):
+        return run.last_error
+    return None
+
+
 class RunDetail(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -185,14 +229,25 @@ class RunDetail(BaseModel):
     created_at: datetime
     citations: list[CitationDetail] = Field(default_factory=list)
 
+    @field_validator("diagnostics", mode="before")
+    @classmethod
+    def _normalize_non_mapping_diagnostics(cls, value: Any) -> dict[str, Any]:
+        """历史/损坏数据可能是 list、标量或非法 JSON；公开层统一为空对象。"""
+        return value if isinstance(value, dict) else {}
+
     @model_validator(mode="after")
     def _expose_only_feature_candidates(self) -> "RunDetail":
         """不向 Web 暴露其他 diagnostics 中的内部事件/检索细节。"""
+        self.last_error = _public_error_text(self)
         if self.outcome_type != "CLARIFY":
             self.diagnostics = {}
             return self
         diagnostics = self.diagnostics or {}
+        if not isinstance(diagnostics, dict):
+            diagnostics = {}
         candidates = diagnostics.get("candidates") or []
+        if not isinstance(candidates, list):
+            candidates = []
         safe_candidates = []
         for item in candidates[:5]:
             if not isinstance(item, dict) or not item.get("selection_token"):
@@ -203,11 +258,17 @@ class RunDetail(BaseModel):
                 )
             except Exception:
                 continue
+        reason_code = diagnostics.get("reason_code")
+        if not isinstance(reason_code, str):
+            reason_code = None
+        question = diagnostics.get("clarification_question")
+        if not isinstance(question, str) or question not in _PUBLIC_CLARIFICATION_QUESTIONS:
+            question = "请补充更具体的信息。"
         self.diagnostics = {
-            "clarification_question": diagnostics.get(
-                "clarification_question", "请补充更具体的信息"
+            "clarification_question": question,
+            "reason_code": (
+                reason_code if reason_code in _PUBLIC_REASON_CODES else None
             ),
-            "reason_code": diagnostics.get("reason_code"),
             "selection_required": bool(diagnostics.get("selection_required")),
             "candidates": safe_candidates,
         }

@@ -26,7 +26,6 @@ from ai_service.runtime.driver import (
     AgentExecutionError,
     DraftBuilder,
     EventSinkFailure,
-    NullDraftBuilder,
 )
 from ai_service.runtime.model_builder import OpenAICompatibleStructuredDraftBuilder
 from ai_service.runtime.tools import build_default_tool_registry
@@ -50,11 +49,10 @@ async def lifespan(_: FastAPI):
     settings = get_ai_settings()
     validate_production_settings(settings)
     logger.info(
-        "[启动] app_env=%s model_provider=%s model=%s model_base_url=%s "
+        "[启动] app_env=%s model=%s model_base_url=%s "
         "search_enabled=%s rag_base_url=%s rag_token_configured=%s "
         "catalog_enabled=%s run_budget_s=%s model_timeout_s=%s",
         settings.app_env,
-        settings.model_provider,
         settings.model_name,
         settings.model_base_url,
         settings.agent_search_knowledge_enabled,
@@ -64,11 +62,6 @@ async def lifespan(_: FastAPI):
         settings.agent_run_budget_seconds,
         settings.ai_model_timeout_seconds,
     )
-    if settings.model_provider == "placeholder":
-        logger.warning(
-            "MODEL_PROVIDER=placeholder：不会生成事实答案；即使 RAG 有证据，"
-            "也会返回 NO_STRUCTURED_DRAFT 降级。全链路验证请配置 openai_compatible。"
-        )
     yield
 
 
@@ -91,10 +84,9 @@ def build_lease_checker(
 
 
 def build_draft_builder(settings: AIServiceSettings) -> DraftBuilder:
-    """仅显式选择真实 provider 时创建模型客户端，其余保持 Null 安全行为。"""
-    if settings.model_provider == "openai_compatible":
-        return OpenAICompatibleStructuredDraftBuilder.from_settings(settings)
-    return NullDraftBuilder()
+    """创建唯一的 OpenAI 兼容结构化 DraftBuilder。"""
+    validate_production_settings(settings)
+    return OpenAICompatibleStructuredDraftBuilder.from_settings(settings)
 
 
 def build_driver(

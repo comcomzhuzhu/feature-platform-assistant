@@ -9,8 +9,8 @@ r"""生成平铺版全链路部署 zip（解压后直接 bash deploy.sh）。
 默认读取同级 ``D:\pyproject\knowledge_base`` 的最小特征检索源码，输出：
 
 ```text
-dist/feature-assistant-deploy-20261207.zip
-dist/feature-assistant-deploy-20261207.zip.sha256
+dist/feature-assistant-deploy-20261208.zip
+dist/feature-assistant-deploy-20261208.zip.sha256
 ```
 
 打包只复制源码/脚本/配置模板并计算 SHA256，不构建镜像、不连接 Milvus、不部署。
@@ -33,19 +33,26 @@ sys.path.insert(0, str(DEPLOY_DIR))
 
 from build_package import KB_PACKAGE_FILES  # noqa: E402
 
-ASSISTANT_DIRS = ("feature_assistant", "ai_service", "migrations", "docker")
+ASSISTANT_DIRS = ("feature_assistant", "ai_service", "migrations", "docker", "tests")
 ROOT_FILES = (
     "Dockerfile",
     "requirements.txt",
     "requirements.lock",
+    "requirements-dev.txt",
+    "pyproject.toml",
+    "sitecustomize.py",
     "alembic.ini",
     "docker-compose.yml",
     "docker-compose.rag.yml",
+    "docker-compose.prometheus.yml",
     "deploy.sh",
     "verify.sh",
     ".env.production.example",
     ".dockerignore",
+    ".github/workflows/ci.yml",
+    ".github/workflows/eval-l1.yml",
 )
+DATASET_DIRS = ("feature_csv", "adversarial_csv", "raw", "sop")
 DATASET_FILES = (
     "manifest.json",
     "expected/smoke_questions.jsonl",
@@ -53,6 +60,8 @@ DATASET_FILES = (
     "expected/catalog_resolve_responses.json",
     "scripts/smoke_retrieval.py",
     "scripts/check_retrieval.py",
+    "scripts/import_features.py",
+    "scripts/build_dataset.py",
 )
 RAG_DEPLOY_FILES = (
     "knowledge_base/Dockerfile",
@@ -61,6 +70,11 @@ RAG_DEPLOY_FILES = (
     "knowledge_base/start_rag_windows.py",
     "knowledge_base/rag_windows.env.example",
 )
+DEPLOY_FILES = (
+    "build_package.py",
+    "build_deploy_zip.py",
+    "prometheus/prometheus.yml",
+)
 EXCLUDE_PARTS = {
     "__pycache__",
     ".pytest_cache",
@@ -68,11 +82,23 @@ EXCLUDE_PARTS = {
     ".ruff_cache",
     "logs",
 }
-EXCLUDE_SUFFIXES = {".pyc", ".pyo", ".log"}
+EXCLUDE_SUFFIXES = {".pyc", ".pyo", ".log", ".tmp"}
+
+
+def _is_real_env_file(path: Path) -> bool:
+    """只允许显式复制 *.env.example，目录树中的实际 env 一律排除。"""
+    name = path.name
+    return not name.endswith(".example") and (
+        name == ".env" or name.endswith(".env") or name.startswith(".env.")
+    )
 
 
 def _should_include(path: Path) -> bool:
-    return not (EXCLUDE_PARTS & set(path.parts)) and path.suffix not in EXCLUDE_SUFFIXES
+    return (
+        not (EXCLUDE_PARTS & set(path.parts))
+        and path.suffix not in EXCLUDE_SUFFIXES
+        and not _is_real_env_file(path)
+    )
 
 
 def _copy_file(source: Path, target: Path) -> None:
@@ -125,7 +151,7 @@ def build() -> Path:
     )
     parser.add_argument(
         "--name",
-        default="feature-assistant-deploy-20261207",
+        default="feature-assistant-deploy-20261208",
         help="解压后的顶层目录名/zip 名（不含 .zip）",
     )
     parser.add_argument("--output", default="dist", help="输出目录，默认 dist")
@@ -183,11 +209,25 @@ def build() -> Path:
             _copy_file(source, package_root / relative)
             file_count += 1
 
+        for relative in DEPLOY_FILES:
+            source = DEPLOY_DIR / relative
+            if not source.is_file():
+                raise SystemExit(f"部署文件缺失：{source}")
+            _copy_file(source, package_root / "deploy" / relative)
+            file_count += 1
+
+        for dirname in DATASET_DIRS:
+            source = PROJECT_ROOT / "datasets" / dirname
+            if not source.is_dir():
+                raise SystemExit(f"数据集目录缺失：{source}")
+            file_count += _copy_tree(source, package_root / "datasets" / dirname)
+
         for relative in DATASET_FILES:
             source = PROJECT_ROOT / "datasets" / relative
-            if source.is_file():
-                _copy_file(source, package_root / "datasets" / relative)
-                file_count += 1
+            if not source.is_file():
+                raise SystemExit(f"数据集必需文件缺失：{source}")
+            _copy_file(source, package_root / "datasets" / relative)
+            file_count += 1
 
         deploy_doc = (DEPLOY_DIR / "DEPLOY.flat.md").read_text(encoding="utf-8")
         deploy_doc = deploy_doc.replace("{{PACKAGE_NAME}}", package_name).replace(

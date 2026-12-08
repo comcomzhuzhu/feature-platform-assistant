@@ -243,7 +243,14 @@ def feature_clarification_card(
     """真实候选选择卡：按钮只携带稳定身份和 Session 签发的 token。"""
     actions: list[dict[str, Any]] = []
     lines = ["请选择一个特征，我会按所选身份继续查证："]
-    for index, candidate in enumerate(candidates[:5], start=1):
+    safe_candidates = [
+        candidate
+        for candidate in candidates[:5]
+        if isinstance(candidate, dict)
+        and candidate.get("feature_key")
+        and candidate.get("selection_token")
+    ]
+    for index, candidate in enumerate(safe_candidates, start=1):
         name = (
             candidate.get("display_name")
             or candidate.get("feature_name")

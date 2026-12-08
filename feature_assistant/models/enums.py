@@ -123,3 +123,5 @@ class KnowledgeSourceType(StrEnum):
     CODE = "CODE"
     SQL = "SQL"
     MANUAL = "MANUAL"
+    # 权威特征平台只读接口；字符串列无需数据库迁移。
+    PLATFORM_API = "PLATFORM_API"

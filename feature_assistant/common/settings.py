@@ -36,10 +36,7 @@ class Settings(BaseSettings):
         description="允许跨域的前端来源，不能与 allow_credentials=True 一起使用通配符 *",
     )
 
-    # 本地开发身份来源；生产替换为 SSO / JWT 校验，见 services/auth.py。
-    auth_mode: Literal["dev_header", "disabled", "jwt"] = "dev_header"
-    dev_user_id: str = "dev-user"
-    # JWT（HS256）身份令牌：本地联调可开启签发，生产应由 SSO 签发。
+    # Web 用户身份只接受 Bearer JWT（HS256）；本地联调可开启签发，生产应由 SSO 签发。
     jwt_secret: str = ""
     jwt_algorithm: Literal["HS256"] = "HS256"
     jwt_expire_seconds: int = 3600
@@ -67,7 +64,7 @@ class Settings(BaseSettings):
     agent_max_model_calls: int = 2
     agent_max_tool_calls: int = 4
     agent_max_repairs: int = 1
-    # search_knowledge 工具在真实 RAG 接入前保持 disabled。
+    # search_knowledge 默认关闭；启用时由 AI-Service 校验 RAG_BASE_URL 并调用真实 RAG。
     agent_search_knowledge_enabled: bool = False
     # MVP 内部员工默认具备知识读取权限；接入 SSO/ACL 后由真实权限覆盖。
     agent_default_permission_codes: list[str] = ["knowledge:read"]
@@ -87,8 +84,11 @@ class Settings(BaseSettings):
 
     @property
     def effective_run_lease_seconds(self) -> int:
-        """执行租约必须长于单次模型调用，避免正常生成期间被误判过期并重复执行。"""
-        return max(self.run_lease_seconds, int(self.model_timeout_seconds) + 30)
+        """执行租约必须覆盖 Agent 预算与结算余量，避免正常执行时被误判过期。"""
+        return max(
+            self.run_lease_seconds,
+            int(self.agent_run_budget_seconds) + 30,
+        )
 
     # 出站消息投递重试
     max_delivery_attempts: int = 3
@@ -137,14 +137,6 @@ class Settings(BaseSettings):
     # 应用主动外连飞书网关，无需公网入口）。两种方式共用同一套事件处理逻辑。
     feishu_long_connection_enabled: bool = False
 
-    # 模型 provider：placeholder 或 openai_compatible
-    model_provider: Literal["placeholder", "openai_compatible"] = "placeholder"
-    model_base_url: str = "https://api.openai.com/v1"
-    model_api_key: str | None = None
-    model_name: str = "gpt-4o-mini"
-    model_timeout_seconds: float = 60.0
-    retrieval_provider: Literal["placeholder"] = "placeholder"
-
     model_config = SettingsConfigDict(
         env_file=ENV_FILE,
         env_file_encoding="utf-8",
@@ -177,16 +169,14 @@ def validate_production_settings(settings: Settings) -> None:
         raise RuntimeError(
             "生产环境必须配置真实的 INTERNAL_SERVICE_TOKEN（不能为空或 CHANGE_ME 占位值）"
         )
-    if settings.auth_mode == "jwt":
-        if _is_missing_or_placeholder(settings.jwt_secret):
-            raise RuntimeError(
-                "生产环境 AUTH_MODE=jwt 必须配置真实的 JWT_SECRET"
-                "（不能为空或 CHANGE_ME 占位值）"
-            )
-        if settings.jwt_issue_enabled:
-            raise RuntimeError(
-                "生产环境必须设置 JWT_ISSUE_ENABLED=false，禁止匿名签发身份令牌"
-            )
+    if _is_missing_or_placeholder(settings.jwt_secret):
+        raise RuntimeError(
+            "必须配置真实的 JWT_SECRET（不能为空或 CHANGE_ME 占位值）"
+        )
+    if settings.jwt_issue_enabled:
+        raise RuntimeError(
+            "生产环境必须设置 JWT_ISSUE_ENABLED=false，禁止匿名签发身份令牌"
+        )
     if _is_missing_or_placeholder(settings.database_url):
         raise RuntimeError(
             "生产环境 DATABASE_URL 不能为空或包含 CHANGE_ME 占位值"

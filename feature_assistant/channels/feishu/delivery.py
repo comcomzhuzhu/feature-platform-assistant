@@ -25,6 +25,7 @@ from feature_assistant.common.utils import utcnow
 from feature_assistant.infrastructure.db import SessionFactory
 from feature_assistant.models.enums import MessageDirection, MessageStatus, TurnStatus
 from feature_assistant.models.models import Conversation, Message, Run, Turn, TurnMessage
+from feature_assistant.services.feature_selection import candidate_dicts_from_diagnostics
 
 logger = logging.getLogger(__name__)
 
@@ -196,18 +197,26 @@ class DeliveryService:
         run = await self._load_run(message)
         inputs = await self._load_input_messages(message.turn_id)
         if run is not None:
-            diagnostics = run.diagnostics or {}
-            candidates = diagnostics.get("candidates") or []
+            diagnostics = run.diagnostics
+            candidates = candidate_dicts_from_diagnostics(diagnostics)
+            selection_required = bool(
+                isinstance(diagnostics, dict) and diagnostics.get("selection_required")
+            )
+            selectable_candidates = [
+                item
+                for item in candidates
+                if item.get("feature_key") and item.get("selection_token")
+            ]
             if (
                 run.outcome_type == "CLARIFY"
-                and diagnostics.get("selection_required")
-                and candidates
+                and selection_required
+                and selectable_candidates
                 and message.turn_id
             ):
                 card = feature_clarification_card(
                     conversation_id=message.conversation_id,
                     source_turn_id=message.turn_id,
-                    candidates=candidates,
+                    candidates=selectable_candidates,
                 )
             else:
                 # 普通 AI 回答：摘要 + 正文 + 引用 + 反馈按钮。
@@ -329,8 +338,10 @@ class DeliveryService:
             stored.next_delivery_at = None
             if sent_id:
                 stored.external_message_id = sent_id
+            raw_payload = stored.raw_payload
             if (
-                (stored.raw_payload or {}).get("kind") == "handoff_root"
+                isinstance(raw_payload, dict)
+                and raw_payload.get("kind") == "handoff_root"
                 and sent_id
                 and stored.delivery_chat_id
             ):

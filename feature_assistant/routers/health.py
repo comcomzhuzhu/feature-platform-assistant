@@ -24,8 +24,7 @@ async def healthz(session: SessionDep) -> dict[str, object]:
         ),
         "feishu_long_connection": settings.feishu_long_connection_enabled,
         "worker_enabled": settings.worker_enabled,
-        "model_provider": settings.model_provider,
-        "retrieval_provider": settings.retrieval_provider,
+        "agent_execution": "ai_service",
     }
 
 

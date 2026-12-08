@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -56,10 +55,9 @@ class AIServiceSettings(BaseSettings):
             if item.strip()
         }
 
-    # 结构化 AnswerDraft 模型；仅 openai_compatible 会创建真实 HTTP 客户端。
-    model_provider: Literal["placeholder", "openai_compatible"] = "placeholder"
+    # 唯一结构化生成链路：OpenAI 兼容 Chat Completions。
     model_base_url: str = "https://api.openai.com/v1"
-    model_api_key: str | None = None
+    model_api_key: str = ""
     model_name: str = "gpt-4o-mini"
     ai_model_timeout_seconds: float = 15.0
     ai_model_max_response_bytes: int = 200_000
@@ -86,10 +84,12 @@ def validate_production_settings(settings: AIServiceSettings) -> None:
     catalog_enabled = getattr(settings, "agent_query_feature_enabled", False)
     if catalog_enabled and not getattr(settings, "catalog_base_url", None):
         raise RuntimeError("AGENT_QUERY_FEATURE_ENABLED=true 时必须配置 CATALOG_BASE_URL")
-    if getattr(settings, "model_provider", "placeholder") == "openai_compatible" and (
-        _is_missing_or_placeholder(getattr(settings, "model_api_key", None))
-    ):
-        raise RuntimeError("MODEL_PROVIDER=openai_compatible 时必须配置 MODEL_API_KEY")
+    if _is_missing_or_placeholder(settings.model_api_key):
+        raise RuntimeError("必须配置真实的 MODEL_API_KEY，不再提供 placeholder 生成兜底")
+    if _is_missing_or_placeholder(settings.model_base_url):
+        raise RuntimeError("必须配置 MODEL_BASE_URL")
+    if _is_missing_or_placeholder(settings.model_name):
+        raise RuntimeError("必须配置 MODEL_NAME")
     if settings.app_env != "production":
         return
     if _is_missing_or_placeholder(settings.internal_service_token):

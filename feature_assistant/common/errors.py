@@ -10,10 +10,15 @@ class AppError(Exception):
         self.status_code = status_code
 
 
+CLOSED_CONVERSATION_GUIDANCE = (
+    "当前会话已关闭归档，无法继续应答；请新建工单群或联系值班同学。"
+)
+
+
 class ConversationClosedError(AppError):
     """会话已归档（CLOSED）：拒绝继续问答，但允许渠道层落一条可追踪提示。"""
 
-    def __init__(self, message: str = "会话已关闭，请在新线程中重新提问") -> None:
+    def __init__(self, message: str = CLOSED_CONVERSATION_GUIDANCE) -> None:
         super().__init__(message, status_code=409)
 
 

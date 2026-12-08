@@ -141,7 +141,7 @@ class HandoffOutboxService:
             )
             return False
         try:
-            payload = outbox.payload or {}
+            payload = outbox.payload if isinstance(outbox.payload, dict) else {}
             ticket = await HandoffService(
                 self._session, self._settings
             ).apply_agent_handoff(

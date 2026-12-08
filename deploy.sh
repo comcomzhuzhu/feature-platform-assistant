@@ -22,10 +22,10 @@ if [ ! -f "$ENV_FILE" ]; then
     echo "[deploy] 请先替换 CHANGE_ME_* 占位值，至少配置："
     echo "  POSTGRES_PASSWORD / DATABASE_URL"
     echo "  INTERNAL_SERVICE_TOKEN（app 与 ai-service 必须一致）"
-    echo "  JWT_SECRET（AUTH_MODE=jwt 时）"
+    echo "  JWT_SECRET（Web 用户 JWT 必需）"
     echo "  RAG_MODE=external 时：RAG_BASE_URL / RAG_RETRIEVAL_TOKEN"
     echo "  RAG_MODE=builtin 时：RAG_RETRIEVAL_TOKEN / MILVUS_URL / BGE_MODEL_HOST_PATH"
-    echo "  MODEL_API_KEY（MODEL_PROVIDER=openai_compatible 时）"
+    echo "  MODEL_API_KEY / MODEL_BASE_URL / MODEL_NAME（AI-Service 必需）"
     echo "[deploy] 修改后重新执行 bash deploy.sh"
     exit 1
 fi
@@ -53,11 +53,11 @@ fail() { echo "[deploy] 配置错误：$*" >&2; exit 1; }
 POSTGRES_PASSWORD="$(env_value POSTGRES_PASSWORD)"
 DATABASE_URL="$(env_value DATABASE_URL)"
 INTERNAL_SERVICE_TOKEN="$(env_value INTERNAL_SERVICE_TOKEN)"
-AUTH_MODE="$(env_value AUTH_MODE)"
 JWT_SECRET="$(env_value JWT_SECRET)"
 JWT_ISSUE_ENABLED="$(env_value JWT_ISSUE_ENABLED)"
-MODEL_PROVIDER="$(env_value MODEL_PROVIDER)"
 MODEL_API_KEY="$(env_value MODEL_API_KEY)"
+MODEL_BASE_URL="$(env_value MODEL_BASE_URL)"
+MODEL_NAME="$(env_value MODEL_NAME)"
 AGENT_SEARCH_KNOWLEDGE_ENABLED="$(env_value AGENT_SEARCH_KNOWLEDGE_ENABLED)"
 RAG_MODE="${RAG_MODE:-$(env_value RAG_MODE)}"
 RAG_MODE="${RAG_MODE:-external}"
@@ -77,13 +77,11 @@ esac
 require_real "POSTGRES_PASSWORD" "$POSTGRES_PASSWORD"
 require_real "DATABASE_URL" "$DATABASE_URL"
 require_real "INTERNAL_SERVICE_TOKEN" "$INTERNAL_SERVICE_TOKEN"
-if [ "$AUTH_MODE" = "jwt" ]; then
-    require_real "JWT_SECRET" "$JWT_SECRET"
-    [ "$JWT_ISSUE_ENABLED" = "false" ] || fail "生产环境必须设置 JWT_ISSUE_ENABLED=false"
-fi
-if [ "$MODEL_PROVIDER" = "openai_compatible" ]; then
-    require_real "MODEL_API_KEY" "$MODEL_API_KEY"
-fi
+require_real "JWT_SECRET" "$JWT_SECRET"
+[ "$JWT_ISSUE_ENABLED" = "false" ] || fail "生产环境必须设置 JWT_ISSUE_ENABLED=false"
+require_real "MODEL_API_KEY" "$MODEL_API_KEY"
+require_real "MODEL_BASE_URL" "$MODEL_BASE_URL"
+require_real "MODEL_NAME" "$MODEL_NAME"
 if [ "$AGENT_SEARCH_KNOWLEDGE_ENABLED" = "true" ]; then
     require_real "RAG_RETRIEVAL_TOKEN" "$RAG_RETRIEVAL_TOKEN"
     if [ "$RAG_MODE" = "external" ]; then
@@ -104,7 +102,10 @@ if [ "$RAG_MODE" = "builtin" ]; then
     mkdir -p "$KB_LOG_DIR"
 fi
 if [ "$(id -u)" = "0" ]; then
-    chown -R 999:999 "$PG_DATA_DIR"
+    # postgres:16-alpine 的 postgres 用户是 uid/gid 70（Debian 镜像才是 999）。
+    # 写错会把运行中的数据目录 chown 走，新连接报
+    # "could not open file global/pg_filenode.map: Permission denied"。
+    chown -R 70:70 "$PG_DATA_DIR"
     if [ "$RAG_MODE" = "builtin" ]; then
         chown -R 10002:10002 "$KB_LOG_DIR"
     fi
@@ -118,11 +119,7 @@ if [ "$RAG_MODE" = "builtin" ]; then
 fi
 
 EXPECTED=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' feature_assistant/__init__.py)
-echo "[deploy] 包内版本：${EXPECTED:-unknown}；RAG_MODE=${RAG_MODE}；RAG 开关：${AGENT_SEARCH_KNOWLEDGE_ENABLED:-false}；MODEL_PROVIDER=${MODEL_PROVIDER:-placeholder}"
-if [ "${MODEL_PROVIDER:-placeholder}" = "placeholder" ]; then
-    echo "[deploy] 警告：MODEL_PROVIDER=placeholder 不会生成事实答案；即使 RAG 命中也会降级。"
-    echo "[deploy]        要验证完整回答，请改为 MODEL_PROVIDER=openai_compatible 并配置真实 MODEL_API_KEY。"
-fi
+echo "[deploy] 包内版本：${EXPECTED:-unknown}；RAG_MODE=${RAG_MODE}；RAG 开关：${AGENT_SEARCH_KNOWLEDGE_ENABLED:-false}；生成链路：openai_compatible"
 
 if [ "${1:-}" != "--skip-build" ]; then
     echo "[deploy] 构建镜像 ..."

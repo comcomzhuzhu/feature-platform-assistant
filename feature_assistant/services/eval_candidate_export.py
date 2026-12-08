@@ -819,14 +819,15 @@ def _rag_summary(payload: dict[str, Any], *, include_text: bool) -> dict[str, An
         if isinstance(resource_ids, list):
             safe_scope["resource_id_count"] = len(resource_ids)
     missing_partitions = coverage.get("missing_partitions")
+    safe_partitions: list[str | None] = []
+    if include_text and isinstance(missing_partitions, list):
+        for item in missing_partitions[:20]:
+            if isinstance(item, (str, int, float)) and not isinstance(item, bool):
+                safe_partitions.append(redact_text(item, max_chars=200))
     safe_coverage = {
         "complete": bool(coverage.get("complete", False)),
         "queried_scope": safe_scope,
-        "missing_partitions": [
-            redact_text(item, max_chars=200)
-            for item in missing_partitions[:20]
-            if include_text and isinstance(missing_partitions, list)
-        ],
+        "missing_partitions": safe_partitions,
     }
 
     candidates: list[dict[str, Any]] = []

@@ -95,20 +95,3 @@ def render_sop(record: SopRecord) -> RenderedSop:
         is_draft=is_draft,
         missing_fields=missing,
     )
-
-
-def render_not_found_reminder(similar: list[dict]) -> str:
-    """平台确认无此特征时的固定提醒。
-
-    只提示「未查询到相似特征」，不拼接开发引导；用户追问流程时再走 SOP 路由。
-    """
-    lines = ["特征平台未查询到相似特征。"]
-    if similar:
-        lines.append("以下为名称相近的已有特征，请确认是否为你需要的：")
-        for item in similar[:5]:
-            name = str(item.get("feature_name") or item.get("feature_id") or "")
-            display = str(item.get("display_name") or "")
-            status = str(item.get("status") or "UNKNOWN")
-            suffix = f"（{display}）" if display else ""
-            lines.append(f"- {name}{suffix} 状态：{status}")
-    return "\n".join(lines)

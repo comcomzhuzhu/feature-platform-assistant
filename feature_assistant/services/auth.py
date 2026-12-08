@@ -1,9 +1,6 @@
-"""身份解析：dev_header 本地身份与 JWT（HS256）身份令牌。
+"""Web 用户 JWT（HS256）签发与校验。
 
-- dev_header：读取 X-User-Id 请求头，缺省使用 DEV_USER_ID；
-- disabled：固定使用 DEV_USER_ID；
-- jwt：从 ``Authorization: Bearer <token>`` 解码 ``sub`` 作为 user_id。
-
+从 ``Authorization: Bearer <token>`` 解码 ``sub`` 作为 user_id。
 JWT 只解决身份识别，不做角色/资源限制；角色映射与 ACL 仍待 SSO 接入。
 """
 
@@ -17,17 +14,6 @@ from feature_assistant.common.errors import AppError
 from feature_assistant.common.settings import Settings
 from feature_assistant.common.utils import utcnow
 from feature_assistant.schemas import CurrentUser
-
-
-def resolve_current_user(
-    *,
-    x_user_id: str | None,
-    default_user_id: str,
-) -> CurrentUser:
-    user_id = (x_user_id or default_user_id).strip()
-    if not user_id:
-        raise AppError("缺少用户身份", status_code=401)
-    return CurrentUser(user_id=user_id)
 
 
 def resolve_bearer_token(authorization: str | None) -> str:
