@@ -113,7 +113,19 @@ turn 终态取消写 `RUN_CANCELLED` 与 `cancel_reason`。
 补齐后的精确占比需在部署后用**新窗口**重跑同一 SQL：
 `SELECT status, COALESCE(outcome_type,'NULL'), COALESCE(diagnostics->>'error_code','UNKNOWN'), count(*)`
 `FROM runs WHERE created_at >= ... AND < ... GROUP BY 1,2,3`。
-本次未编造新窗口数字。
+
+**部署后新窗口实测（2026-12-09，本机经 nginx 8080 跑 3 条金标评测两轮，共 6 run）**：
+
+| status | outcome | code | count |
+| --- | --- | --- | --- |
+| SUCCEEDED | ANSWER | UNKNOWN | 3 |
+| SUCCEEDED | DEGRADED | RAG_TIMEOUT | 1 |
+| SUCCEEDED | DEGRADED | VERSION_TEXT_MISMATCH | 2 |
+
+- 失败层 UNKNOWN = **0/3 = 0%**（3 条 DEGRADED 全部有码）；
+- 原始 UNKNOWN = 3/6 = 50%，全部是成功 ANSWER，不是失败；
+- 本窗口无 EXPIRED/CANCELLED，`LEASE_EXPIRED` 生产路径未被样本覆盖，仍以单测为准；
+- 6 条只是冒烟样本，不得当作长期比率或线上趋势。
 
 ## 4. T3：灰度门禁与告警线
 
@@ -144,9 +156,9 @@ turn 终态取消写 `RUN_CANCELLED` 与 `cancel_reason`。
 
 ## 6. 未验证
 
-1. 补齐后精确占比：旧 77 条不会追溯补码，需部署后用新窗口重跑同一 SQL。已确认旧窗口为
-   EXPIRED 10 + SUCCEEDED/ANSWER 26 + SUCCEEDED/DEGRADED 24（全有码）+ SUCCEEDED/NULL 17；
-   失败层基线 `10/34=29.4%`，17 条历史不一致需 backfill 裁定。
+1. 旧窗口分解已完成（EXPIRED 10 + ANSWER 26 + DEGRADED 24 全有码 + SUCCEEDED/NULL 17，
+   失败层 `10/34=29.4%`）；部署后新窗口 6 run 实测失败层 UNKNOWN `0/3=0%`，但样本小且
+   无 EXPIRED/CANCELLED，`LEASE_EXPIRED` 生产路径未观察，仍以单测为准；17 条历史不一致待 backfill 裁定。
 2. 理解层 P95 与按 run 成本：`/metrics` 无分位数/无分 run 成本。
 3. 卡 E T3 端到端与 HANDOFF 真实投递、outbox 恢复、人工接手。
 4. 卡 E T4②「目录/RAG 均不可用」handoff 信号。
@@ -183,8 +195,9 @@ turn 终态取消写 `RUN_CANCELLED` 与 `cancel_reason`。
 
 1. **新基线**：874 passed、ruff 全绿；预算 24/5/12/3，Session 预算 24、HTTP 30、租约 60；
    `CONTRACT_VERSION`、`AgentEventType`、路由、claims 未变。
-2. **error_code**：旧窗口实测 UNKNOWN 53 = ANSWER 26（成功无码）+ EXPIRED 10（失败层无码）
-   + SUCCEEDED/NULL 17（历史不一致）；24 条 DEGRADED 全有码。终态过期/取消已写码；
-   重试中 attempt 与批量取消仍是残余；补齐后占比需部署后新窗口复算，17 条历史不一致需另定 backfill。
+2. **error_code**：旧窗口 UNKNOWN 53 = ANSWER 26 + EXPIRED 10 + SUCCEEDED/NULL 17；24 条 DEGRADED
+   全有码，失败层 10/34=29.4%。部署后新窗口 6 run：3 ANSWER（成功无码）+ 3 DEGRADED
+   （RAG_TIMEOUT 1 / VERSION_TEXT_MISMATCH 2），失败层 UNKNOWN 0/3=0%。旧 10 条 EXPIRED 不追溯；
+   新终态过期由单测覆盖；17 条历史不一致待 backfill。
 3. **灰度**：DESIGN §13.7 已列全部门禁与阻塞项；卡 E T3/T4②、T2 生产复算、预算部署验证与
    回滚演练未闭环，**本卡不放量**。

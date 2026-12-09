@@ -1014,6 +1014,9 @@ pass^k 口径：固定评测集重复 k=3 次，要求 3 次均满足判定；�
 - 原始 UNKNOWN `53/77=68.8%` 不是失败率：ANSWER 26 是成功无码；EXPIRED 10 是失败层无码；
   SUCCEEDED/NULL 17 是**历史数据不一致**（当前 `_settle_outcome` 必写 outcome_type，现网代码不会产生该组合）。
 - 失败层（EXPIRED+DEGRADED）UNKNOWN = `10/34=29.4%`；历史不一致桶 `17/77=22.1%`，backfill 未授权。
+- 部署后新窗口（2026-12-09，评测 6 run）：3 ANSWER/UNKNOWN（成功）+ 3 DEGRADED 全部有码
+  （RAG_TIMEOUT 1 / VERSION_TEXT_MISMATCH 2）；失败层 UNKNOWN `0/3=0%`。样本小且无
+  EXPIRED/CANCELLED，`LEASE_EXPIRED` 生产路径未观察，仍以单测为准，不得当作长期比率。
 - 任务卡 F 已在 `RunService.expire_stale_runs` / `_cancel_active_run` 写
   `LEASE_EXPIRED` / `RUN_CANCELLED` + `cancel_reason`；重试中的过期 attempt 与
   `conversation_service` 批量取消仍是残余无码来源。
