@@ -288,6 +288,17 @@ renderer 或 Session 落库 diagnostics；失败原因固定为 `TIMEOUT` / `HTT
 指标为 `understanding_shadow_calls`、`understanding_shadow_seconds`、
 `understanding_shadow_tokens`，仅使用已登记维度（`model` / `result` / `direction`）。
 
+**LLM 理解接线（默认关闭）**：`AGENT_UNDERSTAND_ROUTING_ENABLED=false` 时保持规则分类；
+开启后顺序为：规则快路径（问候 / 显式命令 / 候选选择回调 / 存在性句式）→
+LLM 结构化理解 → 失败（超时 / 非 200 / JSON / schema / 禁止项）回退规则。
+理解结果交由 `PolicyEngine` 做枚举校验、风险分层、aspects 过滤与固定澄清；
+`policy.py` 的缺主体问题会映射到 `claims.py` 允许的服务端固定问题，不透传模型文本。
+`provenance`（`rule_fastpath` / `llm` / `rule_fallback`）、fallback 原因、耗时与 token
+写入结构化日志、路由指标与 `EXECUTION_FINISHED` 事件 payload（开关关闭时不新增字段）；
+路由指标为 `understanding_routing_<provenance>_calls/seconds/tokens` 与
+`understanding_routing_fallback_<reason>_calls`，仅使用已登记维度（`result` / `direction`）。
+不改变 `CONTRACT_VERSION`、`AgentEventType` 或 claims 安全语义。
+
 ### 7.2 校验要点
 
 - 事实回答必须有 draft 和至少一个 claim；
@@ -429,6 +440,7 @@ Authorization: Bearer <INTERNAL_SERVICE_TOKEN>
 | `MODEL_BASE_URL/MODEL_NAME/MODEL_API_KEY` | 必需的 OpenAI 兼容模型配置 |
 | `AI_MODEL_TIMEOUT_SECONDS` | 15 |
 | `AGENT_UNDERSTAND_SHADOW_ENABLED` | false；只记录规则 vs LLM 理解差异，不参与路由 |
+| `AGENT_UNDERSTAND_ROUTING_ENABLED` | false；理解层接线开关，开启后规则快路径优先、其余走 LLM，失败回退规则 |
 | `AGENT_UNDERSTAND_TIMEOUT_SECONDS` | 3；shadow 独立超时，不占 Agent 预算 |
 | `AGENT_UNDERSTAND_MAX_TOKENS` | 512；shadow 单次输出上限 |
 | `LOG_LEVEL` | INFO；app 与 AI-Service 共用 |

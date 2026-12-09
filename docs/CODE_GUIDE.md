@@ -52,6 +52,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261209-understanding-routing.md](../discuss/20261209-understanding-routing.md) | 任务卡 E 执行：新增 `AGENT_UNDERSTAND_ROUTING_ENABLED`（默认 false），规则快路径 → LLM 理解 → 规则 fallback；澄清收敛到 claims 固定问题；开关关闭零额外调用且事件 payload 不变；70 条混合路由 task 0.8857 / aspects 召回 1.0 / 澄清 0.8714 / 域外召回 0.4444 / 存在性高危 0；T4 ③ 已接线、② 受线性状态机阻塞；T3 端到端未验证 |
 | [20261209-policy-layer-and-handoff.md](../discuss/20261209-policy-layer-and-handoff.md) | 任务卡 D 执行：新增确定性策略层 `policy.py`（双输入、风险分层、固定澄清、deny 枚举、aspects 白名单 + `usage` 接入语义过滤）；70 条金标多标 40%→12.86%（17 条 usage 全部可解释过滤，非 deny 行金标 aspects 全保留，存在性高危 0）；driver 新增 HANDOFF 一等命令（显式转人工，复用既有结算/outbox）；未接 LLM 路由；另两条 handoff 触发条件待卡 E |
 | [20261209-task-card-budget-and-rollout-gates.md](../discuss/20261209-task-card-budget-and-rollout-gates.md) | 任务卡 F（待执行，硬前置卡 E）：T1 按实测重设预算与超时（现状 P95 叠加 24.029s > 20s 预算）；T2 补齐 `error_code` 落库（当前 UNKNOWN 68.8%，灰度监控前提）；T3 落灰度门禁与告警线（shadow ≥4h/2% → A/B 5% → 100%，pass^k 判据）；不改路由 |
 | [20261209-task-card-understanding-routing.md](../discuss/20261209-task-card-understanding-routing.md) | 任务卡 E（待执行，硬前置卡 D）：理解层接线——规则快路径 → LLM 结构化理解 → 规则 fallback，由 `AGENT_UNDERSTAND_ROUTING_ENABLED`（默认 false）控制；开关关闭须逐字节等价、存在性高危 0、金标指标不劣于规则基线；不做灰度放量 |

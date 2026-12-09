@@ -58,7 +58,8 @@ async def lifespan(_: FastAPI):
     logger.info(
         "[启动] app_env=%s model=%s model_base_url=%s "
         "search_enabled=%s rag_base_url=%s rag_token_configured=%s "
-        "catalog_enabled=%s run_budget_s=%s model_timeout_s=%s",
+        "catalog_enabled=%s run_budget_s=%s model_timeout_s=%s "
+        "understand_routing=%s",
         settings.app_env,
         settings.model_name,
         settings.model_base_url,
@@ -68,6 +69,7 @@ async def lifespan(_: FastAPI):
         settings.agent_query_feature_enabled,
         settings.agent_run_budget_seconds,
         settings.ai_model_timeout_seconds,
+        settings.agent_understand_routing_enabled,
     )
     yield
     await shared_clients.close()
@@ -118,7 +120,10 @@ def build_driver(
     if clients is not None and settings.agent_query_feature_enabled:
         catalog = HttpCatalogClient.from_settings(settings, client=clients.catalog)
     shadow = None
-    if settings.agent_understand_shadow_enabled:
+    if (
+        settings.agent_understand_shadow_enabled
+        or settings.agent_understand_routing_enabled
+    ):
         shadow = UnderstandingShadow.from_settings(
             settings, client=clients.model if clients else None
         )

@@ -15,7 +15,9 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
+from ai_service import metrics
 from ai_service.contracts.claims import (
+    _CLARIFICATION_TEXTS,
     ClaimVerificationError,
     build_existence_template,
     coverage_source_id,
@@ -34,11 +36,13 @@ from ai_service.contracts.agent import (
     ClaimKind,
     Evidence,
     EvidenceKind,
+    FeatureRoute,
     FeatureSelection,
     IntentResult,
     QueryFeatureInput,
     ReplyType,
     SearchKnowledgeInput,
+    TaskIntent,
     ToolContext,
     ToolResult,
     ToolStatus,
@@ -49,14 +53,24 @@ from ai_service.runtime.intent import (
     validate_compatibility,
 )
 from ai_service.runtime.phases import Phase, assert_transition, validate_phase_graph
-from ai_service.runtime.policy import PolicyEngine
+from ai_service.runtime.policy import (
+    CLARIFY_MISSING_SUBJECT,
+    CLARIFY_MIXED_ASPECTS,
+    CLARIFY_MULTIPLE_NAMES,
+    PolicyDecision,
+    PolicyEngine,
+)
 from ai_service.runtime.tools import (
     CancellationChecker,
     ToolExecutor,
     ToolRegistry,
     build_default_tool_registry,
 )
-from ai_service.runtime.understanding import UnderstandingShadow
+from ai_service.runtime.understanding import (
+    ConversationUnderstanding,
+    ShadowResult,
+    UnderstandingShadow,
+)
 from ai_service.runtime.workflows import WorkflowId, WorkflowRegistry, build_default_registry
 from ai_service.settings import AIServiceSettings, get_ai_settings
 from ai_service.telemetry import (
@@ -69,6 +83,31 @@ from ai_service.telemetry import (
 from ai_service.utils import new_id, utcnow
 
 logger = logging.getLogger(__name__)
+
+_DECLINE_MESSAGE = (
+    "抱歉，这个问题超出当前 MVP 能力范围。"
+    "当前只支持文档口径知识问答、澄清与需求草拟。"
+)
+# policy 的缺主体问题不在 claims 的固定集合中；driver 只能映射到既有服务端固定问题。
+_CLARIFY_MISSING_SUBJECT_EXISTENCE = (
+    "请提供唯一、完整的字段名（如 user_click_cnt_1d）；"
+    "代词、中文泛称或多个名称不能用于判定是否存在。"
+)
+_CLARIFY_MISSING_SUBJECT_SERVICE = "请提供具体特征名。"
+# 与 policy._handoff_reason 的显式转人工提示保持一致；显式命令走规则快路径。
+_EXPLICIT_ROUTING_COMMANDS = (
+    "转人工",
+    "转接人工",
+    "人工客服",
+    "真人客服",
+    "找人工",
+    "要人工",
+    "叫人工",
+    "人工介入",
+    "human agent",
+    "human handoff",
+    "handoff",
+)
 
 
 class EventSinkFailure(RuntimeError):
@@ -154,6 +193,16 @@ class _RunState:
     phase: Phase = Phase.RECEIVED
     events: list[AgentEvent] = field(default_factory=list)
     cancellation: CancellationChecker | None = None
+    intent_provenance: str | None = None
+    understanding_fallback_reason: str | None = None
+
+
+@dataclass(frozen=True)
+class _Routing:
+    intent: IntentResult
+    policy: PolicyDecision
+    provenance: str
+    fallback_reason: str | None = None
 
 
 class AgentDriver:
@@ -281,20 +330,41 @@ class AgentDriver:
         request = state.request
         await self._check_cancelled(state, cancellation)
 
-        intent = self._classifier.classify(request.question)
+        rule_intent = self._classifier.classify(request.question)
         logger.info(
             "intent run=%s task=%s route=%s feature_ref=%r aspects=%s "
             "confidence=%.2f needs_clarification=%s",
             request.run_id,
-            intent.task_intent.value,
-            intent.feature_route.value if intent.feature_route else None,
-            intent.feature_ref,
-            [item.value for item in intent.aspects],
-            intent.confidence,
-            intent.needs_clarification,
+            rule_intent.task_intent.value,
+            rule_intent.feature_route.value if rule_intent.feature_route else None,
+            rule_intent.feature_ref,
+            [item.value for item in rule_intent.aspects],
+            rule_intent.confidence,
+            rule_intent.needs_clarification,
         )
-        await self._run_understanding_shadow(request)
-        await self._change_phase(state, sink, Phase.UNDERSTAND, "RECEIVED")
+        routing_enabled = bool(
+            getattr(self._settings, "agent_understand_routing_enabled", False)
+        )
+        policy_decision: PolicyDecision | None = None
+        if routing_enabled and self._understanding_shadow is not None:
+            await self._change_phase(state, sink, Phase.UNDERSTAND, "RECEIVED")
+            routing = await self._route_intent(request, rule_intent)
+            intent = routing.intent
+            policy_decision = routing.policy
+            state.intent_provenance = routing.provenance
+            state.understanding_fallback_reason = routing.fallback_reason
+        else:
+            intent = rule_intent
+            if routing_enabled:
+                logger.warning(
+                    "understanding_routing_unavailable run=%s", request.run_id
+                )
+                state.intent_provenance = "rule_fallback"
+                state.understanding_fallback_reason = "NO_UNDERSTANDING_CLIENT"
+            else:
+                state.intent_provenance = "rule_fastpath"
+            await self._run_understanding_shadow(request)
+            await self._change_phase(state, sink, Phase.UNDERSTAND, "RECEIVED")
 
         invalid = validate_compatibility(intent)
         if invalid:
@@ -307,12 +377,18 @@ class AgentDriver:
             )
         await self._change_phase(state, sink, Phase.ROUTE, "INTENT_VALID")
 
-        # 策略层只用于确定性校验与 handoff；workflow 仍由规则分类器决定（本卡不改路由）。
-        policy_decision = self._policy.decide(
-            intent=intent, question=request.question
-        )
+        if policy_decision is None:
+            # 开关关闭时保持卡 D 行为：ROUTE 后再调用策略层，且不传运行时 handoff 信号。
+            policy_decision = self._policy.decide(
+                intent=intent,
+                question=request.question,
+                clarification_failures=(
+                    self._clarification_failures(request) if routing_enabled else 0
+                ),
+            )
         logger.info(
-            "policy run=%s workflow=%s risk=%s handoff=%s deny=%s filtered_aspects=%s",
+            "policy run=%s workflow=%s risk=%s handoff=%s deny=%s filtered_aspects=%s "
+            "provenance=%s fallback=%s",
             request.run_id,
             policy_decision.workflow_id.value
             if policy_decision.workflow_id
@@ -326,6 +402,8 @@ class AgentDriver:
                 (item.aspect.value, item.reason.value)
                 for item in policy_decision.filtered_aspects
             ],
+            state.intent_provenance,
+            state.understanding_fallback_reason,
         )
         if policy_decision.handoff:
             outcome = AgentOutcome(
@@ -335,6 +413,17 @@ class AgentDriver:
                 diagnostics={
                     "reason_code": "POLICY_HANDOFF",
                     "risk_tier": policy_decision.risk_tier.value,
+                },
+            )
+            return await self._finalize(state, sink, outcome)
+
+        if state.intent_provenance == "llm" and policy_decision.deny_reason is not None:
+            outcome = AgentOutcome(
+                outcome_type=ReplyType.DECLINE,
+                intent=intent,
+                diagnostics={
+                    "message": _DECLINE_MESSAGE,
+                    "reason_code": policy_decision.deny_reason.value,
                 },
             )
             return await self._finalize(state, sink, outcome)
@@ -350,7 +439,13 @@ class AgentDriver:
             )
             return await self._finalize(state, sink, outcome)
 
-        workflow = self._workflows.resolve(intent)
+        if state.intent_provenance == "llm" and policy_decision.workflow_id:
+            # LLM 路径按策略层 workflow_id 取静态 registry，并保留 enabled 校验。
+            workflow = self._workflows.get(policy_decision.workflow_id)
+            if workflow is not None and not workflow.enabled:
+                workflow = None
+        else:
+            workflow = self._workflows.resolve(intent)
         if workflow is None or workflow.id in (
             WorkflowId.BUSINESS_QUERY,
             WorkflowId.UNSUPPORTED,
@@ -359,8 +454,7 @@ class AgentDriver:
                 outcome_type=ReplyType.DECLINE,
                 intent=intent,
                 diagnostics={
-                    "message": "抱歉，这个问题超出当前 MVP 能力范围。"
-                    "当前只支持文档口径知识问答、澄清与需求草拟。",
+                    "message": _DECLINE_MESSAGE,
                     "reason_code": "WORKFLOW_DISABLED",
                 },
             )
@@ -1784,11 +1878,20 @@ class AgentDriver:
             raise AgentExecutionError("EMPTY_RENDERED_ANSWER", "渲染结果为空")
         await self._change_phase(state, sink, Phase.FINALIZE, "OUTCOME_READY")
         digest = hashlib.sha256(rendered.text.encode("utf-8")).hexdigest()[:16]
+        finished_payload = {
+            "outcome_type": outcome.outcome_type.value,
+            "outcome_digest": digest,
+        }
+        if getattr(self._settings, "agent_understand_routing_enabled", False):
+            finished_payload["intent_provenance"] = state.intent_provenance
+            finished_payload["understanding_fallback_reason"] = (
+                state.understanding_fallback_reason
+            )
         await self._emit(
             state,
             sink,
             AgentEventType.EXECUTION_FINISHED,
-            {"outcome_type": outcome.outcome_type.value, "outcome_digest": digest},
+            finished_payload,
         )
         await self._change_phase(state, sink, Phase.DONE, "EXECUTION_FINISHED")
         return outcome
@@ -1838,6 +1941,169 @@ class AgentDriver:
             await sink.emit(event)
         except Exception as exc:  # noqa: BLE001
             raise EventSinkFailure(f"事件持久化失败：{exc}") from exc
+
+    async def _route_intent(
+        self, request: AgentRequest, rule_intent: IntentResult
+    ) -> _Routing:
+        """规则快路径 → LLM 理解 → 规则 fallback；不改变 workflow 映射。"""
+        if self._is_rule_fastpath(request, rule_intent):
+            decision = self._policy.decide(
+                intent=rule_intent,
+                question=request.question,
+                clarification_failures=self._clarification_failures(request),
+            )
+            self._record_routing("rule_fastpath", None, None)
+            return _Routing(rule_intent, decision, "rule_fastpath")
+
+        result: ShadowResult | None = None
+        try:
+            result = await self._understanding_shadow.understand(
+                request.question,
+                [item.content for item in request.history],
+            )
+        except Exception:  # noqa: BLE001 - 理解失败必须回退规则，不得打断主链路
+            logger.warning("understanding_routing_failed run=%s", request.run_id)
+
+        if result is None or result.understanding is None:
+            reason = (
+                result.fallback_reason.value
+                if result is not None and result.fallback_reason is not None
+                else "EXCEPTION"
+            )
+            decision = self._policy.decide(
+                intent=rule_intent,
+                question=request.question,
+                clarification_failures=self._clarification_failures(request),
+            )
+            self._record_routing("rule_fallback", result, reason)
+            logger.warning(
+                "understanding_routing_fallback run=%s reason=%s",
+                request.run_id,
+                reason,
+            )
+            return _Routing(rule_intent, decision, "rule_fallback", reason)
+
+        self._understanding_shadow.record(
+            result, run_id=request.run_id, turn_id=request.turn_id
+        )
+        decision = self._policy.decide(
+            understanding=result.understanding,
+            question=request.question,
+            clarification_failures=self._clarification_failures(request),
+        )
+        intent = self._intent_from_understanding(result.understanding, decision)
+        self._record_routing("llm", result, None)
+        return _Routing(intent, decision, "llm")
+
+    @staticmethod
+    def _record_routing(
+        provenance: str,
+        result: ShadowResult | None,
+        fallback_reason: str | None,
+    ) -> None:
+        # 指标维度只允许 model/prompt_version/result/direction；provenance 编码进指标名。
+        name = f"understanding_routing_{provenance}"
+        outcome = "error" if fallback_reason else "ok"
+        metrics.incr(f"{name}_calls", result=outcome)
+        if result is not None:
+            metrics.observe(
+                f"{name}_seconds", result.latency_ms / 1000, result=outcome
+            )
+            for direction, tokens in (
+                ("input", result.prompt_tokens),
+                ("output", result.completion_tokens),
+            ):
+                if tokens is not None:
+                    metrics.incr(
+                        f"{name}_tokens",
+                        tokens,
+                        direction=direction,
+                    )
+        if fallback_reason:
+            metrics.incr(
+                f"understanding_routing_fallback_{fallback_reason.lower()}_calls",
+                result="error",
+            )
+
+    @staticmethod
+    def _is_rule_fastpath(request: AgentRequest, intent: IntentResult) -> bool:
+        if request.feature_selection is not None:
+            return True
+        if "greeting" in intent.signals:
+            return True
+        if Aspect.EXISTENCE in intent.aspects:
+            return True
+        if "requirement" in intent.signals:
+            return True
+        lowered = request.question.lower()
+        return any(hint in lowered for hint in _EXPLICIT_ROUTING_COMMANDS)
+
+    @staticmethod
+    def _clarification_failures(request: AgentRequest) -> int:
+        """历史中已发出的服务端固定澄清问题次数；用于 handoff ③。"""
+        return sum(
+            1
+            for message in request.history
+            if message.role == "assistant"
+            and message.content.strip() in _CLARIFICATION_TEXTS
+        )
+
+    def _intent_from_understanding(
+        self,
+        understanding: ConversationUnderstanding,
+        decision: PolicyDecision,
+    ) -> IntentResult:
+        feature_ref = None
+        if understanding.feature_mentions:
+            mention = understanding.feature_mentions[0]
+            feature_ref = mention.resolved_name or mention.text
+        normalized = (
+            normalize_feature_ref(
+                feature_ref,
+                qualifier_prefixes=self._settings.feature_qualifier_prefix_set,
+            )
+            if feature_ref
+            else ""
+        )
+        if understanding.task_intent is TaskIntent.FEATURE_CONSULTATION:
+            feature_route = FeatureRoute.EXISTING
+        elif understanding.task_intent is TaskIntent.FEATURE_REQUIREMENT:
+            feature_route = FeatureRoute.POTENTIAL_GAP
+        else:
+            feature_route = None
+        clarification = (
+            self._server_clarification(
+                decision.clarification_question,
+                aspects=understanding.aspects,
+            )
+            if decision.needs_clarification
+            else None
+        )
+        return IntentResult(
+            task_intent=understanding.task_intent,
+            feature_route=feature_route,
+            aspects=list(understanding.aspects),
+            feature_ref=feature_ref,
+            normalized_feature_ref=normalized or None,
+            confidence=understanding.confidence,
+            provenance="llm",
+            signals=["llm_understanding"],
+            needs_clarification=clarification is not None,
+            clarification_question=clarification,
+        )
+
+    @staticmethod
+    def _server_clarification(
+        question: str | None, *, aspects: list[Aspect]
+    ) -> str:
+        """把策略层固定问题收敛到 claims 允许的服务端固定集合。"""
+        if question in (CLARIFY_MULTIPLE_NAMES, CLARIFY_MIXED_ASPECTS):
+            return question
+        if question == CLARIFY_MISSING_SUBJECT:
+            if Aspect.EXISTENCE in aspects:
+                return _CLARIFY_MISSING_SUBJECT_EXISTENCE
+            return _CLARIFY_MISSING_SUBJECT_SERVICE
+        return _CLARIFY_MISSING_SUBJECT_SERVICE
 
     async def _run_understanding_shadow(self, request) -> None:
         """旁路执行一次理解 shadow；失败只记录，不影响路由与预算。"""

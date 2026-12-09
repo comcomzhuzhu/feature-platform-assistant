@@ -66,6 +66,8 @@ class AIServiceSettings(BaseSettings):
 
     # LLM 理解 shadow：默认关闭；只记录，不参与路由。独立超时/token，不占 Agent 预算。
     agent_understand_shadow_enabled: bool = False
+    # LLM 理解接线：默认关闭；开启后规则快路径优先，其余走 LLM 结构化理解，失败回退规则。
+    agent_understand_routing_enabled: bool = False
     agent_understand_timeout_seconds: float = 3.0
     agent_understand_max_tokens: int = 512
 
