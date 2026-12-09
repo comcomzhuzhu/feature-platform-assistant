@@ -25,6 +25,7 @@ import argparse
 import concurrent.futures
 import datetime
 import json
+import os
 import re
 import subprocess
 import sys
@@ -34,7 +35,17 @@ import urllib.request
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-ENV_FILE = REPO / ".env.production"
+
+
+def _detect_env_file():
+    for name in (".env.production", ".env.product", ".env.product.txt"):
+        path = REPO / name
+        if path.is_file():
+            return path
+    return REPO / ".env.production"
+
+
+ENV_FILE = _detect_env_file()
 GOLD_FILE = REPO / "datasets" / "gold" / "gold_qa.jsonl"
 REPORT_DIR = REPO / "qoder"
 
@@ -61,7 +72,15 @@ HISTOGRAM_BUCKETS = (
     20.0,
     30.0,
 )
-COMPOSE = ["docker", "compose"]
+# 与 deploy.sh 保持一致：显式 env 文件与 compose 文件，避免 up 重建时丢配置。
+COMPOSE = [
+    "docker",
+    "compose",
+    "--env-file",
+    str(ENV_FILE),
+    "-f",
+    str(REPO / "docker-compose.yml"),
+]
 
 _METRIC_RE = re.compile(
     r"^(?P<name>[a-zA-Z_:][a-zA-Z0-9_:]*)"
@@ -87,6 +106,8 @@ def env_value(key):
 
 
 def run_cmd(args, input_text=None, check=True):
+    process_env = os.environ.copy()
+    process_env["APP_ENV_FILE"] = str(ENV_FILE)
     proc = subprocess.run(
         args,
         cwd=str(REPO),
@@ -94,6 +115,7 @@ def run_cmd(args, input_text=None, check=True):
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         universal_newlines=True,
+        env=process_env,
     )
     if check and proc.returncode != 0:
         _fail("命令失败：%s\n%s" % (" ".join(args), proc.stderr.strip()[:500]))
@@ -668,6 +690,7 @@ def _label_value(labels, key):
 
 def run_t4():
     token = env_value("INTERNAL_SERVICE_TOKEN")
+    wait_ai_health(retries=15)
     return summarize_metrics(fetch_metrics(token))
 
 
