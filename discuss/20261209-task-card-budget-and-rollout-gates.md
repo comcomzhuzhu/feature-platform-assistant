@@ -15,12 +15,15 @@
   git status --porcelain     # 只记录，不要求为空
   git rev-parse HEAD         # 只记录，不作为停手判据
   .\.venv\Scripts\python.exe -m ruff check feature_assistant ai_service tests datasets
-  .\.venv\Scripts\python.exe -m pytest -q    # 无 failed，用例数不低于当前基线
+  .\.venv\Scripts\python.exe -m pytest -q    # 无 failed，用例数不低于当前基线（868）
 
 只读本卡 + 白名单文件 + 卡内点名的规格切片 + AGENTS.md；不通读仓库、不读其他卡。
 
 硬前置：任务卡 E 已收口（AGENT_UNDERSTAND_ROUTING_ENABLED 存在且默认 false）。
-本卡不改路由、不改 claims/存在性门禁、不改 CONTRACT_VERSION。
+卡 E 的 T3（端到端隔离与 HANDOFF 真实投递/人工接手）与 T4②（目录/RAG 均不可用信号）**仍未闭环**，
+它们是灰度阻塞项：本卡不放量，只把阻塞项写进门禁文档。
+本卡不改路由、不改 claims/存在性门禁、不改 CONTRACT_VERSION、
+不改 driver 的澄清映射与 provenance 记录。
 提交时只 git add 白名单文件，禁止 git add . / -A。
 ```
 
@@ -45,6 +48,28 @@
 
 ## 2. 事实锚点（避免重复排查）
 
+**卡 E 交接事实（2026-12-09，必须按此施工）**
+
+- 理解层**已接线**：`ai_service/settings.py` 的 `agent_understand_routing_enabled`（默认 false），
+  `.env.example` 有 `AGENT_UNDERSTAND_ROUTING_ENABLED=false`；回滚只需关开关。
+  `CONTRACT_VERSION`、`AgentEventType`、`policy.py`、`claims.py`、`workflows.py` 均未变
+  （`intent.py` 因卡 C 变更，当前 sha256 前 12 位 `acae7034ad30`）。
+- 路由 provenance ∈ `rule_fastpath / llm / rule_fallback`；fallback 原因、耗时、token 写入日志、
+  路由指标与 `EXECUTION_FINISHED` payload；**开关关闭时不新增字段**。
+- 策略层 `deny` 在 LLM 路径产出固定 `DECLINE`；LLM 失败一律回退规则，无未捕获异常。
+- **口径警告**：混合路由的 task 指标对 `deny` 行按 `unsupported` 计，
+  **不得与纯规则报告混用**；70 条混合路由结果基于**已提交 shadow 报告回放**，
+  不是实时 LLM 重跑，**不得当作实时基线**。
+- `policy.py` 的缺主体澄清问题不在 claims 固定集合内，driver 已确定性映射到
+  `claims.py` 的 `_SERVICE_CLARIFICATIONS`（`请提供具体特征名。`）或存在性专用固定问题，
+  **绝不透传模型文本**——本卡不得改这条映射。
+- **T4② 未接线**：`driver.py` 未向 `PolicyEngine.decide` 传入 `catalog_available` /
+  `retrieval_available`（grep 为空）；原因是线性状态机下目录硬失败即 DEGRADED、
+  RAG 硬失败时目录已成功，"两者均不可用"在当前编排下不会同时成立。
+- **T3 未验证**：真实飞书/Web 入口的逐字段一致、HANDOFF 投递、outbox 恢复与人工接手均未测（缺部署环境）。
+
+**预算与 error_code 现状**
+
 - 预算现状（`ai_service/settings.py`）：`agent_run_budget_seconds=20.0`、`agent_max_model_calls=2`、
   `agent_max_tool_calls=4`、`agent_max_repairs=1`、`rag_retrieval_timeout_seconds=8.0`、
   `ai_model_timeout_seconds=15.0`、`agent_understand_timeout_seconds=3.0`。
@@ -65,11 +90,13 @@
 - 给出新值与**推导过程**（每个超时与实测 P95 的关系、与 Session 租约和 HTTP 超时的关系），
   至少覆盖 `AGENT_RUN_BUDGET_SECONDS`、`RAG_RETRIEVAL_TIMEOUT_SECONDS`、`AI_MODEL_TIMEOUT_SECONDS`、
   `AGENT_UNDERSTAND_TIMEOUT_SECONDS`，以及 Session 侧租约与 HTTP 超时是否需要同步调整。
+- **推导必须覆盖两种情形**：开关**关闭**（当前生产路径）与开关**开启**（理解层已接线，
+  额外叠加理解层 P95，实测约 1.0s / shadow P95 1029ms）。只按关闭情形推导视为未完成。
 - 约束：`单次模型/工具超时 < 整轮 deadline < Session HTTP 超时 < run 租约`。
 - 同步 `ai_service/settings.py`、`feature_assistant/common/settings.py`（如需）、
   `.env.example`、`.env.production.example`、`deploy/.env.full.example`、`docs/AI_SERVICE.md`、`docs/DESIGN.md`（如涉及）。
 - 验收断言：
-  1. 新预算下「P95 叠加」与「全超时」两种情形均**不超**整轮预算；
+  1. 新预算下「P95 叠加」与「全超时」两种情形、在开关开与关两种状态下均**不超**整轮预算；
   2. 租约与 HTTP 超时满足上述单调关系；
   3. 新增测试锁定默认值与单调关系（改配置不得破坏关系）。
 
@@ -89,8 +116,13 @@
 - 把门禁落成**可执行**的检查或文档：shadow ≥4h 且偏差 ≤2% → A/B 5% → 100%；
   判据用 pass^k；告警线至少含：存在性违规必须为 0、DEGRADED 率、追问率、澄清率、
   理解层 P95、成本；回滚开关与回滚条件。
+- **必须把下列阻塞项写进门禁文档**（缺一即不得放量）：
+  卡 E 的 T3 端到端逐字段一致、HANDOFF 真实投递 / outbox 恢复 / 人工接手；
+  卡 E 的 T4②「目录/RAG 均不可用」信号未接线。
+- 指标口径必须写明：混合路由 task 指标对 `deny` 行按 `unsupported` 计，
+  **不得与纯规则报告混用**；70 条混合路由结果来自 shadow 报告回放，**不得当作实时基线**。
 - 每个指标必须写明**数据来源**（哪个事件/指标/接口）；取不到的写未验证，**不得编造**。
-- 验收断言：门禁文档或脚本可被另一个会话按步骤执行；指标来源可核对。
+- 验收断言：门禁文档或脚本可被另一个会话按步骤执行；指标来源可核对；阻塞项清单完整。
 
 ## 4. 七项写死
 
@@ -99,9 +131,9 @@
 | 消费点 | `ai_service/settings.py`、`feature_assistant/common/settings.py`、`feature_assistant/services/run_service.py`（error_code 写入路径）、`docs/AI_SERVICE.md`、三个 env 模板、`tests/` |
 | 失败码 | 新增错误码必须进枚举；不得复用既有码改变语义；不得把缺失统一填成 UNKNOWN/OTHER |
 | 验收断言 | 见 T1–T3 编号断言；全部可判定 |
-| 预期哈希 | **不变**：`ai_service/contracts/claims.py` `c1095b78fe93`、`ai_service/runtime/workflows.py` `2f01d49aad60`、`datasets/intent/intent_cases.jsonl` `887196a79466`。**允许变**：settings、run_service 的 error_code 写入路径、env 模板、docs、新增测试——改后实测写入回报 |
-| 不做清单 | 不改路由、不改 claims/存在性门禁、不改 `CONTRACT_VERSION`、不新增 `AgentEventType`；不新增依赖、不引入 Agent 框架；不建迁移（除非裁定授权）；不打 `dist/`；不得用「统一 UNKNOWN」掩盖缺失 |
-| 规格切片 | `docs/agent-runtime-selection.md` §12.4、§12.5；`ai_service/settings.py`；`feature_assistant/common/settings.py`；`feature_assistant/services/run_service.py` 的 `_settle_failure` / `diagnostics.error_code` 写入；`discuss/20261209-intent-lookup-fix-and-shadow-followup.md` §5（预算核算）；`discuss/20261208-task-card-evidence-and-s8-verdict.md` §9（error_code 分布） |
+| 预期哈希 | **不变**：`ai_service/contracts/claims.py` `c1095b78fe93`、`ai_service/runtime/workflows.py` `2f01d49aad60`、`ai_service/runtime/policy.py` `be3387866344`、`ai_service/runtime/intent.py` `acae7034ad30`、`datasets/intent/intent_cases.jsonl` `887196a79466`。**允许变**：settings、run_service 的 error_code 写入路径、env 模板、docs、新增测试——改后实测写入回报 |
+| 不做清单 | 不改路由、不改 claims/存在性门禁、不改 `CONTRACT_VERSION`、不新增 `AgentEventType`；**不改 driver 的澄清映射与 provenance 记录**；**不得把 shadow 回放报告当作实时基线**；不新增依赖、不引入 Agent 框架；不建迁移（除非裁定授权）；不打 `dist/`；不得用「统一 UNKNOWN」掩盖缺失；**本卡不放量** |
+| 规格切片 | `docs/agent-runtime-selection.md` §12.4、§12.5；`ai_service/settings.py`；`feature_assistant/common/settings.py`；`feature_assistant/services/run_service.py` 的 `_settle_failure` / `diagnostics.error_code` 写入；`ai_service/runtime/policy.py` 的 `PolicyEngine.decide`（只读参考，不得改）；`ai_service/contracts/claims.py` 的 `_SERVICE_CLARIFICATIONS` 与 `ai_service/runtime/driver.py` 的 `_CLARIFY_MISSING_SUBJECT_*`（只读参考）；`discuss/20261209-intent-lookup-fix-and-shadow-followup.md` §5（预算核算）；`discuss/20261208-task-card-evidence-and-s8-verdict.md` §9（error_code 分布） |
 | 回滚 HEAD | 开工时记录实际 HEAD（仅记录）；配置变更可回滚，error_code 落库若涉及 schema 需先裁定 |
 
 ## 5. 白名单 / 黑名单 / 预算
@@ -130,13 +162,17 @@
 3. **门禁是脚本还是文档**（推荐 A）：
    - A（推荐）先落文档 + 现有指标核对表，脚本化留到有部署环境；理由：当前缺真实环境。
    - B 本卡即写脚本；缺数据源时无法验证。
+4. **预算推导是否要求「开关开启」实测**（推荐 A）：
+   - A（推荐）要求：开关开启后理解层 P95 约 1.0s 必须计入推导；无环境时按 shadow 实测值推导并记未验证。
+   - B 只按开关关闭情形推导；会低估接线后的真实成本。
 
 ## 7. 卡间交接（收口时必须给出）
 
 1. **新基线**：全量 `pytest -q` 末行、`ruff` 结果、不可改文件哈希、新增/修改文件哈希。
 2. **接口/契约变化**：新预算默认值、新增错误码枚举、error_code 写入路径变化、是否触碰 `CONTRACT_VERSION`（应为否）。
 3. **下一卡已存在的冲突或待裁定项**：UNKNOWN 占比补齐前后对比、门禁指标的数据来源是否齐备、
-   以及灰度放量是否已具备条件（**放量本身不在本卡范围**）。
+   **卡 E 的 T3 与 T4② 是否已闭环**（未闭环则放量条件不成立）、预算推导是否覆盖开关开启情形、
+   以及**放量本身不在本卡范围**。
 
 ## 8. 会话守则（违反即返工）
 
