@@ -15,7 +15,7 @@
 | [DESIGN.md](DESIGN.md) | 现行 | 总体设计 v3：分阶段范围、整体架构、飞书交互协议、功能流程、数据表、状态机、可观测规范（§13）、评测规范（§14）、参考实现、路线 |
 | [HANDOFF.md](HANDOFF.md) | 现行 | 交接：已定结论、待办、后续替换点、已知坑、关键文件索引 |
 | [PACKAGING.md](PACKAGING.md) | 现行 | 打包流程：前置检查、`build_deploy_zip.py` 用法、包内容/排除项、SHA256 与关键文件自检、部署覆盖与回滚、PG uid 70 / 端口绑定约束 |
-| [agent-runtime-selection.md](agent-runtime-selection.md) | 现行 | Agent 运行时选型规范：ReAct / Plan-and-Execute / 状态机 / 图框架 / Temporal 的判据与决策清单；本项目现状（自研 Phase FSM）与不选 ReAct 的理由；换框架的可观测触发条件 |
+| [agent-runtime-selection.md](agent-runtime-selection.md) | 现行（2026-12-09 已裁决） | Agent 运行时选型规范：ReAct / Plan-and-Execute / 状态机 / 图框架 / Temporal 的判据与决策清单；本项目现状（自研 Phase FSM）与不选 ReAct 的理由；换框架的可观测触发条件；**§12 架构裁决：理解层 LLM 结构化命令 + 确定性策略层，执行层不变，不引入 Agent 工具循环**（含业界对照、三个缺口与上线门禁） |
 | [EVAL_SYSTEM.md](EVAL_SYSTEM.md) | 设计待开发 | 接口驱动评测：内部评测端点（免工单绑定、抑制出站）、粘性多消息与历史继承、金标生成脚本、Recall@5/引用正确率/无依据率/P95、一键评测与阈值门禁 |
 | [OBSERVABILITY_FRONTEND.md](OBSERVABILITY_FRONTEND.md) | 设计待开发 | 前端两页：用户会话页与可观测流水线页（11 节点、状态与原因码）、pipeline 视图接口与指标统计 |
 | [MODEL_HARDENING.md](MODEL_HARDENING.md) | 设计待开发 | 同供应商模型 fallback、字符估算上下文预算、字段级 claim 检查与单位别名表 |
@@ -32,6 +32,8 @@
 | [20261203-agent-runtime-implementation-contract.md](../discuss/20261203-agent-runtime-implementation-contract.md) | 实施契约（已实现，含 §15.11 跨服务协议与 §15.11.9 消歧） | 定义 AgentRequest/AgentOutcome 等 Pydantic Schema、RunEvent/claims/citations/handoff_outbox Migration、finish_attempt 事务、EventSink/EventAck、at-most-once attempt 调度、HANDOFF 恢复、独立 AI-Service 端点/NDJSON/鉴权/超时与 Fake Tool Adapter 契约测试 |
 | [20261203-qoder-agent-runtime-implementation-contract-review.md](../discuss/20261203-qoder-agent-runtime-implementation-contract-review.md) | 历史评审（P0 已在后续整改中处理） | AgentRequest、同 attempt 重试、ReplyType 映射、终端事件、HANDOFF 事务、Tool 权限、answer/claim 关系 7 项；整改见 20261204 review-fixes/review2-fixes |
 | [20261204-qoder-feature-knowledge-rag-review.md](../review/20261204-qoder-feature-knowledge-rag-review.md) | Qoder 评审（P1-1/P1-2 已核对修正，P2 待办） | 特征口径 RAG 评审；原 P1-1 噪声 feature_ref 已修，P1-2 信任边界已补文档；P2 优化项与真实资料/完整端到端验收仍待处理，核对结论见主变更文档 |
+| [20261208-qoder-ai-service-architecture-review.md](../review/qoder/20261208-qoder-ai-service-architecture-review.md) | Qoder 评审（**部分过期**，已加更正注记） | ai-service 架构方向与功能缺口评审；架构方向结论已由 [agent-runtime-selection.md](agent-runtime-selection.md) §12 扩展；P0-1「`tools.py` 硬编码 `Coverage(complete=False)`」已被 coverage 三态归一化取代；多处行号已漂移，按符号名定位 |
+| [20261208-code-design-consistency-review.md](../review/20261208-code-design-consistency-review.md) | 评审（归档） | 代码↔设计一致性评审报告；结论与整改见对应 `discuss/` 变更记录 |
 | [20261205-qoder-union-identity-and-disambiguation-review.md](../review/20261205-qoder-union-identity-and-disambiguation-review.md) | Qoder 评审（P1/P2 已逐条核对并整改，4 项待决策） | union_id 身份 + 特征消歧/失败评测候选两功能评审：均代码有条件通过、生产验收 BLOCKED；事件入口 fail-open、绑定回调 TOCTOU、群会话越权注入、Driver 状态不确定、导出候选字段错配；评测闭环判定为「部分基础」。整改见 [20261205-qoder-review-remediation.md](../discuss/20261205-qoder-review-remediation.md) |
 | [20261203-agent-runtime-implementation-contract-review.md](../discuss/20261203-agent-runtime-implementation-contract-review.md) | 历史评审（问题已在后续版本整改） | run/attempt/seq 冲突、结果落库、claim-evidence 矩阵、citations 迁移、Tool 认证等当时缺口；当前状态以代码和 `AI_SERVICE.md` 为准 |
 | [20261203-agent-runtime-ai-service-review.md](../discuss/20261203-agent-runtime-ai-service-review.md) | 实现评审（归档，2026-12-03 工作区快照） | 独立 AI-Service 后的契约复核：确认 outbox 恢复、旧 finish 删除等修复；列出导入边界、授权/证据元数据、验收测试缺口及 finish/事件/租约一致性问题，结论为暂不可按 §15.9/§15.11.8 验收 |
@@ -50,6 +52,9 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261209-task-card-budget-and-rollout-gates.md](../discuss/20261209-task-card-budget-and-rollout-gates.md) | 任务卡 F（待执行，硬前置卡 E）：T1 按实测重设预算与超时（现状 P95 叠加 24.029s > 20s 预算）；T2 补齐 `error_code` 落库（当前 UNKNOWN 68.8%，灰度监控前提）；T3 落灰度门禁与告警线（shadow ≥4h/2% → A/B 5% → 100%，pass^k 判据）；不改路由 |
+| [20261209-task-card-understanding-routing.md](../discuss/20261209-task-card-understanding-routing.md) | 任务卡 E（待执行，硬前置卡 D）：理解层接线——规则快路径 → LLM 结构化理解 → 规则 fallback，由 `AGENT_UNDERSTAND_ROUTING_ENABLED`（默认 false）控制；开关关闭须逐字节等价、存在性高危 0、金标指标不劣于规则基线；不做灰度放量 |
+| [20261209-task-card-policy-layer-and-handoff.md](../discuss/20261209-task-card-policy-layer-and-handoff.md) | 任务卡 D（待执行）：新增确定性策略层 `ai_service/runtime/policy.py`（命令 → workflow 映射、风险分层、澄清与拒绝）、aspects 多标过滤（实测 40% → 目标 ≤20% 且召回不降）、handoff 提升为一等命令（当前 driver 无 HANDOFF 分支）；不改路由 |
 | [20261209-intent-lookup-fix-and-shadow-followup.md](../discuss/20261209-intent-lookup-fix-and-shadow-followup.md) | 任务卡 C 执行：修复「X 是哪个特征」由 existence 改判 lookup（总体报告 forbidden 2→0、lookup 缺失 2→0、存在性漏判 0/5）；B4 复跑 `existence_high_risk=0`；shadow 报告新增 aspects 精确率 0.6234 与多标 28/70（40%，超 20% 阈值，接路由前须收敛）；T3 三项缺环境未验证、20s 预算 24.029s 风险；T4 延后 |
 | [20261209-task-card-intent-lookup-fix-and-shadow-followup.md](../discuss/20261209-task-card-intent-lookup-fix-and-shadow-followup.md) | 任务卡 C（待执行）：T1 修规则把「X 是哪个特征」从 existence 改判 lookup（B4 门禁唯一阻塞项，金标已独立确认为规则缺陷）；T2 补 aspects 精确率与多标分布；T3 补端到端/限流/P95 无回归与 20s 预算余量；T4 并行小项（error_code 落库、A2 报告 CI+分层、扩窗 30 天）可延后；显式授权改 `intent.py` 的 lookup/existence 分支，禁止接路由 |
 | [20261208-task-card-b-understanding-shadow-implementation.md](../discuss/20261208-task-card-b-understanding-shadow-implementation.md) | 任务卡 B 实施：`ConversationUnderstanding` 契约与禁止内容校验、默认关闭的 LLM 理解 shadow（独立 3s/512 tokens、只写日志与指标）、主链路与 Session 结算隔离测试、A2 样本规则 vs LLM 对照；**存在性高危差异 2 条，下一卡门禁未通过** |

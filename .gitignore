@@ -26,7 +26,7 @@ debug.log
 # IDE / 本地截图 / 工具临时工作区
 .idea/
 .screenshots/
-qoder/
+/qoder/
 # Trae 上传附件缓存（MCP schema 快照，与项目无关）
 .trae/attachments/
 # 个人待办笔记（含真实回调密钥等生产凭据，禁止入库）
