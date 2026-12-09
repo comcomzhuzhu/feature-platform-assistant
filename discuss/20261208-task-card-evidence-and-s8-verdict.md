@@ -356,14 +356,25 @@ A1 需要真实模型网关；A2/A3 的总体样本需要生产只读权限或�
 - live 报告 `qoder/gateway-probe-live.json` 未归档入库。
 - 仍只验证了单工具串行两轮；并行工具调用、复杂 Pydantic schema 成功率、限流/超时/断连未验证。
 
-**仍阻塞**
+**A2 数据集已交付（2026-12-09）**
+
+- 标注脚本 `datasets/scripts/annotate_population_sample.py`（含 13 字段说明、枚举常量与校验；复核时改 `ANNOTATIONS` 表后重跑即可）。
+- 数据集 `datasets/intent/intent_cases_population.jsonl`（70 条，`origin=real_population`，**甲方已复核**）。
+- 首轮总体报告（临时路径 `qoder/tmp/population_probe.json`，**未归档**）：any_mismatch `33/70=0.4714`、task macro-F1 `0.59`；
+  `unsupported` 10 条**全部**被判 `knowledge_qa`；域外召回 `0/9`；应澄清未澄清 `10/12`；`definition` 召回 `0.61`；
+  `lookup` 召回 `0/2`；`feature_ref` P=1.0 / R=0.95；存在性 5 例零漏判，但 2 条「X 是哪个特征」被误标 `existence`。
+- 口径限制（必须随数字一起引用）：这是**该窗口 70 条普查 + LLM 预标注经甲方复核**的结果，
+  **不得**表述为「线上误判率」或「长期趋势」；窗口内 25/70 是 6 个问题的重复，另有 12 条问候、4 条噪声，
+  明显混入测试流量。`exclude_from_rate` 的 9 条当前**未**从报告中排除。
+
+**仍待办**
 
 | 项 | 缺什么 | 谁提供 |
 | --- | --- | --- |
-| A0a / A0b 产物**归档** | 把两个 `qoder/` 产物落到 `datasets/expected/` 与 `datasets/intent/` | 执行会话（无需外部输入） |
-| A2 总体误判率 | 70 条全量**人工标注**（`origin=real_population`，id 不与既有 71 条重复，脱敏边界见 `annotation_guide.md`） | 标注人力 |
+| A0a 产物归档 | `qoder/last_outcome_distribution.json` → `datasets/expected/last_outcome_distribution.json` | 执行会话（无需外部输入） |
+| A2 报告达标 | `eval_intent_confusion.py` 不产出 95% 置信区间、不按结果类型/过采样分层、不排除 `exclude_from_rate` 的 9 条 | 需扩展脚本 + 测试 |
 | A3 总体口径 | 依赖 `error_code` 落库补齐（当前 68.8% UNKNOWN） | 需另开白名单变更 |
-| A4b | 依赖 A2 | A2 完成后即可判定 |
+| A4b | 可给「该窗口普查」口径的判定；**不得**声称「长期高于阈值」 | 甲方裁定阈值与观察窗口 |
 | A1 usage 缺口 | `gateway_probe.py` CLI 输出 usage | 需另开白名单变更 |
 
 **A2' 不需要生产连接、不需要样本**（只用已提交的 216 行种子 + 纯本地分类器），已完成，不要因为「没有生产数据」而重复停手。

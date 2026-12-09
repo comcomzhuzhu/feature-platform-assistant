@@ -39,7 +39,7 @@ cd d:\pyproject\dewu-feature-platform-assistant
 
 | 参数 | 默认 | 说明 |
 | --- | --- | --- |
-| `--name` | `feature-assistant-deploy-20261208` | 顶层目录名 / zip 名（不含 `.zip`） |
+| `--name` | `feature-assistant-deploy-20261209` | 顶层目录名 / zip 名（不含 `.zip`） |
 | `--version` | `feature_assistant/__init__.py` 的 `__version__` | 包版本，写入 `DEPLOY.md` 与校验 |
 | `--kb-root` | `<项目父目录>\knowledge_base` | knowledge_base 仓库根目录 |
 | `--output` | `dist` | 输出目录 |
@@ -50,8 +50,8 @@ cd d:\pyproject\dewu-feature-platform-assistant
 ## 5. 产物
 
 ```text
-dist/feature-assistant-deploy-20261208.zip
-dist/feature-assistant-deploy-20261208.zip.sha256
+dist/feature-assistant-deploy-20261209.zip
+dist/feature-assistant-deploy-20261209.zip.sha256
 ```
 
 - 只复制源码/脚本/配置模板并计算 SHA256；
@@ -88,14 +88,14 @@ dist/feature-assistant-deploy-20261208.zip.sha256
 1）核对 SHA256：
 
 ```powershell
-Get-FileHash dist\feature-assistant-deploy-20261208.zip -Algorithm SHA256
-Get-Content dist\feature-assistant-deploy-20261208.zip.sha256
+Get-FileHash dist\feature-assistant-deploy-20261209.zip -Algorithm SHA256
+Get-Content dist\feature-assistant-deploy-20261209.zip.sha256
 ```
 
 2）抽查关键文件（端口绑定与 PG 归属修复必须在包内）：
 
 ```powershell
-.\.venv\Scripts\python.exe -c "import zipfile; z=zipfile.ZipFile(r'dist\feature-assistant-deploy-20261208.zip'); c=z.read('feature-assistant-deploy-20261208/docker-compose.yml').decode(); d=z.read('feature-assistant-deploy-20261208/deploy.sh').decode(); print('ports 127.0.0.1:8000:8000:', '127.0.0.1:8000:8000' in c); print('compose project:', 'name: feature-assistant' in c); print('pg chown 70:', 'chown -R 70:70' in d)"
+.\.venv\Scripts\python.exe -c "import zipfile; z=zipfile.ZipFile(r'dist\feature-assistant-deploy-20261209.zip'); c=z.read('feature-assistant-deploy-20261209/docker-compose.yml').decode(); d=z.read('feature-assistant-deploy-20261209/deploy.sh').decode(); print('ports 127.0.0.1:8000:8000:', '127.0.0.1:8000:8000' in c); print('compose project:', 'name: feature-assistant' in c); print('pg chown 70:', 'chown -R 70:70' in d)"
 ```
 
 期望三行都是 `True`。
@@ -103,7 +103,7 @@ Get-Content dist\feature-assistant-deploy-20261208.zip.sha256
 3）确认包内没有真实密钥：
 
 ```powershell
-.\.venv\Scripts\python.exe -c "import zipfile; z=zipfile.ZipFile(r'dist\feature-assistant-deploy-20261208.zip'); print([n for n in z.namelist() if n.endswith('/.env.production') or n.endswith('/.env')])"
+.\.venv\Scripts\python.exe -c "import zipfile; z=zipfile.ZipFile(r'dist\feature-assistant-deploy-20261209.zip'); print([n for n in z.namelist() if n.endswith('/.env.production') or n.endswith('/.env')])"
 ```
 
 期望输出空列表。
@@ -114,14 +114,14 @@ Get-Content dist\feature-assistant-deploy-20261208.zip.sha256
 
 ```bash
 cd /root
-unzip -o feature-assistant-deploy-20261208.zip
+unzip -o feature-assistant-deploy-20261209.zip
 
 # 方案 A（推荐）：覆盖到原部署目录，保留已有 .env.production 与 nginx/运维习惯
-cp -a feature-assistant-deploy-20261208/. feature-assistant-deploy-20261207/
+cp -a feature-assistant-deploy-20261209/. feature-assistant-deploy-20261207/
 cd feature-assistant-deploy-20261207
 
 # 方案 B：使用新目录
-# cd feature-assistant-deploy-20261208
+# cd feature-assistant-deploy-20261209
 # cp ../feature-assistant-deploy-20261207/.env.production .
 
 bash deploy.sh

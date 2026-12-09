@@ -140,12 +140,12 @@ python -m ai_service.main
 
 ### 4.2 Docker 部署
 
-推荐使用平铺版全链路包 `dist/feature-assistant-deploy-20261208.zip`（已含 app、AI-Service、
+推荐使用平铺版全链路包 `dist/feature-assistant-deploy-20261209.zip`（已含 app、AI-Service、
 RAG 最小源码、`deploy.sh` 与 `DEPLOY.md`）：
 
 ```bash
-unzip feature-assistant-deploy-20261208.zip
-cd feature-assistant-deploy-20261208
+unzip feature-assistant-deploy-20261209.zip
+cd feature-assistant-deploy-20261209
 cp .env.production.example .env.production   # 修改密码、内部 token、外部 RAG 地址
 bash deploy.sh                               # 默认 external：只构建 app/ai-service
 ```
@@ -154,8 +154,8 @@ bash deploy.sh                               # 默认 external：只构建 app/a
 
 ```bash
 cd /root
-unzip -o feature-assistant-deploy-20261208.zip
-cd feature-assistant-deploy-20261208
+unzip -o feature-assistant-deploy-20261209.zip
+cd feature-assistant-deploy-20261209
 export ENV_FILE=.env.production
 bash deploy.sh
 ```
@@ -171,7 +171,7 @@ bash deploy.sh
 ```
 
 重新打包：`.\.venv\Scripts\python.exe deploy\build_deploy_zip.py`
-（开发机读取同级 `knowledge_base`，产物为 `dist/feature-assistant-deploy-20261208.zip`）。
+（开发机读取同级 `knowledge_base`，产物为 `dist/feature-assistant-deploy-20261209.zip`）。
 本轮候选包 SHA256：`f7e85a76305c14b00f948d4e7982f83b88f85be4c0b714289763dd0222946e5e`；
 zip 不含真实 env，部署前仍需按实际环境填写密钥与目录配置。
 

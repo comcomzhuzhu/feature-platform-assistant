@@ -9,8 +9,8 @@ r"""生成平铺版全链路部署 zip（解压后直接 bash deploy.sh）。
 默认读取同级 ``D:\pyproject\knowledge_base`` 的最小特征检索源码，输出：
 
 ```text
-dist/feature-assistant-deploy-20261208.zip
-dist/feature-assistant-deploy-20261208.zip.sha256
+dist/feature-assistant-deploy-20261209.zip
+dist/feature-assistant-deploy-20261209.zip.sha256
 ```
 
 打包只复制源码/脚本/配置模板并计算 SHA256，不构建镜像、不连接 Milvus、不部署。
@@ -62,6 +62,8 @@ DATASET_FILES = (
     "scripts/check_retrieval.py",
     "scripts/import_features.py",
     "scripts/build_dataset.py",
+    "scripts/aggregate_production_outcomes.py",
+    "scripts/sample_production_turns.py",
 )
 RAG_DEPLOY_FILES = (
     "knowledge_base/Dockerfile",
@@ -151,7 +153,7 @@ def build() -> Path:
     )
     parser.add_argument(
         "--name",
-        default="feature-assistant-deploy-20261208",
+        default="feature-assistant-deploy-20261209",
         help="解压后的顶层目录名/zip 名（不含 .zip）",
     )
     parser.add_argument("--output", default="dist", help="输出目录，默认 dist")
