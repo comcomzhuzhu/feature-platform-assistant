@@ -117,6 +117,41 @@ async def test_successful_model_call_records_calls_seconds_and_tokens() -> None:
     )
 
 
+async def test_version_claim_is_normalized_to_evidence_version() -> None:
+    ai_metrics.reset()
+    payload = {
+        "claims": [
+            {
+                "claim_id": "c1",
+                "kind": "VERSION",
+                "text": "资料版本为 v1，当前有效",
+                "evidence_ids": ["ev1"],
+            }
+        ],
+        "closing": None,
+    }
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "model": "test-model-from-response",
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": json.dumps(payload),
+                        }
+                    }
+                ],
+            },
+        )
+
+    draft, _ = await _build(_builder(handler))
+    assert draft is not None
+    assert draft.claims[0].text == "资料版本为 v1"
+
+
 async def test_failed_model_call_records_error_result() -> None:
     ai_metrics.reset()
 

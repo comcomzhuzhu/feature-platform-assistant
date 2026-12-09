@@ -1,13 +1,15 @@
 """LLM 结构化理解 shadow：只记录，不参与路由，不改变线上答案。
 
-本模块是任务卡 B 的 B1/B2 实现：
+本模块提供结构化理解契约与 OpenAI 兼容实现：
 
 - ``ConversationUnderstanding`` 是服务端枚举/有界字段的结构化理解结果；
 - ``UnderstandingShadow`` 调用一次 OpenAI 兼容 Chat Completions，独立短超时；
 - 任何失败（超时/HTTP/JSON/schema/禁止内容）都返回 fallback，由调用方保留规则结果；
-- 结果只写结构化日志与指标，不进入 ``AgentOutcome``/claims/citations/diagnostics。
+- shadow 模式只写结构化日志与指标；routing 模式由 driver 读取 understanding，
+  但 workflow、claims 与最终答案仍由确定性 policy/claims 层决定。
 
-默认关闭（``AGENT_UNDERSTAND_SHADOW_ENABLED=false``），关闭时不发起任何额外调用。
+默认关闭（``AGENT_UNDERSTAND_SHADOW_ENABLED`` / ``AGENT_UNDERSTAND_ROUTING_ENABLED``），
+关闭时不发起任何额外调用。
 """
 
 from __future__ import annotations
@@ -102,6 +104,41 @@ def _reject_forbidden(value: str | None, field_name: str) -> str | None:
     return value
 
 
+# 明确的定义类措辞；与显式数值查询措辞互斥时以数值查询为准。
+_DEFINITION_CUES = ("了解", "含义", "是什么", "什么意思", "介绍", "口径", "定义")
+_VALUE_QUERY_CUES = (
+    "查一下",
+    "查询",
+    "统计",
+    "是多少",
+    "数值",
+    "给我看",
+    "拉数",
+    "跑数",
+)
+
+
+def _normalize_understanding(
+    understanding: ConversationUnderstanding, question: str
+) -> ConversationUnderstanding:
+    """修正 LLM 把定义类问题误判为 business_query 的已知形态。
+
+    ``business_query`` 会在策略层被直接拒绝（BUSINESS_QUERY_DISABLED），
+    因此只在“有定义措辞且没有显式数值查询措辞”时改回 feature_consultation；
+    真实数值查询保持 business_query。该纠偏是确定性的，不依赖模型重试。
+    """
+    if understanding.task_intent is not TaskIntent.BUSINESS_QUERY:
+        return understanding
+    lowered = question.lower()
+    if any(cue in lowered for cue in _VALUE_QUERY_CUES):
+        return understanding
+    if any(cue in lowered for cue in _DEFINITION_CUES):
+        return understanding.model_copy(
+            update={"task_intent": TaskIntent.FEATURE_CONSULTATION}
+        )
+    return understanding
+
+
 class FeatureMention(ContractModel):
     """一次特征提及；模型可以给出候选名称，但不得给存在性结论。"""
 
@@ -116,7 +153,7 @@ class FeatureMention(ContractModel):
 
 
 class ConversationUnderstanding(ContractModel):
-    """服务端枚举/有界字段的结构化理解结果；只供 shadow 对照。"""
+    """服务端枚举/有界字段的结构化理解结果；供 shadow 对照与可选 LLM 路由。"""
 
     task_intent: TaskIntent
     aspects: list[Aspect] = Field(default_factory=list, max_length=16)
@@ -262,6 +299,7 @@ class UnderstandingShadow:
             try:
                 decoded = json.loads(self._strip_fence(content))
                 understanding = ConversationUnderstanding.model_validate(decoded)
+                understanding = _normalize_understanding(understanding, question)
             except json.JSONDecodeError:
                 return self._fallback(
                     ShadowFallbackReason.INVALID_JSON,
@@ -354,6 +392,9 @@ class UnderstandingShadow:
             "clarification_reason（missing_subject/multiple_names/mixed_aspects/"
             "ambiguous_ref/other 或 null）、"
             "confidence（0 到 1）、provenance=fixed 'llm'。"
+            "用户说“了解/含义/是什么/介绍/口径”并提到特征或指标时，"
+            "task_intent 必须是 feature_consultation；"
+            "只有明确查询数值/统计结果（如“查一下…是多少”）才用 business_query。"
             "不得输出工具名、workflow 名、URL、SQL、权限码，也不得断言特征存在或不存在。"
         )
         context = "\n".join(f"历史：{item}" for item in history[:3])

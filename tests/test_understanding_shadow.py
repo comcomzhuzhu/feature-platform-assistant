@@ -17,6 +17,7 @@ from ai_service.contracts.agent import (
     PrincipalContext,
     ReplyType,
     RequestScope,
+    TaskIntent,
 )
 from ai_service.contracts.claims import render_outcome
 from ai_service.runtime.driver import AgentDriver
@@ -94,6 +95,58 @@ def _shadow(handler) -> tuple[UnderstandingShadow, httpx.AsyncClient]:
         client=client,
     )
     return shadow, client
+
+
+async def test_business_query_with_definition_cue_is_normalized() -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": _success_content(
+                                task_intent="business_query"
+                            )
+                        }
+                    }
+                ]
+            },
+        )
+
+    shadow, client = _shadow(handler)
+    try:
+        result = await shadow.understand("我想了解下近7天退款金额")
+    finally:
+        await client.aclose()
+    assert result.understanding is not None
+    assert result.understanding.task_intent is TaskIntent.FEATURE_CONSULTATION
+
+
+async def test_explicit_value_query_keeps_business_query() -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": _success_content(
+                                task_intent="business_query"
+                            )
+                        }
+                    }
+                ]
+            },
+        )
+
+    shadow, client = _shadow(handler)
+    try:
+        result = await shadow.understand("帮我查一下近7天退款金额是多少")
+    finally:
+        await client.aclose()
+    assert result.understanding is not None
+    assert result.understanding.task_intent is TaskIntent.BUSINESS_QUERY
 
 
 async def test_shadow_success_records_metrics_and_usage() -> None:

@@ -18,6 +18,7 @@ from pydantic import ValidationError
 from ai_service import metrics
 from ai_service.contracts.agent import (
     AgentRequest,
+    AnswerClaim,
     AnswerDraft,
     ClaimKind,
     Evidence,
@@ -46,6 +47,33 @@ _ALLOWED_KINDS = {
 _FENCE_PATTERN = re.compile(
     r"\A\s*```(?:json)?\s*(.*?)\s*```\s*\Z", re.IGNORECASE | re.DOTALL
 )
+
+
+def _normalize_version_claims(
+    draft: AnswerDraft, evidence: list[Evidence]
+) -> AnswerDraft:
+    """把 VERSION claim 归一为绑定证据的 source_version。
+
+    ClaimVerifier 会拒绝任何超出证据 source_version 的版本文本；模型即使
+    在 prompt 约束下仍可能补“当前/最新/有效”等词。这里只做证据内归一，
+    不改变其它 claim，也不放宽校验器。
+    """
+    evidence_by_id = {item.evidence_id: item for item in evidence}
+    claims: list[AnswerClaim] = []
+    for claim in draft.claims:
+        if claim.kind is ClaimKind.VERSION:
+            versions: list[str] = []
+            for evidence_id in claim.evidence_ids:
+                item = evidence_by_id.get(evidence_id)
+                version = (item.source_version or "").strip() if item else ""
+                if version and version not in versions:
+                    versions.append(version)
+            if versions:
+                claim = claim.model_copy(
+                    update={"text": "资料版本为 " + "、".join(versions)}
+                )
+        claims.append(claim)
+    return draft.model_copy(update={"claims": claims})
 
 
 class OpenAICompatibleStructuredDraftBuilder(DraftBuilder):
@@ -271,7 +299,8 @@ class OpenAICompatibleStructuredDraftBuilder(DraftBuilder):
             "不要判断特征是否存在或不存在。"
             "claim_id 必须唯一，例如 c1。text 只写可由所引证据支持的事实，不写 URL、来源 ID、"
             "文档名、[S#]、引用编号或隐藏思维链。"
-            "VERSION claim 只能写‘资料版本为 <evidence.source_version>’，不得推断当前线上版本。"
+            "VERSION claim 只能写‘资料版本为 <evidence.source_version>’，"
+            "不得添加当前/最新/有效/更新等词，不得推断或写入证据外版本。"
             "closing 必须为 null。"
             "只输出一个严格 JSON 对象，格式为 "
             '{"claims":[{"claim_id":"c1","kind":"DEFINITION","text":"...",'
@@ -402,7 +431,8 @@ class OpenAICompatibleStructuredDraftBuilder(DraftBuilder):
             if any(not isinstance(item, str) or not item for item in evidence_ids):
                 raise ValueError("evidence_id 必须是非空字符串")
             # 不在这里拒绝未知 ID：保留给 Driver 的既有一次 repair 和 ClaimVerifier。
-        return AnswerDraft.model_validate(payload)
+        draft = AnswerDraft.model_validate(payload)
+        return _normalize_version_claims(draft, evidence)
 
     @staticmethod
     def _http_error(status_code: int) -> DraftBuildError:
