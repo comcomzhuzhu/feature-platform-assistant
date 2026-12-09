@@ -104,6 +104,14 @@ def compose_cmd(*args):
     return COMPOSE + list(args)
 
 
+def safe_cmd(args):
+    """可选命令：缺失时返回说明，不中断预检。"""
+    try:
+        return run_cmd(args).stdout.strip()
+    except Exception as exc:  # noqa: BLE001
+        return "unavailable: %s" % exc
+
+
 def psql_json(sql):
     """执行只读 SQL；SQL 必须返回一行 JSON（json_agg）。"""
     cmd = compose_cmd(
@@ -183,7 +191,7 @@ def wait_health(retries=30):
 def preflight():
     token = env_value("INTERNAL_SERVICE_TOKEN")
     info = {
-        "git_head": run_cmd(["git", "log", "-1", "--oneline"]).stdout.strip(),
+        "git_head": safe_cmd(["git", "log", "-1", "--oneline"]),
         "compose_ps": run_cmd(compose_cmd("ps")).stdout.strip(),
         "code_has_retry_code": run_cmd(
             compose_cmd(
