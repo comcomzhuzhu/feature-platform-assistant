@@ -50,6 +50,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261208-task-card-b-understanding-shadow-implementation.md](../discuss/20261208-task-card-b-understanding-shadow-implementation.md) | 任务卡 B 实施：`ConversationUnderstanding` 契约与禁止内容校验、默认关闭的 LLM 理解 shadow（独立 3s/512 tokens、只写日志与指标）、主链路与 Session 结算隔离测试、A2 样本规则 vs LLM 对照；**存在性高危差异 2 条，下一卡门禁未通过** |
 | [20261208-task-card-a-population-sampling-and-robustness.md](../discuss/20261208-task-card-a-population-sampling-and-robustness.md) | 任务卡 A 收口：A0a 只读总体聚合脚本（生产报告未生成）、A0b 总体抽样脚本+标注指南、A2 总体样本未完成、A2' 改写一致性 0.8476/兜底率 0.2083/LLM 分歧 0.775、A3 失败条件构成比与 `NO_OUTCOME`、A4a 条件 2–5 不满足与 A4b 证据不足 |
 | [20261208-task-card-a-evidence-verdict.md](../discuss/20261208-task-card-a-evidence-verdict.md) | 任务卡 A 执行记录：真实网关 `deepseek-chat` 两轮 tool calling 通过（含 usage）；A2 真实样本缺失未完成；L3+金标 E2E 有限归因（19 个未解决：INTENT 8/NO_EVIDENCE 1/COVERAGE 1/OTHER 9）；§8 条件 1 证据不足、2–5 不满足；含哈希与卡 B 交接 |
 | [20261208-task-card-understanding-shadow.md](../discuss/20261208-task-card-understanding-shadow.md) | 任务卡 B（待执行）：LLM 理解 shadow 竖切——新增 `ConversationUnderstanding` 契约与默认关闭的旁路理解调用，只记录不参与路由；不改规则分类器/claims/workflow；含禁止项、指标维度、事件契约三条裁定项与卡间交接 |

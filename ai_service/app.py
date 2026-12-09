@@ -32,6 +32,7 @@ from ai_service.runtime.driver import (
 )
 from ai_service.runtime.model_builder import OpenAICompatibleStructuredDraftBuilder
 from ai_service.runtime.tools import build_default_tool_registry
+from ai_service.runtime.understanding import UnderstandingShadow
 from ai_service.retrieval import HttpRagRetrieval
 from ai_service.settings import (
     AIServiceSettings,
@@ -116,6 +117,11 @@ def build_driver(
         retrieval = HttpRagRetrieval.from_settings(settings, client=clients.rag)
     if clients is not None and settings.agent_query_feature_enabled:
         catalog = HttpCatalogClient.from_settings(settings, client=clients.catalog)
+    shadow = None
+    if settings.agent_understand_shadow_enabled:
+        shadow = UnderstandingShadow.from_settings(
+            settings, client=clients.model if clients else None
+        )
     return AgentDriver(
         settings,
         tools=build_default_tool_registry(
@@ -124,6 +130,7 @@ def build_driver(
         draft_builder=build_draft_builder(
             settings, client=clients.model if clients else None
         ),
+        understanding_shadow=shadow,
     )
 
 

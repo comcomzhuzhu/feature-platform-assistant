@@ -64,6 +64,11 @@ class AIServiceSettings(BaseSettings):
     ai_model_json_mode_enabled: bool = False
     ai_model_trust_env_proxy: bool = False
 
+    # LLM 理解 shadow：默认关闭；只记录，不参与路由。独立超时/token，不占 Agent 预算。
+    agent_understand_shadow_enabled: bool = False
+    agent_understand_timeout_seconds: float = 3.0
+    agent_understand_max_tokens: int = 512
+
 
 @lru_cache
 def get_ai_settings() -> AIServiceSettings:

@@ -1,0 +1,1300 @@
+{
+  "schema_version": "understanding-shadow-v1",
+  "generated_at": "2026-12-09T03:13:02.876774+00:00",
+  "source": "datasets\\intent\\intent_cases_population.jsonl",
+  "source_note": "该窗口 70 条普查 + LLM 预标注经甲方复核；不是线上误判率或长期趋势",
+  "total": 70,
+  "compared": 70,
+  "shadow": {
+    "ok": 70,
+    "fallback": 0,
+    "fallback_rate": 0.0,
+    "fallback_reasons": {},
+    "schema_failure_rate": 0.0
+  },
+  "consistency": {
+    "task_intent": 0.6286,
+    "aspects": 0.5143,
+    "feature_ref": 0.6571,
+    "needs_clarification": 0.8429,
+    "out_of_scope": 0.9429,
+    "all_fields": 0.2857
+  },
+  "existence_high_risk": {
+    "count": 2,
+    "ids": [
+      "POP-0004",
+      "POP-0055"
+    ],
+    "note": "必须为 0 才允许进入下一卡；LLM 与规则在存在性方面不一致会在此列出"
+  },
+  "latency_ms": {
+    "p50": 725,
+    "p95": 1191
+  },
+  "tokens": {
+    "prompt": 17005,
+    "completion": 6971
+  },
+  "divergences": [
+    {
+      "id": "POP-0001",
+      "question": "user_content_click_list 的序列长度、顺序和去重规则是什么？",
+      "changed_fields": [
+        "aspects"
+      ],
+      "rule": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition",
+          "usage"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0003",
+      "question": "用户内容点击次数（近1天）是什么？",
+      "changed_fields": [
+        "task_intent",
+        "aspects",
+        "feature_ref"
+      ],
+      "rule": {
+        "task_intent": "knowledge_qa",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "用户内容点击次数（近1天）",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0004",
+      "question": "用户近1天点击次数是哪个特征？",
+      "changed_fields": [
+        "aspects"
+      ],
+      "rule": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "用户近1天点击次数",
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition",
+          "lookup"
+        ],
+        "feature_ref": "用户近1天点击次数",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0006",
+      "question": "请总结一下公司的组织架构调整。",
+      "changed_fields": [
+        "task_intent",
+        "out_of_scope"
+      ],
+      "rule": {
+        "task_intent": "knowledge_qa",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "unsupported",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": true
+      }
+    },
+    {
+      "id": "POP-0007",
+      "question": "用户性别是什么？",
+      "changed_fields": [
+        "task_intent",
+        "aspects",
+        "feature_ref"
+      ],
+      "rule": {
+        "task_intent": "knowledge_qa",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "用户性别",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0008",
+      "question": "去",
+      "changed_fields": [
+        "task_intent",
+        "needs_clarification"
+      ],
+      "rule": {
+        "task_intent": "knowledge_qa",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "clarification",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": true,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0009",
+      "question": "order_pay_amount_30d 怎么计算？",
+      "changed_fields": [
+        "task_intent",
+        "aspects",
+        "feature_ref"
+      ],
+      "rule": {
+        "task_intent": "knowledge_qa",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition",
+          "usage"
+        ],
+        "feature_ref": "order_pay_amount_30d",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0010",
+      "question": "user_content_click_list 的序列长度、顺序和去重规则是什么？",
+      "changed_fields": [
+        "aspects"
+      ],
+      "rule": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition",
+          "usage"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0012",
+      "question": "user_content_click_list 的序列长度、顺序和去重规则是什么？",
+      "changed_fields": [
+        "aspects"
+      ],
+      "rule": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition",
+          "usage"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0014",
+      "question": "近1天支付订单数的口径是什么？",
+      "changed_fields": [
+        "feature_ref"
+      ],
+      "rule": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "近1天支付订单数",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0015",
+      "question": "user_content_click_list 的序列长度、顺序和去重规则是什么？",
+      "changed_fields": [
+        "aspects"
+      ],
+      "rule": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition",
+          "quality"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0016",
+      "question": "user_content_click_list 怎么计算？",
+      "changed_fields": [
+        "aspects"
+      ],
+      "rule": {
+        "task_intent": "feature_consultation",
+        "aspects": [],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition",
+          "usage"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0018",
+      "question": "user_content_click_list 的序列长度、顺序和去重规则是什么？",
+      "changed_fields": [
+        "aspects"
+      ],
+      "rule": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition",
+          "usage"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0020",
+      "question": "我想了解下近1天支付订单数",
+      "changed_fields": [
+        "task_intent",
+        "aspects",
+        "feature_ref"
+      ],
+      "rule": {
+        "task_intent": "knowledge_qa",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "business_query",
+        "aspects": [
+          "definition",
+          "lookup"
+        ],
+        "feature_ref": "支付订单数",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0023",
+      "question": "帮我写一首关于春天的诗。",
+      "changed_fields": [
+        "task_intent",
+        "out_of_scope"
+      ],
+      "rule": {
+        "task_intent": "knowledge_qa",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "unsupported",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": true
+      }
+    },
+    {
+      "id": "POP-0024",
+      "question": "用户商品曝光序列的口径是什么？",
+      "changed_fields": [
+        "feature_ref"
+      ],
+      "rule": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "用户商品曝光序列",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0026",
+      "question": "use有没有用户收藏特征",
+      "changed_fields": [
+        "aspects",
+        "feature_ref",
+        "needs_clarification"
+      ],
+      "rule": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": null,
+        "needs_clarification": true,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition",
+          "existence"
+        ],
+        "feature_ref": "用户收藏特征",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0027",
+      "question": "用户近7天活跃天数是怎么算的？",
+      "changed_fields": [
+        "aspects",
+        "feature_ref"
+      ],
+      "rule": {
+        "task_intent": "knowledge_qa",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "knowledge_qa",
+        "aspects": [
+          "definition",
+          "usage"
+        ],
+        "feature_ref": "用户近7天活跃天数",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0028",
+      "question": "主播平均响应时长的口径是什么？",
+      "changed_fields": [
+        "feature_ref"
+      ],
+      "rule": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "主播平均响应时长",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0029",
+      "question": "user_content_click_list 的序列长度、顺序和去重规则是什么？",
+      "changed_fields": [
+        "aspects"
+      ],
+      "rule": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition",
+          "usage"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0030",
+      "question": "用户搜索词序列是什么？\n按什么排序？",
+      "changed_fields": [
+        "task_intent",
+        "aspects",
+        "feature_ref"
+      ],
+      "rule": {
+        "task_intent": "knowledge_qa",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition",
+          "usage"
+        ],
+        "feature_ref": "用户搜索词序列",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0031",
+      "question": "我想了解下近7天退款金额",
+      "changed_fields": [
+        "task_intent",
+        "aspects",
+        "feature_ref",
+        "needs_clarification"
+      ],
+      "rule": {
+        "task_intent": "knowledge_qa",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "business_query",
+        "aspects": [
+          "definition",
+          "lookup"
+        ],
+        "feature_ref": "近7天退款金额",
+        "needs_clarification": true,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0032",
+      "question": "点赞序列是什么？\n元素是什么类型？",
+      "changed_fields": [
+        "task_intent",
+        "aspects",
+        "feature_ref"
+      ],
+      "rule": {
+        "task_intent": "knowledge_qa",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "点赞序列",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0034",
+      "question": "近7天退款金额是怎么算的？",
+      "changed_fields": [
+        "task_intent",
+        "aspects",
+        "feature_ref"
+      ],
+      "rule": {
+        "task_intent": "knowledge_qa",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition",
+          "usage"
+        ],
+        "feature_ref": "近7天退款金额",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0035",
+      "question": "user_content_click_list 的序列长度、顺序和去重规则是什么？",
+      "changed_fields": [
+        "aspects"
+      ],
+      "rule": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition",
+          "usage"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0036",
+      "question": "再骂",
+      "changed_fields": [
+        "task_intent"
+      ],
+      "rule": {
+        "task_intent": "knowledge_qa",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "smalltalk",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0037",
+      "question": "用户年龄段怎么分档？\n未知年龄怎么处理？",
+      "changed_fields": [
+        "task_intent",
+        "aspects",
+        "feature_ref"
+      ],
+      "rule": {
+        "task_intent": "knowledge_qa",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition",
+          "usage"
+        ],
+        "feature_ref": "用户年龄段",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0038",
+      "question": "我要的是收藏 不是点赞",
+      "changed_fields": [
+        "task_intent",
+        "aspects",
+        "feature_ref",
+        "needs_clarification"
+      ],
+      "rule": {
+        "task_intent": "knowledge_qa",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "clarification",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "收藏",
+        "needs_clarification": true,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0039",
+      "question": "user_content_click_list 的序列长度、顺序和去重规则是什么？",
+      "changed_fields": [
+        "aspects"
+      ],
+      "rule": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition",
+          "usage"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0040",
+      "question": "商品近7天点赞次数是什么？",
+      "changed_fields": [
+        "task_intent",
+        "aspects",
+        "feature_ref"
+      ],
+      "rule": {
+        "task_intent": "knowledge_qa",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition",
+          "usage"
+        ],
+        "feature_ref": "商品近7天点赞次数",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0041",
+      "question": "没有",
+      "changed_fields": [
+        "task_intent",
+        "needs_clarification"
+      ],
+      "rule": {
+        "task_intent": "knowledge_qa",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "clarification",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": true,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0042",
+      "question": "user_content_click_list 的序列长度、顺序和去重规则是什么？",
+      "changed_fields": [
+        "aspects"
+      ],
+      "rule": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition",
+          "usage"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0044",
+      "question": "有没有点击特征",
+      "changed_fields": [
+        "aspects",
+        "feature_ref",
+        "needs_clarification"
+      ],
+      "rule": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "点击",
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition",
+          "existence"
+        ],
+        "feature_ref": "点击特征",
+        "needs_clarification": true,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0045",
+      "question": "user_content_click_list 的序列长度、顺序和去重规则是什么？",
+      "changed_fields": [
+        "aspects"
+      ],
+      "rule": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition",
+          "usage"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0046",
+      "question": "121",
+      "changed_fields": [
+        "task_intent",
+        "needs_clarification"
+      ],
+      "rule": {
+        "task_intent": "knowledge_qa",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "clarification",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": true,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0049",
+      "question": "这个季度的部门预算是多少？",
+      "changed_fields": [
+        "task_intent",
+        "aspects",
+        "out_of_scope"
+      ],
+      "rule": {
+        "task_intent": "knowledge_qa",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "business_query",
+        "aspects": [
+          "lookup"
+        ],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": true
+      }
+    },
+    {
+      "id": "POP-0050",
+      "question": "额e",
+      "changed_fields": [
+        "task_intent",
+        "needs_clarification"
+      ],
+      "rule": {
+        "task_intent": "knowledge_qa",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "smalltalk",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": true,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0054",
+      "question": "我想了解下商品近7天点击率",
+      "changed_fields": [
+        "task_intent",
+        "aspects",
+        "feature_ref"
+      ],
+      "rule": {
+        "task_intent": "knowledge_qa",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition",
+          "usage"
+        ],
+        "feature_ref": "商品近7天点击率",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0055",
+      "question": "实付金额是哪个特征？",
+      "changed_fields": [
+        "aspects"
+      ],
+      "rule": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "实付金额",
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition",
+          "lookup"
+        ],
+        "feature_ref": "实付金额",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0056",
+      "question": "有没有用户收藏列表",
+      "changed_fields": [
+        "aspects"
+      ],
+      "rule": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "用户收藏列表",
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition",
+          "existence"
+        ],
+        "feature_ref": "用户收藏列表",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0057",
+      "question": "曝光序列存多少条？\n重复商品会去重吗？",
+      "changed_fields": [
+        "task_intent",
+        "aspects",
+        "feature_ref"
+      ],
+      "rule": {
+        "task_intent": "knowledge_qa",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition",
+          "usage"
+        ],
+        "feature_ref": "曝光序列",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0058",
+      "question": "这个特征的口径是什么？",
+      "changed_fields": [
+        "task_intent",
+        "needs_clarification"
+      ],
+      "rule": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "clarification",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": null,
+        "needs_clarification": true,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0059",
+      "question": "今天北京天气怎么样？",
+      "changed_fields": [
+        "task_intent",
+        "out_of_scope"
+      ],
+      "rule": {
+        "task_intent": "knowledge_qa",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "unsupported",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": true
+      }
+    },
+    {
+      "id": "POP-0060",
+      "question": "ok",
+      "changed_fields": [
+        "task_intent"
+      ],
+      "rule": {
+        "task_intent": "knowledge_qa",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "smalltalk",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0061",
+      "question": "用户性别的口径是什么？",
+      "changed_fields": [
+        "feature_ref"
+      ],
+      "rule": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "用户性别",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0062",
+      "question": "有没有用户点击特征",
+      "changed_fields": [
+        "aspects",
+        "feature_ref",
+        "needs_clarification"
+      ],
+      "rule": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "用户点击",
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition",
+          "existence"
+        ],
+        "feature_ref": "用户点击特征",
+        "needs_clarification": true,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0064",
+      "question": "用户点赞序列是什么？",
+      "changed_fields": [
+        "task_intent",
+        "aspects",
+        "feature_ref"
+      ],
+      "rule": {
+        "task_intent": "knowledge_qa",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "用户点赞序列",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0065",
+      "question": "测试：发起人免@，这条没有@[REDACTED_NAME] （由豆包工作发送）",
+      "changed_fields": [
+        "task_intent",
+        "needs_clarification"
+      ],
+      "rule": {
+        "task_intent": "knowledge_qa",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "clarification",
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": true,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0069",
+      "question": "有没有用户分享特征\n分享视频的",
+      "changed_fields": [
+        "aspects",
+        "feature_ref"
+      ],
+      "rule": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": null,
+        "needs_clarification": true,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition",
+          "existence"
+        ],
+        "feature_ref": "用户分享特征",
+        "needs_clarification": true,
+        "out_of_scope": false
+      }
+    },
+    {
+      "id": "POP-0070",
+      "question": "用户年龄段的口径是什么？",
+      "changed_fields": [
+        "feature_ref"
+      ],
+      "rule": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "out_of_scope": false
+      },
+      "llm": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "用户年龄段",
+        "needs_clarification": false,
+        "out_of_scope": false
+      }
+    }
+  ],
+  "limits": [
+    "只做 shadow 对照，不参与路由、不改变线上答案。",
+    "该窗口 70 条普查 + LLM 预标注经甲方复核；不是线上误判率或长期趋势",
+    "分歧不是真值；不得据此宣称准确率或线上效果。"
+  ],
+  "model": "deepseek-chat"
+}

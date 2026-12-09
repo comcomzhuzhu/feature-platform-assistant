@@ -279,6 +279,15 @@ feature_ref、澄清、域外和存在性高危漏判；R1–R18 绕过陈述句
 
 不接受未声明字段、伪造 evidence id 或自由 URL/引用标记。
 
+**LLM 理解 shadow（默认关闭）**：`AGENT_UNDERSTAND_SHADOW_ENABLED=false` 时不发起任何额外调用；
+开启后由 `ai_service/runtime/understanding.py` 在规则分类后同步调用一次有界
+`ConversationUnderstanding`（独立 3 秒超时、`max_tokens=512`，不占 Agent 预算）。
+结果只写结构化日志与指标，**不进入** `AgentOutcome`、`AnswerDraft`、claims、citations、
+renderer 或 Session 落库 diagnostics；失败原因固定为 `TIMEOUT` / `HTTP_ERROR` /
+`INVALID_JSON` / `SCHEMA_INVALID` / `FORBIDDEN_CONTENT`，保留规则结果且不影响主链路。
+指标为 `understanding_shadow_calls`、`understanding_shadow_seconds`、
+`understanding_shadow_tokens`，仅使用已登记维度（`model` / `result` / `direction`）。
+
 ### 7.2 校验要点
 
 - 事实回答必须有 draft 和至少一个 claim；
@@ -419,6 +428,9 @@ Authorization: Bearer <INTERNAL_SERVICE_TOKEN>
 | `CATALOG_BASE_URL/CATALOG_READ_TOKEN` | 启用目录时必填；快照版本由 coverage 返回 |
 | `MODEL_BASE_URL/MODEL_NAME/MODEL_API_KEY` | 必需的 OpenAI 兼容模型配置 |
 | `AI_MODEL_TIMEOUT_SECONDS` | 15 |
+| `AGENT_UNDERSTAND_SHADOW_ENABLED` | false；只记录规则 vs LLM 理解差异，不参与路由 |
+| `AGENT_UNDERSTAND_TIMEOUT_SECONDS` | 3；shadow 独立超时，不占 Agent 预算 |
+| `AGENT_UNDERSTAND_MAX_TOKENS` | 512；shadow 单次输出上限 |
 | `LOG_LEVEL` | INFO；app 与 AI-Service 共用 |
 
 Session 侧还配置 `AI_SERVICE_URL`、AI HTTP 超时、默认 permission codes 和

@@ -55,6 +55,7 @@ from ai_service.runtime.tools import (
     ToolRegistry,
     build_default_tool_registry,
 )
+from ai_service.runtime.understanding import UnderstandingShadow
 from ai_service.runtime.workflows import WorkflowId, WorkflowRegistry, build_default_registry
 from ai_service.settings import AIServiceSettings, get_ai_settings
 from ai_service.telemetry import (
@@ -163,12 +164,14 @@ class AgentDriver:
         workflows: WorkflowRegistry | None = None,
         tools: ToolRegistry | None = None,
         draft_builder: DraftBuilder | None = None,
+        understanding_shadow: UnderstandingShadow | None = None,
     ) -> None:
         self._settings = settings or get_ai_settings()
         self._classifier = classifier or RuleBasedIntentClassifier()
         self._workflows = workflows or build_default_registry(self._settings)
         self._tools = tools or build_default_tool_registry(self._settings)
         self._executor = ToolExecutor(self._tools)
+        self._understanding_shadow = understanding_shadow
         if draft_builder is None:
             from ai_service.runtime.model_builder import (
                 OpenAICompatibleStructuredDraftBuilder,
@@ -287,6 +290,7 @@ class AgentDriver:
             intent.confidence,
             intent.needs_clarification,
         )
+        await self._run_understanding_shadow(request)
         await self._change_phase(state, sink, Phase.UNDERSTAND, "RECEIVED")
 
         invalid = validate_compatibility(intent)
@@ -1799,6 +1803,20 @@ class AgentDriver:
             await sink.emit(event)
         except Exception as exc:  # noqa: BLE001
             raise EventSinkFailure(f"事件持久化失败：{exc}") from exc
+
+    async def _run_understanding_shadow(self, request) -> None:
+        """旁路执行一次理解 shadow；失败只记录，不影响路由与预算。"""
+        if self._understanding_shadow is None:
+            return
+        try:
+            result = await self._understanding_shadow.understand(
+                request.question, [item.content for item in request.history]
+            )
+            self._understanding_shadow.record(
+                result, run_id=request.run_id, turn_id=request.turn_id
+            )
+        except Exception:  # noqa: BLE001 - shadow 永不打断主链路
+            logger.warning("understanding_shadow_failed run=%s", request.run_id)
 
     async def _check_cancelled(
         self, state: _RunState, cancellation: CancellationChecker | None
