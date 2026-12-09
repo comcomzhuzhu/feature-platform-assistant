@@ -151,12 +151,23 @@ def http_json(method, path, payload=None, token=None, timeout=DEFAULT_TIMEOUT):
         )
 
 
-def fetch_metrics(token):
-    request = urllib.request.Request(
-        METRICS_URL, headers={"Authorization": "Bearer " + token}
-    )
-    with urllib.request.urlopen(request, timeout=DEFAULT_TIMEOUT) as response:
-        return response.read().decode("utf-8")
+def fetch_metrics(token, retries=15):
+    last_error = None
+    for _ in range(retries):
+        request = urllib.request.Request(
+            METRICS_URL, headers={"Authorization": "Bearer " + token}
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=DEFAULT_TIMEOUT) as response:
+                return response.read().decode("utf-8")
+        except urllib.error.HTTPError as exc:
+            if exc.code in (401, 403):
+                raise RuntimeError("/metrics 鉴权失败：HTTP %s" % exc.code)
+            last_error = exc
+        except Exception as exc:  # noqa: BLE001
+            last_error = exc
+        time.sleep(2)
+    raise RuntimeError("/metrics 不可达：%s" % last_error)
 
 
 def parse_rfc3339(value):
@@ -176,16 +187,24 @@ def app_started_at():
     return parse_rfc3339(raw).strftime("%Y-%m-%d %H:%M:%S")
 
 
-def wait_health(retries=30):
+def wait_url(url, retries=30, timeout=2):
     for _ in range(retries):
         try:
-            with urllib.request.urlopen(BASE_URL + "/healthz", timeout=2) as response:
+            with urllib.request.urlopen(url, timeout=timeout) as response:
                 if response.status == 200:
                     return
         except Exception:  # noqa: BLE001
             pass
         time.sleep(2)
-    _fail("app /healthz 在等待窗口内未就绪")
+    _fail("%s 在等待窗口内未就绪" % url)
+
+
+def wait_health(retries=30):
+    wait_url(BASE_URL + "/healthz", retries=retries)
+
+
+def wait_ai_health(retries=60):
+    wait_url("http://127.0.0.1:8100/healthz", retries=retries)
 
 
 def preflight():
@@ -479,6 +498,7 @@ def set_switch(value, yes):
     print("switch %s: %s -> %s，重启 app/ai-service" % (SWITCH_KEY, old, value))
     run_cmd(compose_cmd("up", "-d", "app", "ai-service"))
     wait_health()
+    wait_ai_health()
     actual = run_cmd(
         compose_cmd(
             "exec",
@@ -651,8 +671,20 @@ def run_t4():
     return summarize_metrics(fetch_metrics(token))
 
 
+def safe_run(label, func):
+    """单步失败只记录，不中断整轮；报告里保留错误原因。"""
+    try:
+        return func()
+    except Exception as exc:  # noqa: BLE001
+        print("%s 失败：%s" % (label, exc))
+        return {"error": str(exc)}
+
+
 def build_gate(preflight_info, t1_compare, t2_result, t3_result, t4_result, t5_result):
     blockers = []
+    for label, result in (("T2", t2_result), ("T3", t3_result), ("T4", t4_result)):
+        if result and result.get("error"):
+            blockers.append("%s 失败：%s" % (label, result["error"]))
     if t1_compare is None:
         blockers.append("T1 未完成 off/on 比对")
     elif t1_compare.get("existence_violations"):
@@ -691,6 +723,50 @@ def write_summary(summary):
     return str(path)
 
 
+def latest_report(label):
+    files = sorted(REPORT_DIR.glob("deployment_verify_%s_*.json" % label))
+    if not files:
+        _fail("找不到 %s 报告，请先跑 all 或 eval --label %s" % (label, label))
+    return json.loads(files[-1].read_text(encoding="utf-8"))
+
+
+def run_post(args):
+    """复用已有 off/on 报告，补跑 T4/T2/T3 与门禁；不再切换开关。"""
+    if not args.eval_ok:
+        _fail("post 会创建 handoff 评测会话，必须显式 --eval-ok")
+    off_report = latest_report("off")
+    on_report = latest_report("on")
+    compare = compare_reports(off_report, on_report)
+    t5_result = {
+        "restored": env_value(SWITCH_KEY).lower() == "false",
+        "source": "previous all run",
+    }
+    t4_result = safe_run("t4", run_t4)
+    t2_result = safe_run("t2", run_t2)
+    deploy_time = args.deploy_time or app_started_at()
+    t3_result = safe_run("t3", lambda: run_t3(deploy_time))
+    gate = build_gate({}, compare, t2_result, t3_result, t4_result, t5_result)
+    summary = {
+        "generated_at": datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S"),
+        "preflight": {"mode": "post", "deploy_time": deploy_time},
+        "t1": {
+            "off": off_report.get("summary"),
+            "on": on_report.get("summary"),
+            "compare": compare,
+        },
+        "t2": t2_result,
+        "t3": t3_result,
+        "t4": t4_result,
+        "t5": t5_result,
+        "gate": gate,
+    }
+    path = write_summary(summary)
+    print("summary:", path)
+    print("S1 ready:", gate["s1_ready"])
+    for blocker in gate["blockers"]:
+        print(" -", blocker)
+
+
 def run_all(args):
     if not args.eval_ok:
         _fail("all 会创建评测会话，必须显式 --eval-ok")
@@ -721,9 +797,9 @@ def run_all(args):
             }
     else:
         print("未加 --apply-config --yes：跳过 T1 ON 与 T5 回滚")
-    t4_result = run_t4()
-    t2_result = run_t2()
-    t3_result = run_t3(deploy_time)
+    t4_result = safe_run("t4", run_t4)
+    t2_result = safe_run("t2", run_t2)
+    t3_result = safe_run("t3", lambda: run_t3(deploy_time))
     gate = build_gate(info, compare, t2_result, t3_result, t4_result, t5_result)
     summary = {
         "generated_at": datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S"),
@@ -809,6 +885,9 @@ def main():
     t3_parser = sub.add_parser("t3")
     t3_parser.add_argument("--deploy-time")
     sub.add_parser("t4")
+    post_parser = sub.add_parser("post")
+    post_parser.add_argument("--eval-ok", action="store_true")
+    post_parser.add_argument("--deploy-time")
     switch_parser = sub.add_parser("switch")
     switch_parser.add_argument("--on", action="store_true")
     switch_parser.add_argument("--off", action="store_true")
@@ -848,6 +927,8 @@ def main():
         print(json.dumps(run_t3(args.deploy_time), ensure_ascii=False, indent=2))
     elif args.command == "t4":
         print(json.dumps(run_t4(), ensure_ascii=False, indent=2))
+    elif args.command == "post":
+        run_post(args)
     elif args.command == "switch":
         if not args.on and not args.off:
             _fail("switch 需要 --on 或 --off")
