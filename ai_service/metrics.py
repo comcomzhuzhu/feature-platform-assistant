@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 UNKNOWN = "unknown"
 
@@ -26,6 +26,32 @@ _RESULT_VALUES = frozenset({"ok", "error"})
 _DIRECTION_VALUES = frozenset({"input", "output"})
 _MAX_LABEL_VALUE_LENGTH = 64
 
+# 只给需要分位数的耗时指标加 bucket，避免无谓放大导出体积。
+# 路由指标按 provenance 动态命名（understanding_routing_<provenance>_seconds）。
+HISTOGRAM_METRICS = frozenset({"model_call_seconds", "understanding_shadow_seconds"})
+HISTOGRAM_ROUTING_PREFIX = "understanding_routing_"
+HISTOGRAM_BUCKETS = (
+    0.05,
+    0.1,
+    0.25,
+    0.5,
+    1.0,
+    2.0,
+    3.0,
+    5.0,
+    8.0,
+    12.0,
+    20.0,
+    30.0,
+)
+
+def _is_histogram_metric(name: str) -> bool:
+    """模型/理解层耗时（含按 provenance 命名的路由耗时）需要 bucket。"""
+    return name in HISTOGRAM_METRICS or (
+        name.startswith(HISTOGRAM_ROUTING_PREFIX) and name.endswith("_seconds")
+    )
+
+
 _SeriesKey = tuple[str, tuple[tuple[str, str], ...]]
 
 _counters: Counter[_SeriesKey] = Counter()
@@ -35,6 +61,8 @@ _counters: Counter[_SeriesKey] = Counter()
 class _Timing:
     count: int = 0
     total: float = 0.0
+    # 累计计数：buckets[i] 表示 <= HISTOGRAM_BUCKETS[i] 的样本数。
+    buckets: list[int] = field(default_factory=list)
 
 
 _timings: dict[_SeriesKey, _Timing] = {}
@@ -75,14 +103,27 @@ def incr(name: str, value: int = 1, **labels: object) -> None:
 
 
 def observe(name: str, value: float, **labels: object) -> None:
-    """记录一次耗时/数值样本（耗时统一用秒）。"""
-    key = (_normalize_name(name), _normalize_labels(labels))
+    """记录一次耗时/数值样本（耗时统一用秒）。
+
+    ``HISTOGRAM_METRICS`` 中的指标同时累加累计 bucket；其余指标保持
+    count/sum 的 summary 语义。
+    """
+    normalized = _normalize_name(name)
+    key = (normalized, _normalize_labels(labels))
     timing = _timings.get(key)
     if timing is None:
-        _timings[key] = _Timing(count=1, total=value)
-        return
+        timing = _Timing()
+        if _is_histogram_metric(normalized):
+            timing.buckets = [0] * len(HISTOGRAM_BUCKETS)
+        _timings[key] = timing
     timing.count += 1
     timing.total += value
+    if _is_histogram_metric(normalized):
+        if not timing.buckets:
+            timing.buckets = [0] * len(HISTOGRAM_BUCKETS)
+        for index, bound in enumerate(HISTOGRAM_BUCKETS):
+            if value <= bound:
+                timing.buckets[index] += 1
 
 
 def reset() -> None:
@@ -110,7 +151,9 @@ def render_prometheus() -> str:
     """把进程内计数与数值样本渲染为 Prometheus text exposition format。
 
     计数导出为 ``<name>_total``（counter）；数值样本导出为 ``<name>_count`` 与
-    ``<name>_sum``（summary）。无样本时返回空串。
+    ``<name>_sum``。``HISTOGRAM_METRICS`` 中的指标额外导出 ``<name>_bucket``
+    （含 ``le="+Inf"``），``# TYPE`` 为 histogram；其余仍是 summary。
+    无样本时返回空串。
     """
     lines: list[str] = []
     for name in sorted({key[0] for key in _counters}):
@@ -120,12 +163,42 @@ def render_prometheus() -> str:
             if metric_name == name:
                 lines.append(f"{name}_total{_render_labels(label_items)} {value}")
     for name in sorted({key[0] for key in _timings}):
+        is_histogram = _is_histogram_metric(name)
         lines.append(f"# HELP {name} 进程内数值汇总 {name}")
-        lines.append(f"# TYPE {name} summary")
+        lines.append(f"# TYPE {name} {'histogram' if is_histogram else 'summary'}")
         for (metric_name, label_items), timing in sorted(_timings.items()):
             if metric_name != name:
                 continue
             labels = _render_labels(label_items)
+            if is_histogram:
+                for bound, count in zip(HISTOGRAM_BUCKETS, timing.buckets):
+                    bucket_labels = _render_labels(
+                        tuple(sorted((*label_items, ("le", f"{bound:g}"))))
+                    )
+                    lines.append(f"{name}_bucket{bucket_labels} {count}")
+                inf_labels = _render_labels(
+                    tuple(sorted((*label_items, ("le", "+Inf"))))
+                )
+                lines.append(f"{name}_bucket{inf_labels} {timing.count}")
             lines.append(f"{name}_count{labels} {timing.count}")
             lines.append(f"{name}_sum{labels} {timing.total:.6f}")
     return "\n".join(lines) + "\n" if lines else ""
+
+
+def histogram_p95(name: str, **labels: object) -> float | None:
+    """按累计 bucket 估算 P95 上界。
+
+    返回第一个累计样本数达到 ``0.95 * count`` 的 bucket 上界；没有样本、
+    非 histogram 指标或 P95 超过最大有限 bucket 时返回 ``None``。
+    该值是桶上界，不是插值精确分位数；精确 P95 仍以时序库
+    ``histogram_quantile`` 为准。
+    """
+    key = (_normalize_name(name), _normalize_labels(labels))
+    timing = _timings.get(key)
+    if timing is None or not timing.buckets or timing.count == 0:
+        return None
+    target = 0.95 * timing.count
+    for bound, count in zip(HISTOGRAM_BUCKETS, timing.buckets):
+        if count >= target:
+            return bound
+    return None

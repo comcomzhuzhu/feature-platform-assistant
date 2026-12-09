@@ -382,6 +382,7 @@ class AgentDriver:
             policy_decision = self._policy.decide(
                 intent=intent,
                 question=request.question,
+                catalog_available=self._catalog_available(),
                 clarification_failures=(
                     self._clarification_failures(request) if routing_enabled else 0
                 ),
@@ -1950,6 +1951,7 @@ class AgentDriver:
             decision = self._policy.decide(
                 intent=rule_intent,
                 question=request.question,
+                catalog_available=self._catalog_available(),
                 clarification_failures=self._clarification_failures(request),
             )
             self._record_routing("rule_fastpath", None, None)
@@ -1973,6 +1975,7 @@ class AgentDriver:
             decision = self._policy.decide(
                 intent=rule_intent,
                 question=request.question,
+                catalog_available=self._catalog_available(),
                 clarification_failures=self._clarification_failures(request),
             )
             self._record_routing("rule_fallback", result, reason)
@@ -1989,6 +1992,7 @@ class AgentDriver:
         decision = self._policy.decide(
             understanding=result.understanding,
             question=request.question,
+            catalog_available=self._catalog_available(),
             clarification_failures=self._clarification_failures(request),
         )
         intent = self._intent_from_understanding(result.understanding, decision)
@@ -2037,6 +2041,20 @@ class AgentDriver:
             return True
         lowered = request.question.lower()
         return any(hint in lowered for hint in _EXPLICIT_ROUTING_COMMANDS)
+
+    def _catalog_available(self) -> bool:
+        """配置/装配级目录可用性，不做运行时硬失败探测。
+
+        满足其一即可：开关开启且配置了目录地址；或已注册且启用的
+        ``query_feature`` 工具（测试注入与显式装配场景）。
+        """
+        if getattr(self._settings, "agent_query_feature_enabled", False) and getattr(
+            self._settings, "catalog_base_url", None
+        ):
+            return True
+        tools = getattr(self, "_tools", None)
+        tool = tools.get("query_feature") if tools is not None else None
+        return bool(tool is not None and tool.spec.enabled)
 
     @staticmethod
     def _clarification_failures(request: AgentRequest) -> int:

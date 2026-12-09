@@ -46,7 +46,7 @@ CLARIFY_MIXED_ASPECTS = (
 
 # 服务端固定 handoff 原因；只由确定性规则触发。
 HANDOFF_EXPLICIT = "用户显式请求人工介入。"
-HANDOFF_UNAVAILABLE = "高风险问题在目录与知识库均不可用时转人工。"
+HANDOFF_UNAVAILABLE = "高风险问题在特征目录不可用时转人工。"
 HANDOFF_CLARIFY_FAILED = "连续澄清失败后转人工。"
 
 
@@ -185,8 +185,8 @@ class PolicyEngine:
         ``understanding`` 与 ``intent`` 必须且只能提供一个；同时提供或都不提供
         属于调用方错误，抛 ``ValueError``。``question`` 用于 usage 接入语义与
         显式转人工判定；不参与 workflow 选择。``catalog_available`` /
-        ``retrieval_available`` / ``clarification_failures`` 供卡 E 在失败点
-        传入运行时信号；当前 driver 只使用显式转人工规则。
+        ``clarification_failures`` 供调用方传入配置级信号；``retrieval_available``
+        保留以兼容既有调用方，裁定 A 后不再作为 ② 的必要条件。
         """
         if (understanding is None) == (intent is None):
             raise ValueError("必须且只能提供 understanding 或 intent 之一")
@@ -195,7 +195,6 @@ class PolicyEngine:
                 intent,
                 question,
                 catalog_available=catalog_available,
-                retrieval_available=retrieval_available,
                 clarification_failures=clarification_failures,
             )
         assert understanding is not None
@@ -203,7 +202,6 @@ class PolicyEngine:
             understanding,
             question,
             catalog_available=catalog_available,
-            retrieval_available=retrieval_available,
             clarification_failures=clarification_failures,
         )
 
@@ -215,7 +213,6 @@ class PolicyEngine:
         question: str,
         *,
         catalog_available: bool,
-        retrieval_available: bool,
         clarification_failures: int,
     ) -> PolicyDecision:
         aspects = _unique(intent.aspects)
@@ -245,7 +242,6 @@ class PolicyEngine:
             question,
             risk,
             catalog_available=catalog_available,
-            retrieval_available=retrieval_available,
             clarification_failures=clarification_failures,
         )
         return PolicyDecision(
@@ -266,7 +262,6 @@ class PolicyEngine:
         question: str,
         *,
         catalog_available: bool,
-        retrieval_available: bool,
         clarification_failures: int,
     ) -> PolicyDecision:
         aspects = _unique(understanding.aspects)
@@ -293,7 +288,6 @@ class PolicyEngine:
             question,
             risk,
             catalog_available=catalog_available,
-            retrieval_available=retrieval_available,
             clarification_failures=clarification_failures,
         )
         return PolicyDecision(
@@ -428,13 +422,12 @@ def _handoff_reason(
     risk: RiskTier,
     *,
     catalog_available: bool,
-    retrieval_available: bool,
     clarification_failures: int,
 ) -> str | None:
     lowered = question.lower()
     if any(hint in lowered for hint in _EXPLICIT_HANDOFF_HINTS):
         return HANDOFF_EXPLICIT
-    if risk is RiskTier.HIGH and not catalog_available and not retrieval_available:
+    if risk is RiskTier.HIGH and not catalog_available:
         return HANDOFF_UNAVAILABLE
     if clarification_failures >= 2:
         return HANDOFF_CLARIFY_FAILED

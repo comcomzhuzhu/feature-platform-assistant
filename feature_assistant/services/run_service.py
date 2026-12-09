@@ -28,6 +28,7 @@ from feature_assistant.common.utils import new_id, utcnow
 from feature_assistant.models.enums import (
     ChannelType,
     ConversationStatus,
+    FailureCode,
     KnowledgeSourceType,
     MessageDirection,
     MessageStatus,
@@ -306,7 +307,7 @@ class RunService:
                 # 终态取消：补齐可归因的 error_code，保留既有 diagnostics 键。
                 run.diagnostics = {
                     **(run.diagnostics or {}),
-                    "error_code": "LEASE_EXPIRED",
+                    "error_code": FailureCode.LEASE_EXPIRED.value,
                     "cancel_reason": "TURN_TERMINAL",
                 }
                 run.status = RunStatus.CANCELLED.value
@@ -321,15 +322,21 @@ class RunService:
 
             will_retry = run.attempt_no < self._settings.max_attempts
             if will_retry:
+                # 重试中的 attempt 也要可归因，但不改变既有重试行为。
+                run.diagnostics = {
+                    **(run.diagnostics or {}),
+                    "error_code": FailureCode.LEASE_EXPIRED_RETRYING.value,
+                    "cancel_reason": "RETRY_SCHEDULED",
+                }
                 await self._create_run(
                     turn.id, attempt_no=run.attempt_no + 1, available_at=now
                 )
                 turn.status = TurnStatus.QUEUED.value
             else:
-                # 重试耗尽：租约过期进入失败层归因；重试中的 attempt 保持既有公开行为。
+                # 重试耗尽：租约过期进入失败层归因。
                 run.diagnostics = {
                     **(run.diagnostics or {}),
-                    "error_code": "LEASE_EXPIRED",
+                    "error_code": FailureCode.LEASE_EXPIRED.value,
                 }
                 turn.status = TurnStatus.FAILED.value
                 metrics.incr(
@@ -348,13 +355,18 @@ class RunService:
                         summary=f"AI 执行超时：{question[:120]}",
                     )
             turn.updated_at = now
+            error_code = (
+                FailureCode.LEASE_EXPIRED_RETRYING.value
+                if will_retry
+                else FailureCode.LEASE_EXPIRED.value
+            )
             await RunEventService(self._session).append_session_event(
                 turn_id=run.turn_id,
                 run_id=run.id,
                 attempt_no=run.attempt_no,
                 event_type="RUN_FAILED",
                 payload={
-                    "error_code": "LEASE_EXPIRED",
+                    "error_code": error_code,
                     "attempt_no": run.attempt_no,
                     "will_retry": will_retry,
                 },
@@ -686,7 +698,7 @@ class RunService:
         # 取消不是失败，但需要可归因的稳定码；具体原因保留在 cancel_reason。
         run.diagnostics = {
             **(run.diagnostics or {}),
-            "error_code": "RUN_CANCELLED",
+            "error_code": FailureCode.RUN_CANCELLED.value,
             "cancel_reason": reason_code,
         }
         await RunEventService(self._session).append_session_event(

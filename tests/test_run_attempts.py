@@ -98,7 +98,7 @@ async def test_lease_expiry_creates_new_attempt(
     turn = await _get_turn(client, asked["turn_id"])
     assert turn["status"] == "QUEUED"
     assert [run["status"] for run in turn["runs"]] == ["EXPIRED", "QUEUED"]
-    assert turn["runs"][0]["last_error"] == "lease expired"
+    assert turn["runs"][0]["last_error"] == "LEASE_EXPIRED_RETRYING"
 
     async with SessionFactory() as session:
         events = (
@@ -107,7 +107,7 @@ async def test_lease_expiry_creates_new_attempt(
             )
         ).all()
     assert events[-1].event_type == "RUN_FAILED"
-    assert events[-1].payload["error_code"] == "LEASE_EXPIRED"
+    assert events[-1].payload["error_code"] == "LEASE_EXPIRED_RETRYING"
     assert events[-1].payload["will_retry"] is True
 
     second_claim = await claim()

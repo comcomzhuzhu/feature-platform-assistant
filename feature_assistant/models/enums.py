@@ -73,6 +73,14 @@ class RunStatus(StrEnum):
     EXPIRED = "EXPIRED"        # 租约过期（worker 崩溃）
 
 
+class FailureCode(StrEnum):
+    """``Run.diagnostics.error_code`` 的稳定取值；只增不改既有语义。"""
+
+    LEASE_EXPIRED = "LEASE_EXPIRED"
+    LEASE_EXPIRED_RETRYING = "LEASE_EXPIRED_RETRYING"
+    RUN_CANCELLED = "RUN_CANCELLED"
+
+
 class TicketStatus(StrEnum):
     OPEN = "OPEN"
     IN_PROGRESS = "IN_PROGRESS"

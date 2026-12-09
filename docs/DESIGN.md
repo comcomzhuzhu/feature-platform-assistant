@@ -821,7 +821,7 @@ CSAT 时机、两段式超时与转人工桥接的源码级依据见
 | 信号 | 载体 | 回答的问题 | 保留期 | 禁止 |
 | --- | --- | --- | --- | --- |
 | 事件 | `run_events` 表 | 单次 run 内部发生了什么、哪条校验拦截、修复是否成功 | 与 run 同生命周期 | 高频遥测、完整 prompt/响应正文 |
-| 指标 | 进程内聚合 → 可选 Prometheus 抓取（`GET /metrics`） | 计数、成功率、总耗时/平均值与退化趋势；当前无 histogram 分位数 | 部署 Prometheus 后可跨重启；否则仅进程内 | 携带用户/会话标识 |
+| 指标 | 进程内聚合 → 可选 Prometheus 抓取（`GET /metrics`） | 计数、成功率、总耗时/平均值与退化趋势；AI-Service 模型/理解层已有 histogram，Session 侧仍无分位数 | 部署 Prometheus 后可跨重启；否则仅进程内 | 携带用户/会话标识 |
 | 日志 | 受控标准输出 / 内部日志平台 | 上下文、运维 ID 与异常栈 | 短期、限制访问 | token、密钥、完整问题/prompt/证据正文；公开导出仍脱敏 |
 
 硬约束：**能在指标里回答的问题不要写事件；能在事件里回答的问题不要写日志。**
@@ -921,7 +921,9 @@ reset() -> None
 导出契约（两侧一致）：
 
 1. 计数器 `<name>` → `<name>_total`（`# TYPE ... counter`）；
-   数值样本 `<name>` → `<name>_count` + `<name>_sum`（`# TYPE ... summary`）。
+   数值样本 `<name>` → `<name>_count` + `<name>_sum`；summary 指标 `# TYPE ... summary`，
+   `model_call_seconds` / `understanding_shadow_seconds` / `understanding_routing_<provenance>_seconds`
+   额外导出 `<name>_bucket{le="..."}`（含 `le="+Inf"`），`# TYPE ... histogram`。
 2. **不导出** min/max 与派生比率：比率必须由原始计数器在时序库侧重算，避免两处口径。
 3. 标签值转义 `\` / `"` / 换行；无维度时不输出空花括号；无样本时返回空串。
 4. 响应类型 `text/plain; version=0.0.4; charset=utf-8`。
@@ -932,13 +934,23 @@ AI-Service 侧指标（`ai_service/metrics.py`，不依赖 Session 侧任何模�
 | 指标 | 类型 | 维度 |
 | --- | --- | --- |
 | `model_calls` | counter | `model` + `prompt_version` + `result`（`ok` / `error`） |
-| `model_call_seconds` | summary | 同上 |
+| `model_call_seconds` | histogram | 同上 |
 | `model_tokens` | counter | `model` + `prompt_version` + `direction`（`input` / `output`） |
+| `understanding_shadow_calls` / `understanding_shadow_seconds` | counter / histogram | `model` + `result` |
+| `understanding_shadow_tokens` | counter | `model` + `direction` |
+| `understanding_routing_<provenance>_calls` / `_seconds` | counter / histogram | `result` |
+| `understanding_routing_<provenance>_tokens` | counter | `direction` |
 
 - 埋点在 `OpenAICompatibleStructuredDraftBuilder.build_with_metadata`；无证据不调用也不记指标；
   失败路径只记录后原样抛出，不改变错误码与调用语义。
 - token 仅在 usage 存在时记录，缺失不写 0。
 - RAG 检索与权威目录调用仍只有事件，无指标（待补）。
+- 分位数与成本口径：
+  - P95：Prometheus `histogram_quantile(0.95, sum by (le) (rate(model_call_seconds_bucket[5m])))`；
+    本地可用 `ai_service.metrics.histogram_p95(name, **labels)`（返回桶上界，非插值精确值）。
+  - 按 run 成本：同窗口 `sum(rate(model_tokens_total[5m]))` 与
+    `sum(rate(understanding_routing_*_tokens[5m]))` 分别除以 Session 侧结算 run 数
+    （`runs_succeeded_total + runs_failed_total`）；不把 `run_id` 作为标签。
 
 部署：可选叠加层 `docker-compose.prometheus.yml` + `deploy/prometheus/prometheus.yml`，
 默认 `docker-compose.yml` 不变；详见
@@ -1001,8 +1013,8 @@ pass^k 口径：固定评测集重复 k=3 次，要求 3 次均满足判定；�
 | DEGRADED 率 | 相对基线突增即告警 | `runs.outcome_type='DEGRADED' / 非 NULL outcome`（A0a 聚合） | 可查 |
 | 追问率 | 相对基线 | A0a `follow_up.rate`（30 分钟窗口，`turns`/`messages`） | 可查 |
 | 澄清率 | 相对基线 | `runs.outcome_type='CLARIFY' / 非 NULL outcome` | 可查 |
-| 理解层 P95 | 相对 shadow P95 1029ms | 当前 `/metrics` 只有 `understanding_routing_*_seconds` 的 count/sum，无分位数；P95 需从结构化路由日志或后续 histogram 导出 | **未验证**（无分位数） |
-| 成本 | ≤2x 基线 | `/metrics` `model_tokens`、`understanding_routing_*_tokens`（input/output）；按 run 成本需日志聚合 | **未验证**（无分 run 成本） |
+| 理解层 P95 | 相对 shadow P95 1029ms | `model_call_seconds` / `understanding_shadow_seconds` / `understanding_routing_<provenance>_seconds` histogram；`histogram_quantile(0.95, ...)` 或 `metrics.histogram_p95` | **可查**（需部署后抓取） |
+| 成本 | ≤2x 基线 | `model_tokens_total`、`understanding_*_tokens_total`；按 run 用同窗口 token 总量 ÷ Session 结算 run 数 | **可查**（窗口级比值，非单 run 标签） |
 
 #### 13.7.3 error_code 口径
 
@@ -1018,8 +1030,10 @@ pass^k 口径：固定评测集重复 k=3 次，要求 3 次均满足判定；�
   （RAG_TIMEOUT 1 / VERSION_TEXT_MISMATCH 2）；失败层 UNKNOWN `0/3=0%`。样本小且无
   EXPIRED/CANCELLED，`LEASE_EXPIRED` 生产路径未观察，仍以单测为准，不得当作长期比率。
 - 任务卡 F 已在 `RunService.expire_stale_runs` / `_cancel_active_run` 写
-  `LEASE_EXPIRED` / `RUN_CANCELLED` + `cancel_reason`；重试中的过期 attempt 与
-  `conversation_service` 批量取消仍是残余无码来源。
+  `LEASE_EXPIRED` / `RUN_CANCELLED` + `cancel_reason`；任务卡 G 补齐残余两处：
+  重试中过期写 `LEASE_EXPIRED_RETRYING` + `cancel_reason=RETRY_SCHEDULED`，
+  `conversation_service` 批量取消 QUEUED run 写 `RUN_CANCELLED` +
+  `cancel_reason=TURN_CANCELLED`/`TURN_SUPERSEDED`。失败层无码仅剩历史数据与新未知路径。
 - 补齐后精确占比需在部署后用**新窗口**重跑（旧 77 条不追溯）：
   `SELECT status, COALESCE(outcome_type,'NULL'), COALESCE(diagnostics->>'error_code','UNKNOWN'), count(*)`
   `FROM runs WHERE created_at >= ... AND < ... GROUP BY 1,2,3`。不得编造新窗口数字。
@@ -1027,8 +1041,8 @@ pass^k 口径：固定评测集重复 k=3 次，要求 3 次均满足判定；�
 #### 13.7.4 灰度阻塞项（缺一不得放量）
 
 1. 卡 E T3：真实飞书/Web 入口 answer/citations/claims 逐字段一致；HANDOFF 投递、outbox 恢复、人工接手。
-2. 卡 E T4②：「目录/RAG 均不可用」handoff 信号未接线。
-3. 本卡 T2：补齐后的 error_code 生产复算（失败层 UNKNOWN 占比）未完成。
+2. 卡 E T4②：配置级「目录不可用」已接线（任务卡 G T1）；运行时目录硬失败按裁定 A 另评估，未闭环。
+3. 任务卡 F/G T2：error_code 残余已补（G），生产新窗口复算（失败层 UNKNOWN 占比）仍未完成。
 4. 预算：新默认值 `AGENT_RUN_BUDGET_SECONDS=24`、`RAG_RETRIEVAL_TIMEOUT_SECONDS=5`、
    `AI_MODEL_TIMEOUT_SECONDS=12`、`AGENT_UNDERSTAND_TIMEOUT_SECONDS=3` 需在部署环境验证；
    P95 叠加 `1.029+5+12=18.029s`、全超时 `3+5+12=20s` 均 ≤24s；

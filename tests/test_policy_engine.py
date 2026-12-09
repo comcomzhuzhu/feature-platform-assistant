@@ -175,14 +175,24 @@ def test_explicit_handoff_is_first_class_command() -> None:
     assert not decision.needs_clarification
 
 
-def test_high_risk_without_catalog_and_retrieval_triggers_handoff() -> None:
+def test_high_risk_without_catalog_triggers_handoff_even_if_retrieval_available() -> None:
     decision = PolicyEngine().decide(
         understanding=_understanding(aspects=[Aspect.EXISTENCE]),
         catalog_available=False,
-        retrieval_available=False,
+        retrieval_available=True,
     )
     assert decision.handoff
     assert decision.handoff_reason == HANDOFF_UNAVAILABLE
+    assert "目录不可用" in HANDOFF_UNAVAILABLE
+
+
+def test_high_risk_with_catalog_available_does_not_handoff_when_retrieval_missing() -> None:
+    decision = PolicyEngine().decide(
+        understanding=_understanding(aspects=[Aspect.EXISTENCE]),
+        catalog_available=True,
+        retrieval_available=False,
+    )
+    assert not decision.handoff
 
 
 def test_repeated_clarification_failure_triggers_handoff() -> None:

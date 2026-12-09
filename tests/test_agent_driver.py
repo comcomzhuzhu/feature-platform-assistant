@@ -200,8 +200,17 @@ class Cancelled:
 _DEFAULT = object()
 
 
-def _driver(*, items=None, draft_builder=_DEFAULT, classifier=None) -> AgentDriver:
+def _driver(
+    *, items=None, draft_builder=_DEFAULT, classifier=None, catalog_available=False
+) -> AgentDriver:
     settings = _settings()
+    if catalog_available:
+        settings = settings.model_copy(
+            update={
+                "agent_query_feature_enabled": True,
+                "catalog_base_url": "http://catalog",
+            }
+        )
     registry = ToolRegistry()
     registry.register(StaticSearchKnowledgeAdapter(items or []))
     registry.register_policy("kb_read_v1", lambda _ctx: True)
@@ -520,9 +529,9 @@ async def test_business_query_declines() -> None:
 
 
 async def test_clarification_short_circuits() -> None:
-    outcome = await _driver(classifier=ClarifyClassifier()).run(
-        _request(), RecordingSink()
-    )
+    outcome = await _driver(
+        classifier=ClarifyClassifier(), catalog_available=True
+    ).run(_request(), RecordingSink())
     assert outcome.outcome_type is ReplyType.CLARIFY
     assert outcome.diagnostics["clarification_question"] == "请提供具体特征名。"
 

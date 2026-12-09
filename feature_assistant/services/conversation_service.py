@@ -28,6 +28,7 @@ from feature_assistant.common.utils import new_id, utcnow
 from feature_assistant.models.enums import (
     ChannelType,
     ConversationStatus,
+    FailureCode,
     MessageDirection,
     MessageStatus,
     ResolutionMode,
@@ -1370,13 +1371,35 @@ class ConversationService:
         if not closed:
             return []
 
-        await self._session.execute(
-            update(Run)
-            .where(
-                Run.turn_id.in_([turn.id for turn in closed]),
-                Run.status == RunStatus.QUEUED.value,
-            )
-            .values(status=RunStatus.CANCELLED.value, locked_until=None)
-            .execution_options(synchronize_session=False)
+        cancel_reason = (
+            "TURN_SUPERSEDED"
+            if target_status == TurnStatus.SUPERSEDED.value
+            else "TURN_CANCELLED"
         )
+        queued_runs = (
+            await self._session.scalars(
+                select(Run).where(
+                    Run.turn_id.in_([turn.id for turn in closed]),
+                    Run.status == RunStatus.QUEUED.value,
+                )
+            )
+        ).all()
+        for run in queued_runs:
+            await self._session.execute(
+                update(Run)
+                .where(
+                    Run.id == run.id,
+                    Run.status == RunStatus.QUEUED.value,
+                )
+                .values(
+                    status=RunStatus.CANCELLED.value,
+                    locked_until=None,
+                    diagnostics={
+                        **(run.diagnostics or {}),
+                        "error_code": FailureCode.RUN_CANCELLED.value,
+                        "cancel_reason": cancel_reason,
+                    },
+                )
+                .execution_options(synchronize_session=False)
+            )
         return closed

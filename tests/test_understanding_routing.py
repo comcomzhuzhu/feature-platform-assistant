@@ -125,6 +125,7 @@ def _driver(
     understanding=None,
     classifier=None,
     workflows: WorkflowRegistry | None = None,
+    catalog_available: bool = False,
 ) -> AgentDriver:
     settings = SimpleNamespace(
         agent_run_budget_seconds=20.0,
@@ -132,6 +133,8 @@ def _driver(
         agent_max_tool_calls=2,
         agent_max_repairs=1,
         agent_understand_routing_enabled=routing,
+        agent_query_feature_enabled=catalog_available,
+        catalog_base_url="http://catalog" if catalog_available else None,
         feature_qualifier_prefix_set=frozenset(),
     )
     return AgentDriver(
@@ -303,6 +306,7 @@ async def test_routing_llm_existence_missing_subject_uses_existence_question() -
         routing=True,
         understanding=fake,
         classifier=_FakeClassifier(_knowledge_intent()),
+        catalog_available=True,
     )
     outcome = await driver.run(_request("这个特征在不在"), _Sink())
 
