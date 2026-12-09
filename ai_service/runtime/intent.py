@@ -424,7 +424,13 @@ _GENERIC_NAME_WORDS = {
     "特征", "指标", "字段", "这个", "那个", "它", "其", "该", "这个特征",
     "该特征", "这个指标", "该指标", "该字段", "特征名", "名字",
 }
-_NAME_LOOKUP_QUESTION = re.compile(r"叫什么|叫啥|是哪个特征|名字是什么")
+# “X 叫什么”按既有构造集契约仍属目录名称查询（存在性分支）。
+# “X 是哪个特征”是在问特征标识，属于 lookup，单独判定。
+_NAME_LOOKUP_QUESTION = re.compile(r"叫什么|叫啥|名字是什么")
+_WHICH_FEATURE_QUESTION = re.compile(
+    r"是哪个特征|哪(?:一)?个特征|\b(?:which|what)\s+feature\b",
+    re.IGNORECASE,
+)
 _NAME_PHRASE_PATTERNS = (
     r"^(?:请问|想问下|我想问|想确认)?\s*有没有\s*(?P<name>.+?)\s*(?:这个|该)?"
     r"(?:特征|指标|字段)?\s*(?:吗|么|呢)?[?？]?$",
@@ -515,6 +521,19 @@ class RuleBasedIntentClassifier:
                 clarification_question=(
                     "一次请只查询一个特征；请提供单个完整字段名，例如 user_gender。"
                 ),
+            )
+
+        if _WHICH_FEATURE_QUESTION.search(text) and not self._has_existence_signal(text):
+            # “X 是哪个特征”问的是特征标识（lookup），不是 X 是否存在。
+            # 与“X 叫什么”保持区分：后者按既有构造集契约仍走存在性名称查询。
+            lookup_ref = self._feature_ref(text) or _extract_name_phrase(text)
+            return self._result(
+                TaskIntent.FEATURE_CONSULTATION,
+                FeatureRoute.EXISTING,
+                aspects=[Aspect.LOOKUP],
+                feature_ref=lookup_ref,
+                confidence=0.75,
+                signals=["name_lookup"],
             )
 
         document_question = bool(_DOCUMENT_QUESTION.search(text)) and (

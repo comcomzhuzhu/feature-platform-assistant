@@ -121,6 +121,10 @@ async def evaluate(
     prompt_tokens = 0
     completion_tokens = 0
     divergences: list[dict[str, Any]] = []
+    aspect_llm_instances = 0
+    aspect_matched_instances = 0
+    overlabel: Counter[str] = Counter()
+    overlabel_rows = 0
     for row in selected:
         rule = _rule_snapshot(classifier.classify(str(row["question"])))
         result = await shadow.understand(
@@ -139,6 +143,16 @@ async def evaluate(
             continue
         llm = _llm_snapshot(result.understanding)
         compared += 1
+        gold_aspects = {
+            str(item) for item in (row.get("expected") or {}).get("aspects") or []
+        }
+        llm_aspects = set(llm["aspects"])
+        extra_aspects = llm_aspects - gold_aspects
+        aspect_llm_instances += len(llm_aspects)
+        aspect_matched_instances += len(llm_aspects & gold_aspects)
+        if extra_aspects:
+            overlabel_rows += 1
+            overlabel.update(extra_aspects)
         equality = _compare(rule, llm)
         for field, equal in equality.items():
             if equal:
@@ -164,6 +178,14 @@ async def evaluate(
     fallback_count = sum(fallback_reasons.values())
     schema_failures = fallback_reasons["SCHEMA_INVALID"] + fallback_reasons["FORBIDDEN_CONTENT"]
     fields = ("task_intent", "aspects", "feature_ref", "needs_clarification", "out_of_scope")
+    overlabel_instance_count = aspect_llm_instances - aspect_matched_instances
+    overlabel_row_rate = overlabel_rows / compared if compared else 0.0
+    overlabel_instance_rate = (
+        overlabel_instance_count / aspect_llm_instances
+        if aspect_llm_instances
+        else 0.0
+    )
+    threshold_exceeded = max(overlabel_row_rate, overlabel_instance_rate) > 0.2
     return {
         "schema_version": "understanding-shadow-v1",
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -184,6 +206,31 @@ async def evaluate(
                 for field in fields
             },
             "all_fields": round(all_equal / compared, 4) if compared else 0.0,
+        },
+        "aspects_precision": round(
+            aspect_matched_instances / aspect_llm_instances, 4
+        )
+        if aspect_llm_instances
+        else None,
+        "aspects_overlabel": {
+            aspect: count
+            for aspect, count in sorted(
+                overlabel.items(), key=lambda item: (-item[1], item[0])
+            )
+        },
+        "aspects_evaluation": {
+            "compared_rows": compared,
+            "llm_instances": aspect_llm_instances,
+            "matched_instances": aspect_matched_instances,
+            "overlabel_instances": overlabel_instance_count,
+            "overlabel_rows": overlabel_rows,
+            "overlabel_row_rate": round(overlabel_row_rate, 4),
+            "overlabel_instance_rate": round(overlabel_instance_rate, 4),
+            "threshold": 0.2,
+            "threshold_basis": "任务卡 C §6 裁定项 2：多标率 >20% 视为不可接受",
+            "threshold_status": (
+                "EXCEEDS_THRESHOLD" if threshold_exceeded else "ACCEPTABLE"
+            ),
         },
         "existence_high_risk": {
             "count": len(existence_high_risk),

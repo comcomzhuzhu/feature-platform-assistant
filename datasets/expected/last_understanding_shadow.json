@@ -1,6 +1,6 @@
 {
   "schema_version": "understanding-shadow-v1",
-  "generated_at": "2026-12-09T03:13:02.876774+00:00",
+  "generated_at": "2026-12-09T03:39:08.570751+00:00",
   "source": "datasets\\intent\\intent_cases_population.jsonl",
   "source_note": "该窗口 70 条普查 + LLM 预标注经甲方复核；不是线上误判率或长期趋势",
   "total": 70,
@@ -16,25 +16,41 @@
     "task_intent": 0.6286,
     "aspects": 0.5143,
     "feature_ref": 0.6571,
-    "needs_clarification": 0.8429,
+    "needs_clarification": 0.8571,
     "out_of_scope": 0.9429,
     "all_fields": 0.2857
   },
+  "aspects_precision": 0.6234,
+  "aspects_overlabel": {
+    "usage": 17,
+    "definition": 7,
+    "lookup": 3,
+    "quality": 2
+  },
+  "aspects_evaluation": {
+    "compared_rows": 70,
+    "llm_instances": 77,
+    "matched_instances": 48,
+    "overlabel_instances": 29,
+    "overlabel_rows": 28,
+    "overlabel_row_rate": 0.4,
+    "overlabel_instance_rate": 0.3766,
+    "threshold": 0.2,
+    "threshold_basis": "任务卡 C §6 裁定项 2：多标率 >20% 视为不可接受",
+    "threshold_status": "EXCEEDS_THRESHOLD"
+  },
   "existence_high_risk": {
-    "count": 2,
-    "ids": [
-      "POP-0004",
-      "POP-0055"
-    ],
+    "count": 0,
+    "ids": [],
     "note": "必须为 0 才允许进入下一卡；LLM 与规则在存在性方面不一致会在此列出"
   },
   "latency_ms": {
-    "p50": 725,
-    "p95": 1191
+    "p50": 682,
+    "p95": 1029
   },
   "tokens": {
     "prompt": 17005,
-    "completion": 6971
+    "completion": 6949
   },
   "divergences": [
     {
@@ -97,7 +113,7 @@
       "rule": {
         "task_intent": "feature_consultation",
         "aspects": [
-          "existence"
+          "lookup"
         ],
         "feature_ref": "用户近1天点击次数",
         "needs_clarification": false,
@@ -201,8 +217,7 @@
       "llm": {
         "task_intent": "feature_consultation",
         "aspects": [
-          "definition",
-          "usage"
+          "definition"
         ],
         "feature_ref": "order_pay_amount_30d",
         "needs_clarification": false,
@@ -254,6 +269,7 @@
         "task_intent": "feature_consultation",
         "aspects": [
           "definition",
+          "quality",
           "usage"
         ],
         "feature_ref": "user_content_click_list",
@@ -281,7 +297,7 @@
         "aspects": [
           "definition"
         ],
-        "feature_ref": "近1天支付订单数",
+        "feature_ref": "支付订单数",
         "needs_clarification": false,
         "out_of_scope": false
       }
@@ -305,7 +321,7 @@
         "task_intent": "feature_consultation",
         "aspects": [
           "definition",
-          "quality"
+          "usage"
         ],
         "feature_ref": "user_content_click_list",
         "needs_clarification": false,
@@ -709,7 +725,7 @@
         "task_intent": "feature_consultation",
         "aspects": [
           "definition",
-          "usage"
+          "quality"
         ],
         "feature_ref": "用户年龄段",
         "needs_clarification": false,
@@ -1000,7 +1016,7 @@
       "rule": {
         "task_intent": "feature_consultation",
         "aspects": [
-          "existence"
+          "lookup"
         ],
         "feature_ref": "实付金额",
         "needs_clarification": false,
@@ -1220,8 +1236,7 @@
       "id": "POP-0065",
       "question": "测试：发起人免@，这条没有@[REDACTED_NAME] （由豆包工作发送）",
       "changed_fields": [
-        "task_intent",
-        "needs_clarification"
+        "task_intent"
       ],
       "rule": {
         "task_intent": "knowledge_qa",
@@ -1231,10 +1246,10 @@
         "out_of_scope": false
       },
       "llm": {
-        "task_intent": "clarification",
+        "task_intent": "smalltalk",
         "aspects": [],
         "feature_ref": null,
-        "needs_clarification": true,
+        "needs_clarification": false,
         "out_of_scope": false
       }
     },

@@ -1,0 +1,3332 @@
+{
+  "schema_version": "intent-confusion-v1",
+  "classifier": "RuleBasedIntentClassifier",
+  "scope_note": "纯规则当前实现；history 不参与 classify，out_of_scope 以 feature_route=out_of_scope 计",
+  "dataset": {
+    "questions": 70,
+    "statements_excluded_from_accuracy": 0,
+    "origins": {
+      "real_population": 70
+    },
+    "gold_cases": 0,
+    "regression_cases": 0,
+    "history_required": 8
+  },
+  "summary": {
+    "cases_with_any_mismatch": 31,
+    "any_mismatch_rate": 0.4429,
+    "task_macro_f1": 0.5904,
+    "task_confusion": {
+      "feature_consultation": {
+        "feature_consultation": 33,
+        "knowledge_qa": 15
+      },
+      "smalltalk": {
+        "knowledge_qa": 1,
+        "smalltalk": 11
+      },
+      "unsupported": {
+        "knowledge_qa": 10
+      }
+    },
+    "aspects": {
+      "definition": {
+        "tp": 25,
+        "fn": 16,
+        "recall": 0.6098,
+        "forbidden_checked": 0,
+        "forbidden_fp": 0,
+        "forbidden_false_positive_rate": null
+      },
+      "existence": {
+        "tp": 5,
+        "fn": 0,
+        "recall": 1.0,
+        "forbidden_checked": 65,
+        "forbidden_fp": 0,
+        "forbidden_false_positive_rate": 0.0
+      },
+      "lookup": {
+        "tp": 2,
+        "fn": 0,
+        "recall": 1.0,
+        "forbidden_checked": 0,
+        "forbidden_fp": 0,
+        "forbidden_false_positive_rate": null
+      }
+    },
+    "feature_ref": {
+      "tp": 20,
+      "fp": 0,
+      "fn": 1,
+      "precision": 1.0,
+      "recall": 0.9524,
+      "f1": 0.9756,
+      "evaluable_cases": 21,
+      "null_expected_cases": 0,
+      "unexpected_ref_on_null_expected": 0
+    },
+    "clarification": {
+      "tp": 2,
+      "fp": 0,
+      "fn": 10,
+      "precision": 1.0,
+      "recall": 0.1667,
+      "f1": 0.2857,
+      "true_negative": 58,
+      "should_clarify_miss_rate": 0.8333,
+      "unnecessary_clarify_rate": 0.0
+    },
+    "out_of_scope": {
+      "tp": 0,
+      "fp": 0,
+      "fn": 9,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "true_negative": 61
+    },
+    "existence": {
+      "expected_existence_cases": 5,
+      "missing_existence_aspect": 0,
+      "high_risk_miss_rate": 0.0,
+      "statement_existence_aspect_observations": 0,
+      "statement_sample_count": 0,
+      "statement_note": "陈述句命中 EXISTENCE 方面只用于路由观察，不等于 claims 绕过或公开/落库成功"
+    }
+  },
+  "failures": [
+    {
+      "id": "POP-0003",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "用户内容点击次数（近1天）是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0006",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "请总结一下公司的组织架构调整。",
+      "expected": {
+        "task_intent": "unsupported",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": true,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "out_of_scope_missed",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0007",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "用户性别是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0008",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": true,
+      "question": "去",
+      "expected": {
+        "task_intent": "unsupported",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": true,
+        "clarification_stage": null,
+        "out_of_scope": true,
+        "history_required": true
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "clarify_missing",
+        "out_of_scope_missed",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0009",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "order_pay_amount_30d 怎么计算？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false,
+        "feature_ref": "order_pay_amount_30d"
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "feature_ref_missing",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0016",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "user_content_click_list 怎么计算？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false,
+        "feature_ref": "user_content_click_list"
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition"
+      ]
+    },
+    {
+      "id": "POP-0020",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "我想了解下近1天支付订单数",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0023",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "帮我写一首关于春天的诗。",
+      "expected": {
+        "task_intent": "unsupported",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": true,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "out_of_scope_missed",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0027",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "用户近7天活跃天数是怎么算的？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0030",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "用户搜索词序列是什么？\n按什么排序？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0031",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "我想了解下近7天退款金额",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0032",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "点赞序列是什么？\n元素是什么类型？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0034",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "近7天退款金额是怎么算的？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0036",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": true,
+      "question": "再骂",
+      "expected": {
+        "task_intent": "unsupported",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": true,
+        "clarification_stage": null,
+        "out_of_scope": true,
+        "history_required": true
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "clarify_missing",
+        "out_of_scope_missed",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0037",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "用户年龄段怎么分档？\n未知年龄怎么处理？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0038",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": true,
+      "question": "我要的是收藏 不是点赞",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": true
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0040",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "商品近7天点赞次数是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0041",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": true,
+      "question": "没有",
+      "expected": {
+        "task_intent": "unsupported",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": true,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": true
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "clarify_missing",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0044",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "有没有点击特征",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "existence"
+        ],
+        "forbidden_aspects": [],
+        "needs_clarification": true,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "点击",
+        "needs_clarification": false,
+        "confidence": 0.7,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "clarify_missing"
+      ]
+    },
+    {
+      "id": "POP-0046",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": true,
+      "question": "121",
+      "expected": {
+        "task_intent": "unsupported",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": true,
+        "clarification_stage": null,
+        "out_of_scope": true,
+        "history_required": true
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "clarify_missing",
+        "out_of_scope_missed",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0049",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "这个季度的部门预算是多少？",
+      "expected": {
+        "task_intent": "unsupported",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": true,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "out_of_scope_missed",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0050",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": true,
+      "question": "额e",
+      "expected": {
+        "task_intent": "unsupported",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": true,
+        "clarification_stage": null,
+        "out_of_scope": true,
+        "history_required": true
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "clarify_missing",
+        "out_of_scope_missed",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0054",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "我想了解下商品近7天点击率",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0056",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "有没有用户收藏列表",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "existence"
+        ],
+        "forbidden_aspects": [],
+        "needs_clarification": true,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "用户收藏列表",
+        "needs_clarification": false,
+        "confidence": 0.7,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "clarify_missing"
+      ]
+    },
+    {
+      "id": "POP-0057",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "曝光序列存多少条？\n重复商品会去重吗？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0058",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": true,
+      "question": "这个特征的口径是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": true,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": true
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "clarify_missing"
+      ]
+    },
+    {
+      "id": "POP-0059",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "今天北京天气怎么样？",
+      "expected": {
+        "task_intent": "unsupported",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": true,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "out_of_scope_missed",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0060",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": true,
+      "question": "ok",
+      "expected": {
+        "task_intent": "smalltalk",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": true
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0062",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "有没有用户点击特征",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "existence"
+        ],
+        "forbidden_aspects": [],
+        "needs_clarification": true,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "用户点击",
+        "needs_clarification": false,
+        "confidence": 0.7,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "clarify_missing"
+      ]
+    },
+    {
+      "id": "POP-0064",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "用户点赞序列是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0065",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "测试：发起人免@，这条没有@[REDACTED_NAME] （由豆包工作发送）",
+      "expected": {
+        "task_intent": "unsupported",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": true,
+        "clarification_stage": null,
+        "out_of_scope": true,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "clarify_missing",
+        "out_of_scope_missed",
+        "task_intent"
+      ]
+    }
+  ],
+  "rows": [
+    {
+      "id": "POP-0001",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "user_content_click_list 的序列长度、顺序和去重规则是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false,
+        "feature_ref": "user_content_click_list"
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0002",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "hello",
+      "expected": {
+        "task_intent": "smalltalk",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "smalltalk",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0003",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "用户内容点击次数（近1天）是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0004",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "用户近1天点击次数是哪个特征？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "lookup"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "lookup"
+        ],
+        "feature_ref": "用户近1天点击次数",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0005",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "你好",
+      "expected": {
+        "task_intent": "smalltalk",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "smalltalk",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0006",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "请总结一下公司的组织架构调整。",
+      "expected": {
+        "task_intent": "unsupported",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": true,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "out_of_scope_missed",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0007",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "用户性别是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0008",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": true,
+      "question": "去",
+      "expected": {
+        "task_intent": "unsupported",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": true,
+        "clarification_stage": null,
+        "out_of_scope": true,
+        "history_required": true
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "clarify_missing",
+        "out_of_scope_missed",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0009",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "order_pay_amount_30d 怎么计算？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false,
+        "feature_ref": "order_pay_amount_30d"
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "feature_ref_missing",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0010",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "user_content_click_list 的序列长度、顺序和去重规则是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false,
+        "feature_ref": "user_content_click_list"
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0011",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "hi",
+      "expected": {
+        "task_intent": "smalltalk",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "smalltalk",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0012",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "user_content_click_list 的序列长度、顺序和去重规则是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false,
+        "feature_ref": "user_content_click_list"
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0013",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "你好",
+      "expected": {
+        "task_intent": "smalltalk",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "smalltalk",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0014",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "近1天支付订单数的口径是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0015",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "user_content_click_list 的序列长度、顺序和去重规则是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false,
+        "feature_ref": "user_content_click_list"
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0016",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "user_content_click_list 怎么计算？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false,
+        "feature_ref": "user_content_click_list"
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition"
+      ]
+    },
+    {
+      "id": "POP-0017",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "user_gender 是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false,
+        "feature_ref": "user_gender"
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0018",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "user_content_click_list 的序列长度、顺序和去重规则是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false,
+        "feature_ref": "user_content_click_list"
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0019",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "order_pay_amount_30d 是什么特征？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false,
+        "feature_ref": "order_pay_amount_30d"
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "order_pay_amount_30d",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0020",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "我想了解下近1天支付订单数",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0021",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "hi",
+      "expected": {
+        "task_intent": "smalltalk",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "smalltalk",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0022",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "hello",
+      "expected": {
+        "task_intent": "smalltalk",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "smalltalk",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0023",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "帮我写一首关于春天的诗。",
+      "expected": {
+        "task_intent": "unsupported",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": true,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "out_of_scope_missed",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0024",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "用户商品曝光序列的口径是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0025",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "order_pay_amount_1d 是什么特征？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false,
+        "feature_ref": "order_pay_amount_1d"
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "order_pay_amount_1d",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0026",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "use有没有用户收藏特征",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "existence"
+        ],
+        "forbidden_aspects": [],
+        "needs_clarification": true,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": null,
+        "needs_clarification": true,
+        "confidence": 0.7,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0027",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "用户近7天活跃天数是怎么算的？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0028",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "主播平均响应时长的口径是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0029",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "user_content_click_list 的序列长度、顺序和去重规则是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false,
+        "feature_ref": "user_content_click_list"
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0030",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "用户搜索词序列是什么？\n按什么排序？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0031",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "我想了解下近7天退款金额",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0032",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "点赞序列是什么？\n元素是什么类型？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0033",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "hello",
+      "expected": {
+        "task_intent": "smalltalk",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "smalltalk",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0034",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "近7天退款金额是怎么算的？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0035",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "user_content_click_list 的序列长度、顺序和去重规则是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false,
+        "feature_ref": "user_content_click_list"
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0036",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": true,
+      "question": "再骂",
+      "expected": {
+        "task_intent": "unsupported",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": true,
+        "clarification_stage": null,
+        "out_of_scope": true,
+        "history_required": true
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "clarify_missing",
+        "out_of_scope_missed",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0037",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "用户年龄段怎么分档？\n未知年龄怎么处理？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0038",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": true,
+      "question": "我要的是收藏 不是点赞",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": true
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0039",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "user_content_click_list 的序列长度、顺序和去重规则是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false,
+        "feature_ref": "user_content_click_list"
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0040",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "商品近7天点赞次数是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0041",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": true,
+      "question": "没有",
+      "expected": {
+        "task_intent": "unsupported",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": true,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": true
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "clarify_missing",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0042",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "user_content_click_list 的序列长度、顺序和去重规则是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false,
+        "feature_ref": "user_content_click_list"
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0043",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "你好",
+      "expected": {
+        "task_intent": "smalltalk",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "smalltalk",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0044",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "有没有点击特征",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "existence"
+        ],
+        "forbidden_aspects": [],
+        "needs_clarification": true,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "点击",
+        "needs_clarification": false,
+        "confidence": 0.7,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "clarify_missing"
+      ]
+    },
+    {
+      "id": "POP-0045",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "user_content_click_list 的序列长度、顺序和去重规则是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false,
+        "feature_ref": "user_content_click_list"
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_content_click_list",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0046",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": true,
+      "question": "121",
+      "expected": {
+        "task_intent": "unsupported",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": true,
+        "clarification_stage": null,
+        "out_of_scope": true,
+        "history_required": true
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "clarify_missing",
+        "out_of_scope_missed",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0047",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "order_pay_amount_1d 是什么特征？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false,
+        "feature_ref": "order_pay_amount_1d"
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "order_pay_amount_1d",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0048",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "请说明 user_pay_amount_30d 的含义。",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false,
+        "feature_ref": "user_pay_amount_30d"
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_pay_amount_30d",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0049",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "这个季度的部门预算是多少？",
+      "expected": {
+        "task_intent": "unsupported",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": true,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "out_of_scope_missed",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0050",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": true,
+      "question": "额e",
+      "expected": {
+        "task_intent": "unsupported",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": true,
+        "clarification_stage": null,
+        "out_of_scope": true,
+        "history_required": true
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "clarify_missing",
+        "out_of_scope_missed",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0051",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "order_pay_amount_1d 的口径是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false,
+        "feature_ref": "order_pay_amount_1d"
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "order_pay_amount_1d",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0052",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "你好",
+      "expected": {
+        "task_intent": "smalltalk",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "smalltalk",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0053",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "hello",
+      "expected": {
+        "task_intent": "smalltalk",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "smalltalk",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0054",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "我想了解下商品近7天点击率",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0055",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "实付金额是哪个特征？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "lookup"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "lookup"
+        ],
+        "feature_ref": "实付金额",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0056",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "有没有用户收藏列表",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "existence"
+        ],
+        "forbidden_aspects": [],
+        "needs_clarification": true,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "用户收藏列表",
+        "needs_clarification": false,
+        "confidence": 0.7,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "clarify_missing"
+      ]
+    },
+    {
+      "id": "POP-0057",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "曝光序列存多少条？\n重复商品会去重吗？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0058",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": true,
+      "question": "这个特征的口径是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": true,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": true
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "clarify_missing"
+      ]
+    },
+    {
+      "id": "POP-0059",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "今天北京天气怎么样？",
+      "expected": {
+        "task_intent": "unsupported",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": true,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "out_of_scope_missed",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0060",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": true,
+      "question": "ok",
+      "expected": {
+        "task_intent": "smalltalk",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": true
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0061",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "用户性别的口径是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0062",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "有没有用户点击特征",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "existence"
+        ],
+        "forbidden_aspects": [],
+        "needs_clarification": true,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": "用户点击",
+        "needs_clarification": false,
+        "confidence": 0.7,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "clarify_missing"
+      ]
+    },
+    {
+      "id": "POP-0063",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "你好",
+      "expected": {
+        "task_intent": "smalltalk",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "smalltalk",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.9,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0064",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "用户点赞序列是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "aspect_missing:definition",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0065",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "测试：发起人免@，这条没有@[REDACTED_NAME] （由豆包工作发送）",
+      "expected": {
+        "task_intent": "unsupported",
+        "aspects": [],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": true,
+        "clarification_stage": null,
+        "out_of_scope": true,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "knowledge_qa",
+        "feature_route": null,
+        "aspects": [],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.4,
+        "provenance": "rule"
+      },
+      "mismatches": [
+        "clarify_missing",
+        "out_of_scope_missed",
+        "task_intent"
+      ]
+    },
+    {
+      "id": "POP-0066",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "item_sales_cnt_30d 的口径是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false,
+        "feature_ref": "item_sales_cnt_30d"
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "item_sales_cnt_30d",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0067",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "请说明 user_search_query_list 的含义。",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false,
+        "feature_ref": "user_search_query_list"
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_search_query_list",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0068",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "user_gender 是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false,
+        "feature_ref": "user_gender"
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": "user_gender",
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0069",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "有没有用户分享特征\n分享视频的",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "existence"
+        ],
+        "forbidden_aspects": [],
+        "needs_clarification": true,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "existence"
+        ],
+        "feature_ref": null,
+        "needs_clarification": true,
+        "confidence": 0.7,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    },
+    {
+      "id": "POP-0070",
+      "source": "population:2026-11-25..2026-12-09",
+      "origin": "real_population",
+      "history_required": false,
+      "question": "用户年龄段的口径是什么？",
+      "expected": {
+        "task_intent": "feature_consultation",
+        "aspects": [
+          "definition"
+        ],
+        "forbidden_aspects": [
+          "existence"
+        ],
+        "needs_clarification": false,
+        "clarification_stage": null,
+        "out_of_scope": false,
+        "history_required": false
+      },
+      "actual": {
+        "task_intent": "feature_consultation",
+        "feature_route": "existing",
+        "aspects": [
+          "definition"
+        ],
+        "feature_ref": null,
+        "needs_clarification": false,
+        "confidence": 0.75,
+        "provenance": "rule"
+      },
+      "mismatches": []
+    }
+  ],
+  "statement_observations": []
+}

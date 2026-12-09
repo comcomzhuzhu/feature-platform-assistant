@@ -50,6 +50,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261209-intent-lookup-fix-and-shadow-followup.md](../discuss/20261209-intent-lookup-fix-and-shadow-followup.md) | 任务卡 C 执行：修复「X 是哪个特征」由 existence 改判 lookup（总体报告 forbidden 2→0、lookup 缺失 2→0、存在性漏判 0/5）；B4 复跑 `existence_high_risk=0`；shadow 报告新增 aspects 精确率 0.6234 与多标 28/70（40%，超 20% 阈值，接路由前须收敛）；T3 三项缺环境未验证、20s 预算 24.029s 风险；T4 延后 |
 | [20261209-task-card-intent-lookup-fix-and-shadow-followup.md](../discuss/20261209-task-card-intent-lookup-fix-and-shadow-followup.md) | 任务卡 C（待执行）：T1 修规则把「X 是哪个特征」从 existence 改判 lookup（B4 门禁唯一阻塞项，金标已独立确认为规则缺陷）；T2 补 aspects 精确率与多标分布；T3 补端到端/限流/P95 无回归与 20s 预算余量；T4 并行小项（error_code 落库、A2 报告 CI+分层、扩窗 30 天）可延后；显式授权改 `intent.py` 的 lookup/existence 分支，禁止接路由 |
 | [20261208-task-card-b-understanding-shadow-implementation.md](../discuss/20261208-task-card-b-understanding-shadow-implementation.md) | 任务卡 B 实施：`ConversationUnderstanding` 契约与禁止内容校验、默认关闭的 LLM 理解 shadow（独立 3s/512 tokens、只写日志与指标）、主链路与 Session 结算隔离测试、A2 样本规则 vs LLM 对照；**存在性高危差异 2 条，下一卡门禁未通过** |
 | [20261208-task-card-a-population-sampling-and-robustness.md](../discuss/20261208-task-card-a-population-sampling-and-robustness.md) | 任务卡 A 收口：A0a 只读总体聚合脚本（生产报告未生成）、A0b 总体抽样脚本+标注指南、A2 总体样本未完成、A2' 改写一致性 0.8476/兜底率 0.2083/LLM 分歧 0.775、A3 失败条件构成比与 `NO_OUTCOME`、A4a 条件 2–5 不满足与 A4b 证据不足 |
