@@ -49,6 +49,7 @@ from ai_service.runtime.intent import (
     validate_compatibility,
 )
 from ai_service.runtime.phases import Phase, assert_transition, validate_phase_graph
+from ai_service.runtime.policy import PolicyEngine
 from ai_service.runtime.tools import (
     CancellationChecker,
     ToolExecutor,
@@ -165,12 +166,14 @@ class AgentDriver:
         tools: ToolRegistry | None = None,
         draft_builder: DraftBuilder | None = None,
         understanding_shadow: UnderstandingShadow | None = None,
+        policy: PolicyEngine | None = None,
     ) -> None:
         self._settings = settings or get_ai_settings()
         self._classifier = classifier or RuleBasedIntentClassifier()
         self._workflows = workflows or build_default_registry(self._settings)
         self._tools = tools or build_default_tool_registry(self._settings)
         self._executor = ToolExecutor(self._tools)
+        self._policy = policy or PolicyEngine()
         self._understanding_shadow = understanding_shadow
         if draft_builder is None:
             from ai_service.runtime.model_builder import (
@@ -303,6 +306,38 @@ class AgentDriver:
                 ),
             )
         await self._change_phase(state, sink, Phase.ROUTE, "INTENT_VALID")
+
+        # 策略层只用于确定性校验与 handoff；workflow 仍由规则分类器决定（本卡不改路由）。
+        policy_decision = self._policy.decide(
+            intent=intent, question=request.question
+        )
+        logger.info(
+            "policy run=%s workflow=%s risk=%s handoff=%s deny=%s filtered_aspects=%s",
+            request.run_id,
+            policy_decision.workflow_id.value
+            if policy_decision.workflow_id
+            else None,
+            policy_decision.risk_tier.value,
+            policy_decision.handoff,
+            policy_decision.deny_reason.value
+            if policy_decision.deny_reason
+            else None,
+            [
+                (item.aspect.value, item.reason.value)
+                for item in policy_decision.filtered_aspects
+            ],
+        )
+        if policy_decision.handoff:
+            outcome = AgentOutcome(
+                outcome_type=ReplyType.HANDOFF,
+                intent=intent,
+                handoff_reason=policy_decision.handoff_reason,
+                diagnostics={
+                    "reason_code": "POLICY_HANDOFF",
+                    "risk_tier": policy_decision.risk_tier.value,
+                },
+            )
+            return await self._finalize(state, sink, outcome)
 
         if intent.needs_clarification:
             outcome = AgentOutcome(
