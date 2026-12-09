@@ -303,6 +303,12 @@ class RunService:
             if run.last_error is None:
                 run.last_error = "lease expired"
             if turn is None or turn.status in _TERMINAL_TURN_STATUSES:
+                # 终态取消：补齐可归因的 error_code，保留既有 diagnostics 键。
+                run.diagnostics = {
+                    **(run.diagnostics or {}),
+                    "error_code": "LEASE_EXPIRED",
+                    "cancel_reason": "TURN_TERMINAL",
+                }
                 run.status = RunStatus.CANCELLED.value
                 await RunEventService(self._session).append_session_event(
                     turn_id=run.turn_id,
@@ -320,6 +326,11 @@ class RunService:
                 )
                 turn.status = TurnStatus.QUEUED.value
             else:
+                # 重试耗尽：租约过期进入失败层归因；重试中的 attempt 保持既有公开行为。
+                run.diagnostics = {
+                    **(run.diagnostics or {}),
+                    "error_code": "LEASE_EXPIRED",
+                }
                 turn.status = TurnStatus.FAILED.value
                 metrics.incr(
                     "runs_failed",
@@ -672,6 +683,12 @@ class RunService:
         run.locked_until = None
         run.lease_token = None
         run.finished_at = now
+        # 取消不是失败，但需要可归因的稳定码；具体原因保留在 cancel_reason。
+        run.diagnostics = {
+            **(run.diagnostics or {}),
+            "error_code": "RUN_CANCELLED",
+            "cancel_reason": reason_code,
+        }
         await RunEventService(self._session).append_session_event(
             turn_id=run.turn_id,
             run_id=run.id,

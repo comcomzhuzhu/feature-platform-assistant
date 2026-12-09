@@ -977,6 +977,66 @@ AI-Service 侧指标（`ai_service/metrics.py`，不依赖 Session 侧任何模�
 - 排序：按 `attempt_no`、事件 `seq` 稳定排序。
 - 空值：失败、取消、无答案、无 citation 的 run 返回空集合与 null，**不伪造**答案或引用。
 
+### 13.7 灰度门禁与告警线（任务卡 F）
+
+> 本节是当前态门禁定义；**任务卡 F 不放量**。任一阻塞项未闭环，不得开启流量。
+> 指标口径与数据来源必须按下表核对；取不到的写「未验证」，不得编造。
+
+#### 13.7.1 上线阶段
+
+| 阶段 | 进入条件 | 观察窗口 | 退出条件 |
+| --- | --- | --- | --- |
+| S0 shadow | `AGENT_UNDERSTAND_SHADOW_ENABLED=true`、`ROUTING=false` | ≥4 小时 | 与现网 answer/citations/claims 抽样逐字段偏差 ≤2%，存在性违规 0 |
+| S1 A/B 5% | S0 通过 + §13.7.4 阻塞项全部闭环 | ≥200 turn 或 24h | 告警线全部不触发；pass³ 不低于规则基线 |
+| S2 100% | S1 通过 + 回滚演练完成 | 持续 | 告警线持续满足 |
+
+pass^k 口径：固定评测集重复 k=3 次，要求 3 次均满足判定；离线 replay 使用已提交报告，
+单次 LLM 输出不得当作实时准确率。当前 LLM task 单次 0.829 ⇒ pass³ 约 0.57，仅作参考。
+
+#### 13.7.2 告警线
+
+| 指标 | 阈值 | 数据来源 | 现状 |
+| --- | --- | --- | --- |
+| 存在性违规 | 必须 0 | `answer_claims kind='existence'` join `claim_citations`/`citations`；`evidence_kind` 不在 `CATALOG_RECORD`/`CATALOG_COVERAGE` 即违规；辅以 `run_events VALIDATION_FINISHED result=FAIL` | 可查；需部署后实跑 |
+| DEGRADED 率 | 相对基线突增即告警 | `runs.outcome_type='DEGRADED' / 非 NULL outcome`（A0a 聚合） | 可查 |
+| 追问率 | 相对基线 | A0a `follow_up.rate`（30 分钟窗口，`turns`/`messages`） | 可查 |
+| 澄清率 | 相对基线 | `runs.outcome_type='CLARIFY' / 非 NULL outcome` | 可查 |
+| 理解层 P95 | 相对 shadow P95 1029ms | 当前 `/metrics` 只有 `understanding_routing_*_seconds` 的 count/sum，无分位数；P95 需从结构化路由日志或后续 histogram 导出 | **未验证**（无分位数） |
+| 成本 | ≤2x 基线 | `/metrics` `model_tokens`、`understanding_routing_*_tokens`（input/output）；按 run 成本需日志聚合 | **未验证**（无分 run 成本） |
+
+#### 13.7.3 error_code 口径
+
+- `runs` 没有 error_code 列；A0a 读取 `runs.diagnostics->>'error_code'`。
+- 成功结果（ANSWER/CLARIFY/DECLINE/HANDOFF）不是失败，不计入失败层 UNKNOWN；
+  失败层分母 = `status IN ('FAILED','EXPIRED','CANCELLED')` 或 `outcome_type='DEGRADED'`。
+- 任务卡 A 窗口（2026-11-25～12-09）：原始 UNKNOWN `53/77=68.8%`；分解为
+  ANSWER 26（成功无码，属口径）+ NULL 27（未走 `finish_attempt`）；24 条 DEGRADED 全部有码；
+  失败层 UNKNOWN `27/51=52.9%`。
+- 任务卡 F 已在 `RunService.expire_stale_runs` / `_cancel_active_run` 写
+  `LEASE_EXPIRED` / `RUN_CANCELLED` + `cancel_reason`；`conversation_service` 的批量取消不在本卡白名单，
+  仍是残余 UNKNOWN 来源。
+- 补齐后精确占比需用同一窗口重跑：
+  `SELECT status, COALESCE(outcome_type,'NULL'), COALESCE(diagnostics->>'error_code','UNKNOWN'), count(*)`
+  `FROM runs WHERE created_at >= ... AND < ... GROUP BY 1,2,3`。
+  本次执行环境无法解析生产 DB 主机（`getaddrinfo failed`），**未重跑**，不得编造补齐后数字。
+
+#### 13.7.4 灰度阻塞项（缺一不得放量）
+
+1. 卡 E T3：真实飞书/Web 入口 answer/citations/claims 逐字段一致；HANDOFF 投递、outbox 恢复、人工接手。
+2. 卡 E T4②：「目录/RAG 均不可用」handoff 信号未接线。
+3. 本卡 T2：补齐后的 error_code 生产复算（失败层 UNKNOWN 占比）未完成。
+4. 预算：新默认值 `AGENT_RUN_BUDGET_SECONDS=24`、`RAG_RETRIEVAL_TIMEOUT_SECONDS=5`、
+   `AI_MODEL_TIMEOUT_SECONDS=12`、`AGENT_UNDERSTAND_TIMEOUT_SECONDS=3` 需在部署环境验证；
+   P95 叠加 `1.029+5+12=18.029s`、全超时 `3+5+12=20s` 均 ≤24s；
+   单调关系 `12s < 24s < HTTP 30s < 租约 60s`。
+5. 回滚演练：`AGENT_UNDERSTAND_ROUTING_ENABLED=false` 后与现网一致（既有 868 测试 + 灰度对照）。
+
+#### 13.7.5 口径警告
+
+- 混合路由 task 指标对策略层 deny 行按 `unsupported` 计，**不得与纯规则报告混用**；
+- 70 条混合路由结果来自已提交 shadow 报告回放，**不是实时 LLM 重跑**，不得当作实时基线；
+- 存在性语义不变：只认权威目录 + 完整 coverage + 快照；RAG 无命中不能推出不存在。
+
 ## 14. 评测规范
 
 > 评审与完整规范见 [20261207-eval-system-review-and-spec.md](../discuss/20261207-eval-system-review-and-spec.md)。

@@ -426,19 +426,19 @@ Authorization: Bearer <INTERNAL_SERVICE_TOKEN>
 | `AI_SERVICE_HOST/PORT` | `0.0.0.0:8100` |
 | `SESSION_SERVICE_URL` | 默认 `http://app:8000` |
 | `INTERNAL_SERVICE_TOKEN` | 与 Session 必须一致 |
-| `AGENT_RUN_BUDGET_SECONDS` | 20 |
+| `AGENT_RUN_BUDGET_SECONDS` | 24；整轮 deadline，推导见 DESIGN §13.7 |
 | `AGENT_MAX_MODEL_CALLS/TOOL_CALLS/REPAIRS` | 2 / 4 / 1 |
 | `AGENT_SEARCH_KNOWLEDGE_ENABLED` | false；真实检索时设 true |
 | `RAG_BASE_URL` | 启用检索时必填；external 指向 Windows RAG，builtin 为 `http://feature-rag:8009` |
 | `RAG_RETRIEVAL_TOKEN` | 与 RAG 服务一致；生产必填 |
-| `RAG_RETRIEVAL_TIMEOUT_SECONDS` | 8 |
+| `RAG_RETRIEVAL_TIMEOUT_SECONDS` | 5；单次检索超时，必须小于整轮预算 |
 | `RAG_RETRIEVAL_CONNECT_TIMEOUT_SECONDS` | 3 |
 | `RAG_TRUST_ENV_PROXY` | false；避免公司代理拦截内网请求 |
 | `RAG_ENV_FILE`、`RAG_MILVUS_URL`、`RAG_BGE_*` | 仅 Windows external RAG 入口使用；共享部署 env 与 Windows GPU 专用配置，详见部署手册 |
 | `AGENT_QUERY_FEATURE_ENABLED` | false；存在性问答必须启用并配置真实目录，关闭时该意图降级 |
 | `CATALOG_BASE_URL/CATALOG_READ_TOKEN` | 启用目录时必填；快照版本由 coverage 返回 |
 | `MODEL_BASE_URL/MODEL_NAME/MODEL_API_KEY` | 必需的 OpenAI 兼容模型配置 |
-| `AI_MODEL_TIMEOUT_SECONDS` | 15 |
+| `AI_MODEL_TIMEOUT_SECONDS` | 12；单次回答模型超时，必须小于整轮预算 |
 | `AGENT_UNDERSTAND_SHADOW_ENABLED` | false；只记录规则 vs LLM 理解差异，不参与路由 |
 | `AGENT_UNDERSTAND_ROUTING_ENABLED` | false；理解层接线开关，开启后规则快路径优先、其余走 LLM，失败回退规则 |
 | `AGENT_UNDERSTAND_TIMEOUT_SECONDS` | 3；shadow 独立超时，不占 Agent 预算 |

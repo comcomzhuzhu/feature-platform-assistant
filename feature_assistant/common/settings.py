@@ -60,7 +60,7 @@ class Settings(BaseSettings):
     ai_service_request_timeout_seconds: float = 30.0
     # HANDOFF 自动副作用默认关闭：只保存建议，不创建工单/outbox。
     agent_handoff_enabled: bool = False
-    agent_run_budget_seconds: float = 20.0
+    agent_run_budget_seconds: float = 24.0
     agent_max_model_calls: int = 2
     agent_max_tool_calls: int = 4
     agent_max_repairs: int = 1

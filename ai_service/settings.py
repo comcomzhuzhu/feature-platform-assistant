@@ -21,7 +21,7 @@ class AIServiceSettings(BaseSettings):
     ai_service_connect_timeout_seconds: float = 3.0
 
     # Agent Runtime 预算与工具开关（与 Session 侧 .env 同名变量共享）。
-    agent_run_budget_seconds: float = 20.0
+    agent_run_budget_seconds: float = 24.0
     agent_max_model_calls: int = 2
     agent_max_tool_calls: int = 4
     agent_max_repairs: int = 1
@@ -30,7 +30,7 @@ class AIServiceSettings(BaseSettings):
     # 特征知识 RAG：默认无地址且工具关闭，不发起网络请求。
     rag_base_url: str | None = None
     rag_retrieval_token: str = ""
-    rag_retrieval_timeout_seconds: float = 8.0
+    rag_retrieval_timeout_seconds: float = 5.0
     rag_retrieval_connect_timeout_seconds: float = 3.0
     rag_max_response_bytes: int = 2_000_000
     rag_trust_env_proxy: bool = False
@@ -59,7 +59,7 @@ class AIServiceSettings(BaseSettings):
     model_base_url: str = "https://api.openai.com/v1"
     model_api_key: str = ""
     model_name: str = "gpt-4o-mini"
-    ai_model_timeout_seconds: float = 15.0
+    ai_model_timeout_seconds: float = 12.0
     ai_model_max_response_bytes: int = 200_000
     ai_model_json_mode_enabled: bool = False
     ai_model_trust_env_proxy: bool = False
