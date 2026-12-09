@@ -37,6 +37,7 @@ CATEGORIES = (
     "CATALOG_UNAVAILABLE",
     "CLAIM_VALIDATION",
     "MODEL_ERROR",
+    "NO_OUTCOME",
     "OTHER",
 )
 ERROR_TO_CATEGORY = {
@@ -102,11 +103,48 @@ def _error_code(case: dict[str, Any]) -> str | None:
             value = error.get(key)
             if isinstance(value, str) and value:
                 return value
+        codes = error.get("codes")
+        if isinstance(codes, list):
+            for value in codes:
+                if isinstance(value, str) and value:
+                    return value
     elif isinstance(error, str):
         for code in sorted(ERROR_TO_CATEGORY, key=len, reverse=True):
             if code in error:
                 return code
+    rag = case.get("rag")
+    if isinstance(rag, dict):
+        value = rag.get("error_code")
+        if isinstance(value, str) and value:
+            return value
     return None
+
+
+def _load_candidates(path: Path) -> list[dict[str, Any]]:
+    """读取失败导出器 JSONL；只保留归因需要的字段。"""
+    if not path.exists():
+        raise AttributionInputError(f"失败候选文件不存在：{path}")
+    cases: list[dict[str, Any]] = []
+    for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise AttributionInputError(f"失败候选第 {lineno} 行 JSON 非法") from exc
+        if not isinstance(row, dict) or not (row.get("sample_id") or row.get("id")):
+            raise AttributionInputError(f"失败候选第 {lineno} 行缺少 sample_id/id")
+        cases.append(
+            {
+                "id": row.get("sample_id") or row.get("id"),
+                "outcome": row.get("outcome") or row.get("outcome_type"),
+                "outcome_type": row.get("outcome_type"),
+                "status": row.get("run_status"),
+                "error": row.get("error"),
+                "rag": row.get("rag"),
+            }
+        )
+    return cases
 
 
 def _load_replay_fixtures(path: Path) -> dict[str, dict[str, Any]]:
@@ -152,6 +190,13 @@ def classify_case(
     fixture: dict[str, Any] | None = None,
 ) -> tuple[str, str, str | None]:
     """返回 ``(类别, 是否意图正确, 证据)``；调用方先排除成功/澄清。"""
+    outcome = str(case.get("outcome_type") or case.get("outcome") or "").upper()
+    status = str(case.get("status") or case.get("run_status") or "").upper()
+    if outcome in {"SUPERSEDED", "CANCELLED", "NO_OUTCOME"} or status in {
+        "SUPERSEDED",
+        "CANCELLED",
+    }:
+        return "NO_OUTCOME", "unknown", f"outcome/status={outcome or status}"
     code = _error_code(case) or (
         _fixture_error_code(fixture) if layer == "L3" else None
     )
@@ -162,7 +207,6 @@ def classify_case(
     if code in ERROR_TO_CATEGORY:
         category = ERROR_TO_CATEGORY[code]
         return category, "true", f"error_code={code}"
-    status = str(case.get("status") or "").upper()
     if status in {"ERROR", "FAILED"}:
         return "OTHER", "unknown", f"status={status}; error_code_missing"
     if layer == "L3" and case.get("failures"):
@@ -176,6 +220,7 @@ def build_attribution(
     e2e_report: dict[str, Any] | None,
     l3_report: dict[str, Any],
     replay_fixtures: dict[str, dict[str, Any]] | None = None,
+    candidates: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     intents = _intent_index(intent_report)
     fixtures = replay_fixtures or {}
@@ -184,7 +229,10 @@ def build_attribution(
     succeeded: list[str] = []
 
     sources: list[tuple[str, dict[str, Any]]] = [("L3", l3_report)]
-    if e2e_report is not None:
+    if candidates is not None:
+        # 失败导出器是结果条件化的：只能报构成比，不能报层失败率。
+        sources = [("FAILURE_EXPORT", {"cases": candidates})]
+    elif e2e_report is not None:
         sources.insert(0, ("E2E_GOLD", e2e_report))
 
     for layer, report in sources:
@@ -197,7 +245,7 @@ def build_attribution(
             if outcome == "ANSWER":
                 succeeded.append(case_id)
                 continue
-            if outcome == "CLARIFY":
+            if outcome == "CLARIFY" and status == "PASS":
                 resolved_clarifications.append(case_id)
                 continue
             if outcome == "DEGRADED" and status == "PASS":
@@ -251,15 +299,20 @@ def build_attribution(
 
     return {
         "schema_version": "failure-attribution-v1",
+        "conditioned_on": "failure",
+        "condition_note": (
+            "失败条件构成比：分母是未解决/失败候选，不是全部轮次；"
+            "不得据此计算或表述任何“层失败率”。"
+        ),
         "scope": (
-            "仅意图层 + L3 录制回放 + 既有金标 E2E 汇总；E2E 报告无 error_code，"
-            "其 DEGRADED 除可由意图报告判定为 INTENT_ERROR 外均归 OTHER。"
-            "未覆盖本轮真实 RAG/目录/模型调用，不能当作线上失败分布。"
+            "失败富集/未解决样本内的构成比。E2E 报告无 error_code 时只能归 OTHER；"
+            "NO_OUTCOME 用于无 run 终态的沉默失败。未覆盖真实总体分布。"
         ),
         "inputs": {
             "intent_schema": intent_report.get("schema_version"),
             "e2e_included": e2e_report is not None,
-            "l3_summary": l3_report.get("summary"),
+            "failure_export_included": candidates is not None,
+            "l3_summary": l3_report.get("summary") if candidates is None else None,
         },
         "categories": list(CATEGORIES),
         "total_unresolved": total,
@@ -295,6 +348,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--l3", type=Path, default=DEFAULT_L3)
     parser.add_argument("--l3-cases", type=Path, default=DEFAULT_L3_CASES)
     parser.add_argument(
+        "--candidates",
+        type=Path,
+        help="失败导出器 JSONL；提供时只做失败条件构成比，conditioned_on=failure",
+    )
+    parser.add_argument(
         "--require-e2e",
         action="store_true",
         help="E2E 报告缺失时视为输入错误；默认缺失则仅做 L3 归因",
@@ -305,16 +363,18 @@ def main(argv: list[str] | None = None) -> int:
     try:
         intent = _load_json(args.intent, "意图报告", list_key="rows")
         l3 = _load_json(args.l3, "L3 报告")
+        candidates = _load_candidates(args.candidates) if args.candidates else None
         e2e = None
-        if args.e2e.exists():
+        if candidates is None and args.e2e.exists():
             e2e = _load_json(args.e2e, "E2E 报告")
-        elif args.require_e2e:
+        elif candidates is None and args.require_e2e:
             raise AttributionInputError(f"E2E 报告不存在：{args.e2e}")
         report = build_attribution(
             intent_report=intent,
             e2e_report=e2e,
             l3_report=l3,
             replay_fixtures=_load_replay_fixtures(args.l3_cases),
+            candidates=candidates,
         )
     except AttributionInputError as exc:
         print(f"[输入错误] {exc}", file=sys.stderr)

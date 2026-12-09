@@ -1,9 +1,12 @@
 {
   "schema_version": "failure-attribution-v1",
-  "scope": "仅意图层 + L3 录制回放 + 既有金标 E2E 汇总；E2E 报告无 error_code，其 DEGRADED 除可由意图报告判定为 INTENT_ERROR 外均归 OTHER。未覆盖本轮真实 RAG/目录/模型调用，不能当作线上失败分布。",
+  "conditioned_on": "failure",
+  "condition_note": "失败条件构成比：分母是未解决/失败候选，不是全部轮次；不得据此计算或表述任何“层失败率”。",
+  "scope": "失败富集/未解决样本内的构成比。E2E 报告无 error_code 时只能归 OTHER；NO_OUTCOME 用于无 run 终态的沉默失败。未覆盖真实总体分布。",
   "inputs": {
     "intent_schema": "intent-confusion-v1",
     "e2e_included": true,
+    "failure_export_included": false,
     "l3_summary": {
       "total": 6,
       "passed": 6,
@@ -18,6 +21,7 @@
     "CATALOG_UNAVAILABLE",
     "CLAIM_VALIDATION",
     "MODEL_ERROR",
+    "NO_OUTCOME",
     "OTHER"
   ],
   "total_unresolved": 19,
@@ -28,6 +32,7 @@
     "CATALOG_UNAVAILABLE": 0,
     "CLAIM_VALIDATION": 0,
     "MODEL_ERROR": 0,
+    "NO_OUTCOME": 0,
     "OTHER": 9
   },
   "shares": {
@@ -37,6 +42,7 @@
     "CATALOG_UNAVAILABLE": 0.0,
     "CLAIM_VALIDATION": 0.0,
     "MODEL_ERROR": 0.0,
+    "NO_OUTCOME": 0.0,
     "OTHER": 0.4737
   },
   "examples": {
@@ -46,6 +52,7 @@
     "CATALOG_UNAVAILABLE": null,
     "CLAIM_VALIDATION": null,
     "MODEL_ERROR": null,
+    "NO_OUTCOME": null,
     "OTHER": "G001"
   },
   "by_layer": {
