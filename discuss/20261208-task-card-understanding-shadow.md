@@ -7,7 +7,9 @@
 > [20261208-single-agent-runtime-selection.md](20261208-single-agent-runtime-selection.md) §6 阶段 1、
 > [20261208-intent-routing-review.md](20261208-intent-routing-review.md) §5/§6。
 > **硬前置**：本卡依赖任务卡 A（[20261208-task-card-evidence-and-s8-verdict.md](20261208-task-card-evidence-and-s8-verdict.md)）
-> 的三项交付物——真实样本误判率、§8 五条判定表、阈值裁定。任一缺失即停手回报，不得开工。
+> 的交付物——A0a（生产总体计数聚合）、A0b（生产抽样脚本 + 标注指南）、A2'（无样本替代指标）、A4a（§8 条件 2–5 与条件 1「修补成本」的判定）、阈值裁定；
+> A2（总体样本误判率）与 A3（各层失败率）若未取得，必须有甲方按本卡 §6 裁定项 4 的明确授权才可开工。
+> 任一硬前置缺失即停手回报。
 
 ## 0. 给新会话的启动提示词（可直接复制）
 
@@ -16,8 +18,10 @@
 discuss/20261208-task-card-understanding-shadow.md（任务卡 B）。
 
 先读 AGENTS.md、docs/CODE_GUIDE.md、docs/AI_SERVICE.md，以及卡内「规格切片」点名的章节。
-先确认任务卡 A 已收口：datasets/expected/last_intent_report_real.json 存在、
-discuss 中有 §8 五条判定表、阈值已由甲方裁定；缺任一项即停手回报。
+先确认任务卡 A 已收口：A0 已交付 datasets/scripts/sample_production_turns.py 与 datasets/intent/annotation_guide.md；
+discuss 中有 A4a 的 §8 五条判定表；阈值已由甲方裁定。
+若 A2 未取得总体样本（datasets/expected/last_intent_report_population.json 不存在），
+必须先拿到甲方按本卡 §6 裁定项 4 的明确授权，否则停手回报。
 
 本卡只做 shadow：新增 LLM 结构化理解调用，结果只记录，不参与路由、不改变线上答案。
 不得修改 ai_service/runtime/intent.py、ai_service/contracts/claims.py、ai_service/runtime/workflows.py。
@@ -42,7 +46,8 @@ discuss 中有 §8 五条判定表、阈值已由甲方裁定；缺任一项即�
 
 停手条件：
 
-- 卡 A 三项交付物任一缺失，或阈值未裁定；
+- 卡 A 硬前置缺失：A0（抽样脚本 + 标注指南）、A4a（§8 判定）、阈值裁定任一缺失；
+  或 A2 未取得总体样本且甲方未按 §6 裁定项 4 授权；
 - 工作树非干净 / HEAD 不符 / 基线门禁不绿；
 - 需要修改黑名单文件（尤其 `intent.py`、`claims.py`、`workflows.py`、`feature_assistant/**`）才能完成；
 - 需要新增 AgentEventType 或改 `CONTRACT_VERSION` 才能记录 shadow 结果（先请甲方裁，见 §6）；
@@ -162,6 +167,10 @@ discuss 中有 §8 五条判定表、阈值已由甲方裁定；缺任一项即�
 3. **shadow 是否允许影响澄清**（推荐 A）：
    - A（推荐）完全不允许，本卡只记录；理由：一旦影响澄清就不再是 shadow，无法归因。
    - B 允许在「规则低置信」时用 LLM 结果触发澄清；属于路由变更，应另开卡。
+4. **A2 未取得总体样本时是否允许开工**（推荐 A）：
+   - A（推荐）不允许：没有总体率就无法判断 shadow 是否真的更好，shadow 只能验证协议与隔离性，收益无法度量。
+   - B 允许：仅验证协议、隔离性与失败回退，不承诺效果结论；需甲方明确接受「本卡不产出效果证据」。
+   - C 允许，但把效果对照推迟到总体样本到位后另开卡。
 
 ## 7. 卡间交接（收口时必须给出）
 

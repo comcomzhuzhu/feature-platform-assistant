@@ -52,7 +52,7 @@
 | --- | --- |
 | [20261208-task-card-a-evidence-verdict.md](../discuss/20261208-task-card-a-evidence-verdict.md) | 任务卡 A 执行记录：真实网关 `deepseek-chat` 两轮 tool calling 通过（含 usage）；A2 真实样本缺失未完成；L3+金标 E2E 有限归因（19 个未解决：INTENT 8/NO_EVIDENCE 1/COVERAGE 1/OTHER 9）；§8 条件 1 证据不足、2–5 不满足；含哈希与卡 B 交接 |
 | [20261208-task-card-understanding-shadow.md](../discuss/20261208-task-card-understanding-shadow.md) | 任务卡 B（待执行）：LLM 理解 shadow 竖切——新增 `ConversationUnderstanding` 契约与默认关闭的旁路理解调用，只记录不参与路由；不改规则分类器/claims/workflow；含禁止项、指标维度、事件契约三条裁定项与卡间交接 |
-| [20261208-task-card-evidence-and-s8-verdict.md](../discuss/20261208-task-card-evidence-and-s8-verdict.md) | 任务卡 A（待执行）：阶段 0 收口与取证——真实网关 `--live` 探针、真实脱敏样本（≥50 条）意图基线、端到端失败归因、§8 五条触发条件逐条判定表；纯取证不改生产代码，含停手条件与三项裁定项 |
+| [20261208-task-card-evidence-and-s8-verdict.md](../discuss/20261208-task-card-evidence-and-s8-verdict.md) | 任务卡 A（**部分已执行**）：A1/A3/A4 已由上一行执行记录完成；**待执行**为 A0a 生产总体计数聚合、A0b 抽样脚本+标注指南、A2' 改写一致性/兜底率/分歧率（含偏离人工三分类）、A2 总体样本误判率与 A3 总体口径（需真实样本）；含与执行记录的三处口径差异、停手条件与 6 项裁定项 |
 | [20261208-gateway-probe-coverage-and-intent-baseline.md](../discuss/20261208-gateway-probe-coverage-and-intent-baseline.md) | 阶段 0 模型网关 tool calling 探针（默认离线自检；真实 `--live` 未验证）；RAG coverage 三态归一化与 `INSUFFICIENT_COVERAGE` 归因；AI-Service 共享 httpx 连接池；意图混淆矩阵数据集与评测脚本首轮基线；标注运行时选型文档冲突 |
 | [20261208-single-agent-runtime-selection.md](../discuss/20261208-single-agent-runtime-selection.md) | 单 Agent/LLM 路由选型：GitHub 成熟方案与 Star 快照，拆解当前 Driver 复杂度、跨轮检索、预算/延迟、HTTP 连接和事件 ack 瓶颈；推荐先验证网关 tool calling，再以 Pydantic AI 替换通用编排，保留 claims/目录策略/事件与 Session 结算 |
 | [20261208-intent-routing-review.md](../discuss/20261208-intent-routing-review.md) | 意图识别 review：确认纯规则现状与实测误判，核对历史继承/SOP/需求 workflow 缺口；结合 Anthropic、Dify、Pydantic AI 与既有调研，给出“规则前置 + 按需结构化语义理解 + 确定性 Dispatcher”的分阶段方案 |
