@@ -50,6 +50,44 @@ require_real() {
 }
 fail() { echo "[deploy] 配置错误：$*" >&2; exit 1; }
 
+# 只补缺失的新配置项，不覆盖现网已有值；用于老 .env.production 升级新代码。
+add_default() {
+    local key="$1" value="$2"
+    if ! grep -q "^${key}=" "$ENV_FILE"; then
+        printf '\n# %s（deploy.sh 自动补齐，可手工修改）\n%s=%s\n' \
+            "$key" "$key" "$value" >> "$ENV_FILE"
+        echo "[deploy] + $key=$value"
+        added=$((added + 1))
+    fi
+}
+sync_env_defaults() {
+    local added=0
+    add_default AGENT_UNDERSTAND_SHADOW_ENABLED false
+    add_default AGENT_UNDERSTAND_ROUTING_ENABLED false
+    add_default AGENT_UNDERSTAND_TIMEOUT_SECONDS 3
+    add_default AGENT_UNDERSTAND_MAX_TOKENS 512
+    add_default AGENT_RUN_BUDGET_SECONDS 24
+    add_default RAG_RETRIEVAL_TIMEOUT_SECONDS 5
+    add_default AI_MODEL_TIMEOUT_SECONDS 12
+    add_default AGENT_QUERY_FEATURE_ENABLED false
+    add_default CATALOG_BASE_URL ""
+    if [ "$added" -gt 0 ]; then
+        echo "[deploy] 已向 $ENV_FILE 补齐 $added 个新配置项（未覆盖已有值）"
+    fi
+}
+warn_budget_diff() {
+    local key="$1" recommended="$2" current
+    current="$(env_value "$key")"
+    if [ -n "$current" ] && [ "$current" != "$recommended" ]; then
+        echo "[deploy] 注意：$key=$current（卡 F 推荐 $recommended），未自动覆盖"
+    fi
+}
+
+sync_env_defaults
+warn_budget_diff AGENT_RUN_BUDGET_SECONDS 24
+warn_budget_diff RAG_RETRIEVAL_TIMEOUT_SECONDS 5
+warn_budget_diff AI_MODEL_TIMEOUT_SECONDS 12
+
 POSTGRES_PASSWORD="$(env_value POSTGRES_PASSWORD)"
 DATABASE_URL="$(env_value DATABASE_URL)"
 INTERNAL_SERVICE_TOKEN="$(env_value INTERNAL_SERVICE_TOKEN)"
@@ -59,6 +97,7 @@ MODEL_API_KEY="$(env_value MODEL_API_KEY)"
 MODEL_BASE_URL="$(env_value MODEL_BASE_URL)"
 MODEL_NAME="$(env_value MODEL_NAME)"
 AGENT_SEARCH_KNOWLEDGE_ENABLED="$(env_value AGENT_SEARCH_KNOWLEDGE_ENABLED)"
+AGENT_UNDERSTAND_ROUTING_ENABLED="$(env_value AGENT_UNDERSTAND_ROUTING_ENABLED)"
 RAG_MODE="${RAG_MODE:-$(env_value RAG_MODE)}"
 RAG_MODE="${RAG_MODE:-external}"
 RAG_BASE_URL="$(env_value RAG_BASE_URL)"
@@ -119,7 +158,7 @@ if [ "$RAG_MODE" = "builtin" ]; then
 fi
 
 EXPECTED=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' feature_assistant/__init__.py)
-echo "[deploy] 包内版本：${EXPECTED:-unknown}；RAG_MODE=${RAG_MODE}；RAG 开关：${AGENT_SEARCH_KNOWLEDGE_ENABLED:-false}；生成链路：openai_compatible"
+echo "[deploy] 包内版本：${EXPECTED:-unknown}；RAG_MODE=${RAG_MODE}；RAG 开关：${AGENT_SEARCH_KNOWLEDGE_ENABLED:-false}；理解路由开关：${AGENT_UNDERSTAND_ROUTING_ENABLED:-false}；生成链路：openai_compatible"
 
 if [ "${1:-}" != "--skip-build" ]; then
     echo "[deploy] 构建镜像 ..."
