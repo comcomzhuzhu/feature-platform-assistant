@@ -1,0 +1,107 @@
+# 任务卡 H 执行：部署环境验证（2026-12-09）
+
+> 范围：部署环境只读验证与评测入口验证；未改生产代码、未放量。
+> 测试入口按甲方口径使用内部 eval 通道（nginx 8080 / 内部 `/internal/v1/eval`），不测飞书机器人链路。
+> 报告不含真实密钥、token 或真实群/用户 ID。
+
+## 1. 开卡与门禁
+
+- 开工 HEAD：`3931c71`（仅记录）；工作树含其他会话的部署/文档改动，本会话未触碰。
+- 开卡门禁：`ruff check feature_assistant ai_service tests datasets` → `All checks passed!`；
+  `pytest -q` → `884 passed`。
+- 验证脚本：`datasets/scripts/verify_deployment.py`（默认只读；`--apply-config --yes` 才改开关/重启）。
+  本轮修复了部署包无 `git`、compose 未带 `--env-file/-f`、metrics 重启竞态、T1 超时误判等问题；
+  相关提交：`f38096f`、`a784fc9`、`f45cbee`、`4049b84`、`24b4ccd`。
+
+## 2. T1 端到端开/关对比（未通过）
+
+同一批 10 条金标，OFF/ON 各 10 条均 COMPLETED：
+
+| 模式 | ANSWER | DEGRADED |
+| --- | --- | --- |
+| OFF | 7 | 3 |
+| ON | 4 | 6 |
+
+比对：`same_outcome=7/10`、`same_answer=3/10`、`same_claims=3/10`、
+`same_citations=6/10`、存在性违规 **0**。
+
+7 条差异判定：
+
+| 用例 | OFF | ON | 判定 |
+| --- | --- | --- | --- |
+| G002 | ANSWER，5 claims，1 引用 | ANSWER，6 claims（多统计粒度），同一引用 | 可解释（补充信息） |
+| G003 | ANSWER，5 claims，退款金额引用 | **DEGRADED**，0 claims/引用 | **真实回归** |
+| G004 | ANSWER，8 claims，3 引用 | ANSWER，7 claims，仅 1 引用 | 主答案/主引用正确，交叉引用减少；需确认 |
+| G005 | ANSWER，5 claims，user_gender 引用 | **DEGRADED**，0 claims/引用 | **真实回归** |
+| G007 | ANSWER，6 claims，user_pay_amount_30d 引用 | **DEGRADED**，0 claims/引用 | **真实回归** |
+| G008 | ANSWER，5 claims，1 引用 | ANSWER，6 claims（拆分 lineage），同一引用 | 可解释（拆分） |
+| G009 | ANSWER，5 claims，1 引用 | ANSWER，5 claims，同一引用 | 可解释（措辞） |
+
+3 条回归的 error_code：
+
+- **G003**：`BUSINESS_QUERY_DISABLED`，`model_calls=0/tool_calls=0`。
+  LLM 理解把“我想了解下近7天退款金额”判成 `BUSINESS_QUERY`，策略层在检索前拒绝；
+  规则模式判为 `FEATURE_CONSULTATION` 并正常回答。属**意图误分类**。
+- **G005**：`VERSION_TEXT_MISMATCH`，`model_calls=2/tool_calls=1/repair=1`，
+  被拒 claim `c4`，证据 `ev_cf3ba698a65f4e2daba8c274e4a1762b`。
+- **G007**：`VERSION_TEXT_MISMATCH`，`model_calls=2/tool_calls=2/repair=1`，
+  被拒 claim `c5`→修复后 `c7`，证据 `ev_9be60e8830ad4a3887ad438e0dd3dac3`。
+
+`claims.py::_verify_version_claim` 的判定：去掉证据 `source_version` 与固定连接词后，
+VERSION claim 不得剩任何字符。两条都是**版本 claim 多写了内容**，repair 仍未通过。
+事件只存 `claim_id/evidence_ids`，不存 claim 原文；未在生产为取证改代码。
+
+引用正确性：观测到的引用均为 `RAG_CHUNK` 指向预期表/特征；但验证脚本未计算
+`citation_legal/citation_correct`，**引用正确性未形式化验证**。
+
+## 3. T2 HANDOFF 真实链路（未验证）
+
+- eval 入口触发“请帮我转人工”：`outcome_type=HANDOFF`，
+  `handoff_reason=用户显式请求人工介入。`，latency 32.3s。
+- `handoff_outbox` 无记录（`outbox_id=null`）：当前 `AGENT_HANDOFF_ENABLED=false`。
+- 按甲方口径飞书机器人投递不测；outbox 重试、人工接手未验证。
+
+## 4. T3 error_code 生产复算（样本不足）
+
+- 窗口下界 `2026-12-09 04:00:20`（部署后），排除 `eval:%`。
+- 结果 0 行：该窗口内没有真实非 eval 生产 run；不能给失败层 UNKNOWN 占比，
+  也未观察到 `LEASE_EXPIRED` / `LEASE_EXPIRED_RETRYING` / `RUN_CANCELLED`。
+- 需要真实 Feishu/Web 流量后重跑；不得用 eval 流量冒充生产。
+
+## 5. T4 预算实测（无样本）
+
+- T5 重启后 histogram 清零；之后没有生产模型调用，`/metrics` 无
+  `model_call_seconds` / `understanding_*_seconds` 样本。
+- 部署实际预算仍为 `90/8/60/3`（`agent_run_budget_seconds=90`、
+  `rag_retrieval_timeout_seconds=8`、`ai_model_timeout_seconds=60`、
+  `agent_understand_timeout_seconds=3`），**不是卡 F 的 24/5/12/3**；
+  部署脚本只补缺失 key，不覆盖已有值。
+- RAG 与整轮 P95 当前无 histogram，未验证；`histogram_p95` 是桶上界。
+
+## 6. T5 回滚演练
+
+- `AGENT_UNDERSTAND_ROUTING_ENABLED` 已执行 false → true → false，
+  最终 `restored=true`，当前开关为 `false`。
+- 行为一致性未闭环：ON 模式仍有 3 条 ANSWER→DEGRADED 回归（见 T1）。
+
+## 7. T6 灰度前置判定
+
+五项阻塞项均未全部闭环，**不具备进入 S1（A/B 5%）条件**：
+
+1. T1/T2：T1 有 3 条 ANSWER→DEGRADED；T2 outbox/delivery 未验证。
+2. T4②：配置级已接线；运行时目录硬失败未接入（裁定 A 另评估）。
+3. T3：生产新窗口样本 0，失败层 UNKNOWN 占比未复算。
+4. 预算：部署仍为 90/8/60/3，24/5/12/3 未实测。
+5. 回滚：已执行并恢复，但 ON 行为一致性受 T1 回归阻塞。
+
+## 8. 下一卡修复建议
+
+1. **G003**：修 LLM 理解/policy，把“了解/含义/是什么”且带已知特征的问法归到
+   `FEATURE_CONSULTATION`，不要误判 `BUSINESS_QUERY`；不要直接关闭
+   `BUSINESS_QUERY_DISABLED`。
+2. **G005/G007**：修 ON 路径 prompt/aspects：VERSION claim 必须只含证据
+   `source_version`；未被问到的版本方面不要强制生成。**不要放宽
+   `_verify_version_claim`**，也不要删除这 3 条金标。
+3. 复跑 T1 ON（复用 OFF 报告），确认 3 条回归消失；再复跑 T3/T4/T2。
+4. 需要真实生产流量才能关闭 T3/T4；T2 需授权 `AGENT_HANDOFF_ENABLED=true`
+   并做一次测试 handoff（飞书投递仍可不测）。

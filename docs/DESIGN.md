@@ -1046,14 +1046,20 @@ pass^k 口径：固定评测集重复 k=3 次，要求 3 次均满足判定；�
 
 #### 13.7.4 灰度阻塞项（缺一不得放量）
 
-1. 卡 E T3：真实飞书/Web 入口 answer/citations/claims 逐字段一致；HANDOFF 投递、outbox 恢复、人工接手。
+1. 卡 E T3/T1：真实飞书/Web 入口 answer/citations/claims 逐字段一致；HANDOFF 投递、outbox 恢复、人工接手。
+   2026-12-09 部署环境 10 条金标 off/on 对比：ON 有 3 条 ANSWER→DEGRADED
+   （G003 `BUSINESS_QUERY_DISABLED`；G005/G007 `VERSION_TEXT_MISMATCH`），T1 未闭环；
+   HANDOFF outbox 因 `AGENT_HANDOFF_ENABLED=false` 未验证。
 2. 卡 E T4②：配置级「目录不可用」已接线（任务卡 G T1）；运行时目录硬失败按裁定 A 另评估，未闭环。
-3. 任务卡 F/G T2：error_code 残余已补（G），生产新窗口复算（失败层 UNKNOWN 占比）仍未完成。
+3. 任务卡 F/G T2：error_code 残余已补（G）；2026-12-09 部署后窗口（排除 eval）生产 run 为 0，
+   失败层 UNKNOWN 占比未复算。
 4. 预算：新默认值 `AGENT_RUN_BUDGET_SECONDS=24`、`RAG_RETRIEVAL_TIMEOUT_SECONDS=5`、
    `AI_MODEL_TIMEOUT_SECONDS=12`、`AGENT_UNDERSTAND_TIMEOUT_SECONDS=3` 需在部署环境验证；
    P95 叠加 `1.029+5+12=18.029s`、全超时 `3+5+12=20s` 均 ≤24s；
-   单调关系 `12s < 24s < HTTP 30s < 租约 60s`。
-5. 回滚演练：`AGENT_UNDERSTAND_ROUTING_ENABLED=false` 后与现网一致（既有 868 测试 + 灰度对照）。
+   单调关系 `12s < 24s < HTTP 30s < 租约 60s`。当前部署实际仍为 `90/8/60/3`，
+   24/5/12/3 未实测（部署脚本只补缺失 key，不覆盖已有值）。
+5. 回滚演练：2026-12-09 已执行 `false → true → false` 并恢复 `false`；
+   ON 行为一致性受 T1 的 3 条 ANSWER→DEGRADED 回归阻塞。
 
 #### 13.7.5 口径警告
 
