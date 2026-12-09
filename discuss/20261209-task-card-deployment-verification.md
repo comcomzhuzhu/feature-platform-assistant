@@ -48,6 +48,21 @@
 
 ## 2. 事实锚点（避免重复排查）
 
+**卡 G 交接事实（2026-12-09，必须按此施工）**
+
+- **T4② 配置级已可达**：`driver.py` 的 **4 处** `PolicyEngine.decide` 调用点均已传
+  `catalog_available=self._catalog_available()`（配置/装配级）；触发条件已改为「高风险且目录不可用」，
+  `HANDOFF_UNAVAILABLE` 文案已同步。**运行时目录硬失败未接入**（裁定 A 明确另评估）。
+- **error_code 新增三值**：`FailureCode` = `LEASE_EXPIRED` / `LEASE_EXPIRED_RETRYING` / `RUN_CANCELLED`；
+  **新码只对新 run 生效**，旧 run 不追溯。重试中过期 run 的公开 `last_error` 已由 `lease expired`
+  变为结构化码 `LEASE_EXPIRED_RETRYING`。
+- **指标已可算分位数**：`ai_service/metrics.py` 对模型/理解层耗时（含按 provenance 命名的路由耗时）
+  维护累计 bucket 并导出 `_bucket`；**但 `histogram_p95` 是桶上界、进程内累计、重启清零**，
+  精度受桶宽限制——抓取时必须写明桶配置与该限制，**不得**把桶上界当作精确 P95。
+- 卡 G 未覆盖、仍属本卡：真实飞书/Web 端到端、HANDOFF 投递/outbox 恢复、预算实测。
+- 卡 G 基线：`884 passed`、ruff 全绿；`CONTRACT_VERSION` / `AgentEventType` 未变；
+  不可改文件哈希 `c1095b78fe93` / `2f01d49aad60` / `acae7034ad30` / `887196a79466` 与卡内一致。
+
 - 当前预算（卡 F 已落地）：AI-Service `agent_run_budget_seconds=24.0`、`rag_retrieval_timeout_seconds=5.0`、
   `ai_model_timeout_seconds=12.0`、`agent_understand_timeout_seconds=3.0`；
   Session `agent_run_budget_seconds=24.0`、`run_lease_seconds=60`、有效租约 `max(60, 24+30)=60`、HTTP 超时 30s。
@@ -97,16 +112,21 @@
 - 验收断言：
   1. 给出新窗口的失败层 UNKNOWN 占比与分子分母，并与旧窗口 `29.4%` 对比；
   2. 明确样本量与窗口范围；样本不足时只报计数与口径，**不得**外推成占比结论；
-  3. 若卡 G 已补齐残余两处（重试中过期、批量取消），新窗口应能观察到对应码；
-     若未补齐，必须写明残余来源。
+  3. 若卡 G 已补齐残余两处（重试中过期、批量取消），新窗口应能观察到
+     `LEASE_EXPIRED` / `LEASE_EXPIRED_RETRYING` / `RUN_CANCELLED` 三码；
+     若未观察到，必须写明原因（注意新码只对新 run 生效）。
 
 ### T4 预算实测
 
 - 在部署环境实测真实 RAG 与模型 P95，验证当前 `24/5/12/3` 是否成立。
+- **数据来源**：`/metrics` 的累计 `_bucket`（模型/理解层耗时）与 token 指标；
+  必须同时记录**桶配置**与「桶上界、进程内累计、重启清零」三项限制；
+  **不得**把 `histogram_p95` 当作精确 P95，需要时用桶内插值并写明误差方向。
 - 验收断言：
-  1. 给出实测 RAG P95、模型 P95、理解层 P95 与整轮 P95；
+  1. 给出实测 RAG P95、模型 P95、理解层 P95 与整轮 P95，并注明各自来源与桶限制；
   2. 验证单调关系 `单次超时 < 整轮 deadline < Session HTTP 超时 < run 租约` 仍成立；
-  3. 若实测与推导冲突，给出新的建议值与推导（**本卡不改配置**，改配置需另行授权）。
+  3. 成本按 token 指标聚合给出（按 run 成本需日志或指标维度支持，取不到就写未验证）；
+  4. 若实测与推导冲突，给出新的建议值与推导（**本卡不改配置**，改配置需另行授权）。
 
 ### T5 回滚演练
 
@@ -117,6 +137,9 @@
 ### T6 灰度前置闭环判定
 
 - 逐项核对 DESIGN §13.7.4 的五项阻塞项，给出「已闭环 / 未闭环 + 缺什么」。
+- **阻塞项 2 的判定口径已变化**：卡 G 已让 T4② 在**配置级可达**（4 处 `decide` 均已传
+  `catalog_available`），因此该项应判为「配置级已闭环；运行时目录硬失败未接入，另评估」，
+  **不得**再按「完全未接线」判定；是否把运行时硬失败列为放量阻塞，需在结论里显式写明并给出理由。
 - **放量本身不在本卡范围**；本卡只出判定结论与剩余缺口清单。
 
 ## 4. 七项写死
