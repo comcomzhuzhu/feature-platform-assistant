@@ -1029,6 +1029,12 @@ pass^k 口径：固定评测集重复 k=3 次，要求 3 次均满足判定；�
 - 部署后新窗口（2026-12-09，评测 6 run）：3 ANSWER/UNKNOWN（成功）+ 3 DEGRADED 全部有码
   （RAG_TIMEOUT 1 / VERSION_TEXT_MISMATCH 2）；失败层 UNKNOWN `0/3=0%`。样本小且无
   EXPIRED/CANCELLED，`LEASE_EXPIRED` 生产路径未观察，仍以单测为准，不得当作长期比率。
+- 任务卡 G 评测窗口（DB UTC 最近 2 小时，6 冒烟 + 33 全量 = 39 run）：
+  ANSWER/UNKNOWN 19 + DEGRADED 20（MODEL_INVALID_OUTPUT 4 / RAG_TIMEOUT 1 /
+  VERSION_TEXT_MISMATCH 15），失败层 UNKNOWN `0/20=0%`；与 6+33 条评测数量吻合。
+  这是评测流量，不得当作线上长期比率。
+- 时区警告：Windows 评测脚本打印的 `eval_start_utc` 实为本地时间（UTC+8），
+  不能直接作为 DB UTC 边界；DB `now()` 为 UTC，查询用相对窗口或换算后的 UTC。
 - 任务卡 F 已在 `RunService.expire_stale_runs` / `_cancel_active_run` 写
   `LEASE_EXPIRED` / `RUN_CANCELLED` + `cancel_reason`；任务卡 G 补齐残余两处：
   重试中过期写 `LEASE_EXPIRED_RETRYING` + `cancel_reason=RETRY_SCHEDULED`，

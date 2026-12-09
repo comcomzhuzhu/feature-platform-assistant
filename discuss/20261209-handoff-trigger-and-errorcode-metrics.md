@@ -112,8 +112,12 @@ datasets/intent/intent_cases.jsonl 887196a79466
 - 运行时目录硬失败未接入 handoff（裁定 A 明确另评估）；本卡只做配置/装配级。
 - P95 与成本口径已可查，但**未在部署环境抓取验证**；histogram 为进程内、重启清零，
   精确分位数仍需时序库；`histogram_p95` 是桶上界。
-- T2 两处新码只对**新产生** run 生效；生产新窗口失败层 UNKNOWN 复算未执行，
-  旧 10 条 EXPIRED 与 17 条 `SUCCEEDED/NULL` 不追溯。
+- T2 两处新码只对**新产生** run 生效；已用 DB UTC 最近 2 小时窗口复算：
+  6 冒烟 + 33 全量 = 39 run，ANSWER/UNKNOWN 19 + DEGRADED 20
+  （MODEL_INVALID_OUTPUT 4 / RAG_TIMEOUT 1 / VERSION_TEXT_MISMATCH 15），
+  失败层 UNKNOWN `0/20=0%`；旧 10 条 EXPIRED 与 17 条 `SUCCEEDED/NULL` 不追溯。
+- 时区：Windows 评测脚本的 `eval_start_utc` 实为本地时间（UTC+8），
+  不能直接当 DB UTC 边界；DB `now()` 为 UTC，本次以相对窗口为准。
 - 真实飞书/Web 端到端与 HANDOFF 投递/outbox 恢复不在本卡范围。
 - 重试中过期 run 的公开 `last_error` 由 `lease expired` 变为
   `LEASE_EXPIRED_RETRYING`，属于归因所需的可见变化。
@@ -126,5 +130,5 @@ datasets/intent/intent_cases.jsonl 887196a79466
    为配置/装配级；`FailureCode` 三值；`/metrics` 三个耗时族新增 `_bucket`；
    `CONTRACT_VERSION`、`AgentEventType` 未变。
 3. **剩余阻塞**：T4② 配置级已可达，运行时目录硬失败仍按裁定 A 另评估；
-   T2 新码已落地但生产新窗口复算未做；P95/成本需部署抓取；
-   T3 端到端、HANDOFF 投递与预算实测仍属卡 H 的部署验证项。
+   T2 新码已落地，DB UTC 最近 2 小时复算失败层 UNKNOWN `0/20=0%`（39 run）；
+   P95/成本需部署抓取；T3 端到端、HANDOFF 投递与预算实测仍属卡 H 的部署验证项。
