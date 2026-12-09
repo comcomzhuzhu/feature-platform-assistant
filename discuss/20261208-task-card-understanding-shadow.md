@@ -2,6 +2,7 @@
 
 > 用途：交给另一个开发会话直接执行。**本卡只做 shadow 对照**：新增一次有界的 LLM 结构化理解调用，
 > 结果**只记录、不参与路由、不改变任何线上答案**。不上单 Agent、不换框架、不动 claims/存在性门禁。
+> **本文件是刀卡（可执行）。同目录下 `20261208-task-card-a-*.md` 是卡 A 的规格与执行记录，不是本卡。**
 > 依据：[docs/agent-runtime-selection.md](../docs/agent-runtime-selection.md) §8 条件 1（该条明文规定
 > 「此时应先升级 intent 到 embedding/LLM + shadow 模式，而不是上 ReAct」）、
 > [20261208-single-agent-runtime-selection.md](20261208-single-agent-runtime-selection.md) §6 阶段 1、
@@ -10,6 +11,8 @@
 > 的交付物——A0a（生产总体计数聚合）、A0b（生产抽样脚本 + 标注指南）、A2'（无样本替代指标）、A4a（§8 条件 2–5 与条件 1「修补成本」的判定）、阈值裁定；
 > A2（总体样本误判率）与 A3（各层失败率）若未取得，必须有甲方按本卡 §6 裁定项 4 的明确授权才可开工。
 > 任一硬前置缺失即停手回报。
+> **现状（2026-12-09）**：A0a/A0b 的生产产物已生成（`qoder/last_outcome_distribution.json`、`qoder/population_sample.jsonl`，
+> 70 条为该窗口普查），但**尚未归档入库**；A2 仍缺 70 条人工标注；A3 因 `error_code` 68.8% 为 UNKNOWN 而无法给层失败率。
 
 ## 0. 给新会话的启动提示词（可直接复制）
 
@@ -37,22 +40,26 @@ discuss 中有 A4a 的 §8 五条判定表；阈值已由甲方裁定。
 
 ## 1. 开工前三步与停手条件
 
-开卡前三步（必须真实执行并把输出写进回报）：
+开卡三步（必须真实执行并把输出写进回报）：
 
-1. `git status --porcelain` —— 必须为空；非空即停手回报。
-2. `git rev-parse HEAD` —— 必须等于任务卡 A 收口提交（由卡 A 回报提供）；不一致即停手回报。
+1. `git status --porcelain` —— **只记录，不要求为空**。其他会话的未提交改动**不是**停手理由；
+   硬要求只有一条：本会话**不得修改白名单以外的文件**，提交前复核本会话新增/修改的文件是否都在白名单内。
+2. `git rev-parse HEAD` —— **只记录，不作为停手判据**（HEAD 会因本卡自身提交与并行会话提交而变化，钉死哈希必然误停）。
+   判断卡 A 交付情况只看卡 A §9「已交付 / 仍阻塞」。
 3. 跑基线门禁：`ruff check feature_assistant ai_service tests datasets`（期望 All checks passed）、
-   `pytest -q`（期望末行形如 `<N> passed in <M>s`，`<N>` 不得低于卡 A 收口用例数；出现 failed 即停手回报）。
+   `pytest -q`（期望**无 failed**，且用例数**不低于卡 A §9 记录的最新基线**，当前 804）。
 
 停手条件：
 
-- 卡 A 硬前置缺失：A0（抽样脚本 + 标注指南）、A4a（§8 判定）、阈值裁定任一缺失；
+- 卡 A 硬前置缺失：A0a（总体聚合脚本）、A0b（抽样脚本 + 标注指南）、A2'（鲁棒性报告）、A4a（§8 判定）任一缺失；
   或 A2 未取得总体样本且甲方未按 §6 裁定项 4 授权；
-- 工作树非干净 / HEAD 不符 / 基线门禁不绿；
-- 需要修改黑名单文件（尤其 `intent.py`、`claims.py`、`workflows.py`、`feature_assistant/**`）才能完成；
+- 基线门禁不绿：ruff 报错，或 pytest 出现 failed / 用例数低于卡 A §9 基线；
+- 本会话不得不修改**白名单以外**的文件（尤其 `intent.py`、`claims.py`、`workflows.py`、`feature_assistant/**`）才能完成；
 - 需要新增 AgentEventType 或改 `CONTRACT_VERSION` 才能记录 shadow 结果（先请甲方裁，见 §6）；
 - 需要新增指标维度但未同步 `docs/DESIGN.md` §13.3；
 - 真实模型网关不可用且无法用 fake 验证（shadow 只能验证协议与隔离性，**不得声称验证了真实模型效果**）。
+
+**明确不构成停手理由**：工作树非空、HEAD 与卡内任何记录不符、其他会话正在提交。
 
 ## 2. 事实锚点（避免重复排查）
 
@@ -183,13 +190,15 @@ discuss 中有 A4a 的 §8 五条判定表；阈值已由甲方裁定。
 ## 8. 会话守则（违反即返工）
 
 1. 只读四类输入：本卡、白名单内文件、卡内点名的规格切片、AGENTS.md 通用约定。不通读仓库、不读其他卡（卡 A 的交付物只读结论文件）。
-2. 开卡前三步必须真实执行：`git status --porcelain`、`git rev-parse HEAD`、跑基线门禁（ruff + pytest）；输出进回报。
-3. 基线双保险：门禁末行格式 + 用例数同时核对；任一不符即停手。
+2. 开卡三步必须真实执行：`git status --porcelain`（记录）、`git rev-parse HEAD`（记录）、跑基线门禁（ruff + pytest）；输出进回报。
+   **不得**因工作树非空或 HEAD 与卡内记录不符而停手。
+3. 基线双保险：pytest 末行格式 + 用例数不低于卡 A §9 基线；ruff 全绿。任一不符即停手。
 4. 交付门禁（本项目六段）：`ruff check feature_assistant ai_service tests datasets` → `pytest -q` → 新增测试全绿 →
    新增 `discuss` 变更记录 → `docs/CODE_GUIDE.md` 登记一行 → 回报五项。
 5. 哈希口径：三个不可改文件用本卡给定值复核；可变文件与新产物实测后写入回报，**不许猜、不许为「变」而改数据或改断言**。
 6. 只改白名单文件；需要动黑名单才能完成 → 停手回报。
-7. 收口：一次卡一提交，`git commit -F <消息文件>`；提交前 `git status` 确认只含白名单文件；提交信息写清「做了什么 / 为什么 / 未验证项」。
+7. 收口：一次卡一提交；**只 `git add` 白名单文件**（禁止 `git add .` / `git add -A`，其他会话的未提交改动不得被本卡带进提交）；
+   提交前用 `git status --porcelain` 确认本会话新增/修改的文件都在白名单内；提交信息写清「做了什么 / 为什么 / 未验证项」。
 8. 硬规则：不改规则分类器/静态 workflow/claims/存在性门禁；不动迁移；不新增依赖；不写 `dist/`；不提交 `qoder/`；
    不把 fake 验证写成真实模型验证；不宣称 shadow 结论等于线上效果。
 9. 行号漂移：按符号名/节标题定位，行号只当入口；发现漂移写进回报，不逐条回写。

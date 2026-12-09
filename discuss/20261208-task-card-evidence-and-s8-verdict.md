@@ -1,6 +1,8 @@
 # 任务卡 A：阶段 0 收口、总体样本意图基线、失败层归因与 §8 触发条件判定（2026-12-08）
 
 > 用途：交给另一个开发会话直接执行。**本卡只取证、不改行为**：不改任何生产代码、不改现行选型结论、不建迁移、不打包。
+> **本文件是刀卡（可执行）。同目录下 `20261208-task-card-a-evidence-verdict.md` 与
+> `20261208-task-card-a-population-sampling-and-robustness.md` 是执行记录，不是刀卡，不要执行它们。**
 > 背景：上一轮已完成「网关探针 / RAG coverage 三态 / 共享 HTTP client / 意图混淆基线 / 选型文档冲突标注」，
 > 见 [20261208-gateway-probe-coverage-and-intent-baseline.md](20261208-gateway-probe-coverage-and-intent-baseline.md)。
 > **本卡的方法论红线**（写死，不得违反）：
@@ -34,22 +36,24 @@ A1 需要真实模型网关；A2/A3 的总体样本需要生产只读权限或�
 
 ## 1. 开工前三步与停手条件
 
-开卡前三步（必须真实执行并把输出写进回报）：
+开卡三步（必须真实执行并把输出写进回报）：
 
-1. `git status --porcelain` —— 必须为空；非空即停手回报。
-2. `git rev-parse HEAD` —— 期望是**本卡上一版收口提交**（见 §9「已交付 / 仍阻塞」）。
-   不一致时先看 `git log --oneline -10`：若能确认是本卡后续收口提交，记录实际 HEAD 后继续；
-   若无法判断则停手回报。历史值 `e2ab54032ceaf0c8e1d55d8c34130936d96c4fc7` 已过期，不得再作为判据。
+1. `git status --porcelain` —— **只记录，不要求为空**。多会话并发是常态，其他会话的未提交改动**不是**本卡的停手理由。
+   硬要求只有一条：本会话**不得修改白名单以外的文件**；提交前用 `git status --porcelain` 复核本会话新增/修改的文件是否都在白名单内。
+2. `git rev-parse HEAD` —— **只记录，不作为停手判据**。HEAD 会因本卡自身的提交、并行会话的提交而变化，
+   在卡里钉死哈希必然造成误停（本卡已因此误停多次）。判断"某项是否已交付"只看 §9「已交付 / 仍阻塞」，不要靠哈希。
 3. 跑基线门禁：`.\.venv\Scripts\python.exe -m ruff check feature_assistant ai_service tests datasets`（期望 All checks passed）；
-   `.\.venv\Scripts\python.exe -m pytest -q`（期望末行形如 `778 passed in <N>s`；低于 778 或出现 failed 即停手回报）。
+   `.\.venv\Scripts\python.exe -m pytest -q`（期望**无 failed**，且用例数**不低于 §9 记录的最新基线**，当前 804）。
 
 停手条件（命中即停手回报，不得自行绕过）：
 
-- 工作树非干净，或 HEAD 与上面不一致，或基线门禁不绿；
+- 基线门禁不绿：ruff 报错，或 pytest 出现 failed / 用例数低于 §9 基线；
+- 本会话不得不修改**白名单以外**的文件才能完成；
 - A1 无 `MODEL_API_KEY` / `MODEL_BASE_URL` / `MODEL_NAME`（探针 `--live` 缺 key 会提示退出且不发请求，**不得把离线结果写成 live 结论**）；
 - A2/A3 既无生产只读权限、也未收到甲方回传的总体脱敏样本 → **A2/A3 停手，但 A0a、A0b、A2' 与 A4a 必须完成**；
-- 任何任务需要改黑名单文件才能完成；
 - 出现"只能靠失败导出或回归集估算总体率"的情况 → 停手回报，不得降级口径。
+
+**明确不构成停手理由**：工作树非空、HEAD 与卡内任何记录不符、其他会话正在提交。
 
 ## 2. 事实锚点（避免重复排查）
 
@@ -277,6 +281,10 @@ A1 需要真实模型网关；A2/A3 的总体样本需要生产只读权限或�
 6. **A0a 总体计数由谁执行**（推荐 A）：
    - A（推荐）与 A0b 抽样同一人/同一只读账号执行，先出计数再决定是否抽样；理由：计数成本极低，且能直接决定 A2 是否值得做。
    - B 只交付脚本，等甲方安排窗口；本卡不阻塞 A2'。
+7. **是否扩大时间窗**（推荐 A）：
+   - A（推荐）保持 2026-11-25 → 2026-12-09（70 条，已是普查），先把 A2 跑通；理由：无抽样误差，先拿到无偏方向。
+   - B 扩到 30 天以获得更大总体；分层率更稳，但标注成本线性上升。
+   - C 两者都做（先 70 条标注，再补 30 天增量）；成本最高。
 
 ## 7. 卡间交接（收口时必须给出，作为卡 B 的输入）
 
@@ -320,13 +328,43 @@ A1 需要真实模型网关；A2/A3 的总体样本需要生产只读权限或�
   兜底率 `0.2083`；与 LLM 分歧率 `0.775`（分歧不是真值）。
 - A3 已补 `NO_OUTCOME` 类别与 `conditioned_on=failure` 标注；A4a 完成（条件 2–5 不满足 + 条件 1 代理证据）。
 
-**仍阻塞（只剩三项，全部需要外部输入）**
+**生产运行已交付（2026-12-09，窗口 2026-11-25 → 2026-12-09）**
+
+- A0a 生产报告：`qoder/last_outcome_distribution.json`（turns 70 / runs 77 / messages 204）。
+  **必须归档到 `datasets/expected/last_outcome_distribution.json`**（`qoder/` 已 gitignore，其他会话与提交都看不到）。
+- A0b 生产样本：`qoder/population_sample.jsonl`，70 行。
+  **该窗口总体只有 70 个 turn，所以这是普查而不是抽样**（`--n 81` 无法超出总体，`oversampled` 全为 false）。
+  因此 A2 不需要再抽样，改为**全量标注这 70 条**：无抽样误差，只剩标注误差。
+- 分布要点：turn `COMPLETED 67 / FAILED 3`；run `outcome_type` 为 `ANSWER 26 / DEGRADED 24 / NULL 27`；
+  `error_code` 为 `UNKNOWN 53 / VERSION_TEXT_MISMATCH 12 / MODEL_INVALID_OUTPUT 5 / NO_STRUCTURED_DRAFT 3 /
+  FEATURE_CATALOG_REQUIRED 2 / RAG_TIMEOUT 1 / RAG_UPSTREAM_UNAVAILABLE 1`；`feedback_down = 0`；追问率 `10/70 = 0.1429`。
+  样本中 `inputs` 为空的有 12 条，标注前需确认是否影响判定。
+
+**两条必须写进结论的解读限制**
+
+1. **`error_code` 有 68.8% 是 UNKNOWN**（53/77）。这会让 A3 的失败层归因继续大量落入 `OTHER`，
+   总体口径仍然不可用。**在补齐 error_code 落库之前，不得声称已定位失败层。**
+2. **意图错误通常不产生 `error_code`**（它影响路由，而不是产生失败码）。因此这份分布**不能**回答
+   「瓶颈在理解层还是知识层」，只能说明「有失败码的失败主要落在模型结构化输出与校验（VERSION_TEXT_MISMATCH /
+   MODEL_INVALID_OUTPUT / NO_STRUCTURED_DRAFT 共 20 条），检索层失败很少（RAG_* 共 2 条）」。
+   意图层占比仍必须靠 A2 标注得出。
+
+**A1 仍未完全完成**
+
+- `ai_service/gateway_probe.py` 的 CLI 报告**仍不含顶层 usage**；现有 live 报告里的 `usage` 是执行方用一次性
+  进程内观察器注入的（报告 `usage_note` 已注明）。卡内 A1 断言要求报告含 usage → 需一次白名单变更补齐。
+- live 报告 `qoder/gateway-probe-live.json` 未归档入库。
+- 仍只验证了单工具串行两轮；并行工具调用、复杂 Pydantic schema 成功率、限流/超时/断连未验证。
+
+**仍阻塞**
 
 | 项 | 缺什么 | 谁提供 |
 | --- | --- | --- |
-| A0a / A0b 的**真实运行** | 生产只读连接 | 甲方或运维（脚本与测试已就绪，跑一条命令即可） |
-| A2 总体误判率 | ≥50 条真实脱敏问法 + 人工标注 | 甲方提供样本，另需标注人力 |
-| A4b | 依赖 A2 | 上面两项到位后即可判定 |
+| A0a / A0b 产物**归档** | 把两个 `qoder/` 产物落到 `datasets/expected/` 与 `datasets/intent/` | 执行会话（无需外部输入） |
+| A2 总体误判率 | 70 条全量**人工标注**（`origin=real_population`，id 不与既有 71 条重复，脱敏边界见 `annotation_guide.md`） | 标注人力 |
+| A3 总体口径 | 依赖 `error_code` 落库补齐（当前 68.8% UNKNOWN） | 需另开白名单变更 |
+| A4b | 依赖 A2 | A2 完成后即可判定 |
+| A1 usage 缺口 | `gateway_probe.py` CLI 输出 usage | 需另开白名单变更 |
 
 **A2' 不需要生产连接、不需要样本**（只用已提交的 216 行种子 + 纯本地分类器），已完成，不要因为「没有生产数据」而重复停手。
 
@@ -346,13 +384,15 @@ A1 需要真实模型网关；A2/A3 的总体样本需要生产只读权限或�
 ## 10. 会话守则（违反即返工）
 
 1. 只读四类输入：本卡、白名单内文件、卡内点名的规格切片、AGENTS.md 通用约定。不通读仓库、不读其他卡。
-2. 开卡前三步必须真实执行：`git status --porcelain`、`git rev-parse HEAD`、跑基线门禁（ruff + pytest）；输出进回报。
-3. 基线双保险：门禁末行格式 + 用例数同时核对；任一不符即停手。
+2. 开卡三步必须真实执行：`git status --porcelain`（记录）、`git rev-parse HEAD`（记录）、跑基线门禁（ruff + pytest）；输出进回报。
+   **不得**因工作树非空或 HEAD 与卡内记录不符而停手。
+3. 基线双保险：pytest 末行格式 + 用例数不低于 §9 基线；ruff 全绿。任一不符即停手。
 4. 交付门禁（本项目六段）：`ruff check feature_assistant ai_service tests datasets` → `pytest -q` → 新增测试全绿 →
    新增 `discuss` 变更记录 → `docs/CODE_GUIDE.md` 登记一行 → 回报五项。
 5. 哈希口径：不可改文件用本卡给定值复核；新产物一律实测后写入回报，**不许猜、不许为「变」而改数据或改断言**。
 6. 只改白名单文件；需要动黑名单才能完成 → 停手回报。
-7. 收口：一次卡一提交，`git commit -F <消息文件>`；提交前 `git status` 确认只含白名单文件；提交信息写清「做了什么 / 为什么 / 未验证项」。
+7. 收口：一次卡一提交；**只 `git add` 白名单文件**（禁止 `git add .` / `git add -A`，其他会话的未提交改动不得被本卡带进提交）；
+   提交前用 `git status --porcelain` 确认本会话新增/修改的文件都在白名单内；提交信息写清「做了什么 / 为什么 / 未验证项」。
 8. 硬规则：不改生产代码、不动迁移、不写 `dist/`、不提交 `qoder/`；**不用失败条件化样本算总体率**、
    **不把条件构成比写成层失败率**、**不用构造集数字顶替总体率**；不把离线或合成结果写成真实结论；不宣称未验证项已验证。
 9. 行号漂移：按符号名/节标题定位，行号只当入口；发现漂移写进回报，不逐条回写。
