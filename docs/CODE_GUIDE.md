@@ -50,6 +50,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261209-task-card-intent-lookup-fix-and-shadow-followup.md](../discuss/20261209-task-card-intent-lookup-fix-and-shadow-followup.md) | 任务卡 C（待执行）：T1 修规则把「X 是哪个特征」从 existence 改判 lookup（B4 门禁唯一阻塞项，金标已独立确认为规则缺陷）；T2 补 aspects 精确率与多标分布；T3 补端到端/限流/P95 无回归与 20s 预算余量；T4 并行小项（error_code 落库、A2 报告 CI+分层、扩窗 30 天）可延后；显式授权改 `intent.py` 的 lookup/existence 分支，禁止接路由 |
 | [20261208-task-card-b-understanding-shadow-implementation.md](../discuss/20261208-task-card-b-understanding-shadow-implementation.md) | 任务卡 B 实施：`ConversationUnderstanding` 契约与禁止内容校验、默认关闭的 LLM 理解 shadow（独立 3s/512 tokens、只写日志与指标）、主链路与 Session 结算隔离测试、A2 样本规则 vs LLM 对照；**存在性高危差异 2 条，下一卡门禁未通过** |
 | [20261208-task-card-a-population-sampling-and-robustness.md](../discuss/20261208-task-card-a-population-sampling-and-robustness.md) | 任务卡 A 收口：A0a 只读总体聚合脚本（生产报告未生成）、A0b 总体抽样脚本+标注指南、A2 总体样本未完成、A2' 改写一致性 0.8476/兜底率 0.2083/LLM 分歧 0.775、A3 失败条件构成比与 `NO_OUTCOME`、A4a 条件 2–5 不满足与 A4b 证据不足 |
 | [20261208-task-card-a-evidence-verdict.md](../discuss/20261208-task-card-a-evidence-verdict.md) | 任务卡 A 执行记录：真实网关 `deepseek-chat` 两轮 tool calling 通过（含 usage）；A2 真实样本缺失未完成；L3+金标 E2E 有限归因（19 个未解决：INTENT 8/NO_EVIDENCE 1/COVERAGE 1/OTHER 9）；§8 条件 1 证据不足、2–5 不满足；含哈希与卡 B 交接 |
