@@ -37,7 +37,9 @@ A1 需要真实模型网关；A2/A3 的总体样本需要生产只读权限或�
 开卡前三步（必须真实执行并把输出写进回报）：
 
 1. `git status --porcelain` —— 必须为空；非空即停手回报。
-2. `git rev-parse HEAD` —— 期望 `e2ab54032ceaf0c8e1d55d8c34130936d96c4fc7`；不一致即停手回报。
+2. `git rev-parse HEAD` —— 期望是**本卡上一版收口提交**（见 §9「已交付 / 仍阻塞」）。
+   不一致时先看 `git log --oneline -10`：若能确认是本卡后续收口提交，记录实际 HEAD 后继续；
+   若无法判断则停手回报。历史值 `e2ab54032ceaf0c8e1d55d8c34130936d96c4fc7` 已过期，不得再作为判据。
 3. 跑基线门禁：`.\.venv\Scripts\python.exe -m ruff check feature_assistant ai_service tests datasets`（期望 All checks passed）；
    `.\.venv\Scripts\python.exe -m pytest -q`（期望末行形如 `778 passed in <N>s`；低于 778 或出现 failed 即停手回报）。
 
@@ -53,7 +55,7 @@ A1 需要真实模型网关；A2/A3 的总体样本需要生产只读权限或�
 
 已实测事实，直接引用，不要重新推导：
 
-- HEAD `e2ab54032ceaf0c8e1d55d8c34130936d96c4fc7`，工作树干净。
+- 开卡基线 HEAD 以 §9「已交付 / 仍阻塞」记录的最新收口提交为准；历史值 `e2ab54032ceaf0c8e1d55d8c34130936d96c4fc7` 已过期。
 - **失败导出器是失败条件化的**：`feature_assistant/services/eval_candidate_export.py` 的 `OUTCOME_TYPES = {"DEGRADED","CLARIFY","HANDOFF"}`，
   另加 `Message.feedback == "DOWN"`。因此它**不含**成功 ANSWER、**不含** DECLINE、**不含**无 run 终态的轮次
   （supersede/cancel、worker 失败、用户撤回、问完就走）。**禁止用它计算任何总体率。**
@@ -222,7 +224,7 @@ A1 需要真实模型网关；A2/A3 的总体样本需要生产只读权限或�
 | 预期哈希 | **不变**：`ai_service/runtime/intent.py` `f83baf953106`、`ai_service/runtime/driver.py` `c7f754f76ec8`、`ai_service/contracts/claims.py` `c1095b78fe93`、`ai_service/runtime/tools.py` `abe5ecd77753`、`ai_service/runtime/workflows.py` `2f01d49aad60`、`ai_service/runtime/model_builder.py` `cd38e935e093`、`feature_assistant/services/run_service.py` `6fd920e374b0`、`feature_assistant/services/run_event_service.py` `d9399a63516b`、`datasets/intent/intent_cases.jsonl` `887196a79466`、`datasets/expected/last_intent_report.json` `5f762529b8b9`（sha256 前 12 位，交付前 `sha256sum` 复核）。**由本卡实测后写入回报、不预设**：抽样脚本、标注指南、总体样本、总体报告、探针报告、归因报告 |
 | 不做清单 | 不改 `ai_service/**`、`feature_assistant/**`；不改 `docs/agent-runtime-selection.md` 结论；不改既有 71 条样本与既有报告；不新增依赖；不建表/迁移；不打 `dist/` 包；**不用失败导出器或回归集计算任何总体率**；**不把失败富集构成比写成层失败率**；**不把 A2' 的一致率/兜底率/分歧率汇总成误判率或准确率，也不得与阈值比较**；不宣称线上误判率或线上 tool calling 支持 |
 | 规格切片 | `docs/agent-runtime-selection.md` §8（按节标题定位）；`discuss/20261208-gateway-probe-coverage-and-intent-baseline.md` §2.1/§3/§5；`feature_assistant/services/eval_candidate_export.py`（反面参照：失败条件化过滤）；`feature_assistant/models/models.py` 的 `runs.outcome_type` / `runs.diagnostics` / `turns.status` / `messages.feedback`（A0a 聚合维度）；`datasets/scripts/eval_intent_confusion.py`；`ai_service/gateway_probe.py`；`datasets/scripts/run_eval_suite.py`；`datasets/gold/LABELING.md`；`docs/EVAL_SYSTEM.md` |
-| 回滚 HEAD | `e2ab54032ceaf0c8e1d55d8c34130936d96c4fc7`（工作树干净；本卡只新增数据/脚本/测试/文档，回滚即 `git reset --hard` 到该 HEAD，无迁移、无部署副作用） |
+| 回滚 HEAD | 以 §9 记录的最新收口提交为准（当前为 `7095e4a3c0637b84d4882a5a5db657d8b1d46ec0`）；本卡只新增数据/脚本/测试/文档，回滚即 `git reset --hard` 到该 HEAD，无迁移、无部署副作用 |
 
 ## 5. 白名单 / 黑名单 / 预算
 
@@ -294,34 +296,51 @@ A1 需要真实模型网关；A2/A3 的总体样本需要生产只读权限或�
 「陈述句样本 R1–R18、回归问法 R7–R19，均截至 R19；后续新增样本必须标注来源轮次与用例 id」。
 若发现实际来源与上述描述不符，**停手回报**，不要自行改写历史文档或改样本 `source` 字段。
 
-## 9. 已执行部分与口径差异（2026-12-08 收口记录）
+## 9. 已交付 / 仍阻塞（2026-12-09 更新）
 
-另一会话已按本卡的**早期版本**执行了 A1 / A3 / A4，完整记录见
-[20261208-task-card-a-evidence-verdict.md](20261208-task-card-a-evidence-verdict.md)（已提交）。
+**已交付（不要再重做）**
 
-**已执行（不要再重做）**：
+第一批（记录见 [20261208-task-card-a-evidence-verdict.md](20261208-task-card-a-evidence-verdict.md)，提交 `d5d3fa8`）：
 
 - A1：`deepseek-chat` 真实两轮 tool calling 通过（`first_tool_call` / `tool_result_followup` 均 HTTP 200），
   结论为**当前网关支持 `tools` / `tool_choice` 与工具结果回传后的第二轮调用**；报告 `qoder/gateway-probe-live.json` 不入库。
-- A3（有限范围）：新增 `datasets/scripts/eval_failure_attribution.py`、`datasets/expected/last_failure_attribution.json`、
-  `tests/test_failure_attribution.py`（5 条）；19 个未解决用例分布为 `INTENT_ERROR 8 / NO_EVIDENCE 1 /
+- A3（有限范围）：`datasets/scripts/eval_failure_attribution.py` + `datasets/expected/last_failure_attribution.json` +
+  `tests/test_failure_attribution.py`；19 个未解决用例分布 `INTENT_ERROR 8 / NO_EVIDENCE 1 /
   INSUFFICIENT_COVERAGE 1 / OTHER 9`。
-- A4：五条判定已出——条件 1 **证据不足**，条件 2–5 **不满足**。
+- A4 初版判定：条件 1 证据不足，条件 2–5 不满足。
 
-**未执行（本卡剩余工作）**：A0a、A0b、A2'、A2（总体样本）、A3 的总体口径与 `NO_OUTCOME` 类别、A4b。
+第二批（提交 `7095e4a`）：
+
+- A0a 脚本 `datasets/scripts/aggregate_production_outcomes.py` + 测试（**未跑生产数据**）；
+- A0b 脚本 `datasets/scripts/sample_production_turns.py` + `datasets/intent/annotation_guide.md` + 测试（**未跑生产数据**）；
+- **A2' 已跑完**：`datasets/scripts/eval_intent_robustness.py` + `datasets/expected/last_intent_robustness.json`。
+  实测（构造集条件指标，**不是误判率**）：22 族 / 164 个可比变体 / 25 处偏离，改写一致率 **0.8476**；
+  偏离三分类 `CLASSIFIER_BUG 21 / NEEDS_RULING 4 / VARIANT_NOT_EQUIVALENT 0`；
+  按变体类型偏离率 `alternate 47.4%`、`scope 42.3%`、`politeness 6.3%`、`punctuation 4.4%`；
+  兜底率 `0.2083`；与 LLM 分歧率 `0.775`（分歧不是真值）。
+- A3 已补 `NO_OUTCOME` 类别与 `conditioned_on=failure` 标注；A4a 完成（条件 2–5 不满足 + 条件 1 代理证据）。
+
+**仍阻塞（只剩三项，全部需要外部输入）**
+
+| 项 | 缺什么 | 谁提供 |
+| --- | --- | --- |
+| A0a / A0b 的**真实运行** | 生产只读连接 | 甲方或运维（脚本与测试已就绪，跑一条命令即可） |
+| A2 总体误判率 | ≥50 条真实脱敏问法 + 人工标注 | 甲方提供样本，另需标注人力 |
+| A4b | 依赖 A2 | 上面两项到位后即可判定 |
+
+**A2' 不需要生产连接、不需要样本**（只用已提交的 216 行种子 + 纯本地分类器），已完成，不要因为「没有生产数据」而重复停手。
 
 **三处口径差异（以本卡为准）**：
 
 1. **产物路径**：本卡用 `datasets/intent/intent_cases_population.jsonl` 与
    `datasets/expected/last_intent_report_population.json`；执行记录按早期版本提到的是
    `intent_cases_real.jsonl` / `last_intent_report_real.json`（实际未生成）。不要按旧路径找文件。
-2. **A3 分母与类别**：执行记录的分母是「未解决用例 19」，属**失败条件构成比**，且类别集合不含 `NO_OUTCOME`；
-   本卡要求总体样本才能给层失败率，并把 `NO_OUTCOME`（无 run 终态的沉默失败）单列。
-   两者不冲突，但**不得**把 19 条分布当作各层失败率。
+2. **A3 分母与类别**：现有归因的分母是「未解决用例」，属**失败条件构成比**（已补 `NO_OUTCOME` 类别与
+   `conditioned_on=failure` 标注）；本卡要求总体样本才能给层失败率。**不得**把现有分布当作各层失败率。
 3. **A1 遗留缺口**：`ai_service/gateway_probe.py` 的 CLI 报告仍不输出 usage（执行方用一次性包装器补录）。
    本卡 A1 断言要求报告含 usage → 需另开白名单变更补齐，或在卡 B 白名单中显式允许。
 
-**对卡 B 的影响**：A1 已证明协议层可行，卡 B 的「结构化理解 + 可选工具循环」路线不再受网关能力阻塞；
+**对卡 B 的影响**：A1 已证明协议层可行；A2' 已给出规则脆点证据（`alternate` / `scope` 改写最脆，21 处偏离被判为分类器缺陷）。
 但 A2 未收口，卡 B 仍不得声称真实质量收益或据此决定强制路由（见卡 B §6 裁定项 4）。
 
 ## 10. 会话守则（违反即返工）
