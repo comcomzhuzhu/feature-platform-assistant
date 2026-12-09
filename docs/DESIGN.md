@@ -1009,16 +1009,17 @@ pass^k 口径：固定评测集重复 k=3 次，要求 3 次均满足判定；�
 - `runs` 没有 error_code 列；A0a 读取 `runs.diagnostics->>'error_code'`。
 - 成功结果（ANSWER/CLARIFY/DECLINE/HANDOFF）不是失败，不计入失败层 UNKNOWN；
   失败层分母 = `status IN ('FAILED','EXPIRED','CANCELLED')` 或 `outcome_type='DEGRADED'`。
-- 任务卡 A 窗口（2026-11-25～12-09）：原始 UNKNOWN `53/77=68.8%`；分解为
-  ANSWER 26（成功无码，属口径）+ NULL 27（未走 `finish_attempt`）；24 条 DEGRADED 全部有码；
-  失败层 UNKNOWN `27/51=52.9%`。
+- 任务卡 A 窗口（2026-11-25～12-09）实测 run.status 聚合：
+  EXPIRED/NULL 10、SUCCEEDED/ANSWER 26、SUCCEEDED/DEGRADED 24（全部有码）、SUCCEEDED/NULL 17。
+- 原始 UNKNOWN `53/77=68.8%` 不是失败率：ANSWER 26 是成功无码；EXPIRED 10 是失败层无码；
+  SUCCEEDED/NULL 17 是**历史数据不一致**（当前 `_settle_outcome` 必写 outcome_type，现网代码不会产生该组合）。
+- 失败层（EXPIRED+DEGRADED）UNKNOWN = `10/34=29.4%`；历史不一致桶 `17/77=22.1%`，backfill 未授权。
 - 任务卡 F 已在 `RunService.expire_stale_runs` / `_cancel_active_run` 写
-  `LEASE_EXPIRED` / `RUN_CANCELLED` + `cancel_reason`；`conversation_service` 的批量取消不在本卡白名单，
-  仍是残余 UNKNOWN 来源。
-- 补齐后精确占比需用同一窗口重跑：
+  `LEASE_EXPIRED` / `RUN_CANCELLED` + `cancel_reason`；重试中的过期 attempt 与
+  `conversation_service` 批量取消仍是残余无码来源。
+- 补齐后精确占比需在部署后用**新窗口**重跑（旧 77 条不追溯）：
   `SELECT status, COALESCE(outcome_type,'NULL'), COALESCE(diagnostics->>'error_code','UNKNOWN'), count(*)`
-  `FROM runs WHERE created_at >= ... AND < ... GROUP BY 1,2,3`。
-  本次执行环境无法解析生产 DB 主机（`getaddrinfo failed`），**未重跑**，不得编造补齐后数字。
+  `FROM runs WHERE created_at >= ... AND < ... GROUP BY 1,2,3`。不得编造新窗口数字。
 
 #### 13.7.4 灰度阻塞项（缺一不得放量）
 

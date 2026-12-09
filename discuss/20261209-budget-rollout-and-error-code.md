@@ -11,7 +11,7 @@
 | 项 | 状态 | 结论 |
 | --- | --- | --- |
 | T1 预算与超时重设 | 完成 | 24/5/12/3；开关关与开、P95 与全超时均 ≤24s；单调关系 12<24<30<60 |
-| T2 error_code 落库补齐 | 部分完成 | 终态租约过期/取消补齐 `LEASE_EXPIRED` / `RUN_CANCELLED`；生产补齐后精确占比因 DB 不可达未复算 |
+| T2 error_code 落库补齐 | 部分完成 | 终态租约过期/取消补齐 `LEASE_EXPIRED` / `RUN_CANCELLED`；旧窗口实测分解完成（53=成功 26+EXPIRED 10+历史不一致 17；失败层 10/34=29.4%）；补齐后新窗口未复算 |
 | T3 灰度门禁与告警线 | 完成 | 落到 `docs/DESIGN.md` §13.7，含阶段、告警线、指标来源、阻塞项、回滚 |
 | 放量 | 未做 | 卡 E T3/T4② 与 T2 生产复算未闭环，不得放量 |
 
@@ -58,13 +58,24 @@ deadline 收敛，超时后 driver 转 DEGRADED；该口径与卡 C 的「三者
 `runs` 没有 error_code 列；A0a 读取 `runs.diagnostics->>'error_code'`，缺失记 `UNKNOWN`。
 任务卡 A 窗口 `77 run`：
 
-- 原始 UNKNOWN `53/77 = 68.8%`；
-- 其中 **ANSWER 26 条是成功结果**，按设计没有 error_code（口径问题，不是失败）；
-- 其余 **27 条 outcome_type 为 NULL**，未走 `finish_attempt`；
-- 24 条 DEGRADED 全部已有具体码（VERSION_TEXT_MISMATCH 12 / MODEL_INVALID_OUTPUT 5 /
-  NO_STRUCTURED_DRAFT 3 / FEATURE_CATALOG_REQUIRED 2 / RAG_TIMEOUT 1 / RAG_UPSTREAM_UNAVAILABLE 1）。
+任务卡 A 窗口 `77 run`，甲方补充的 run.status 聚合：
 
-因此失败层 UNKNOWN 基线应为 `27/(24+27) = 52.9%`，而不是 68.8%；原始 68.8% 混入了成功结果。
+| status | outcome_type | error_code | count |
+| --- | --- | --- | --- |
+| EXPIRED | NULL | UNKNOWN | 10 |
+| SUCCEEDED | ANSWER | UNKNOWN | 26 |
+| SUCCEEDED | DEGRADED | 具体码 | 24 |
+| SUCCEEDED | NULL | UNKNOWN | 17 |
+
+- 26 条 ANSWER 是成功结果，按设计没有 error_code，**不计入失败层**；
+- 24 条 DEGRADED 全部已有具体码（VERSION_TEXT_MISMATCH 12 / MODEL_INVALID_OUTPUT 5 /
+  NO_STRUCTURED_DRAFT 3 / FEATURE_CATALOG_REQUIRED 2 / RAG_TIMEOUT 1 / RAG_UPSTREAM_UNAVAILABLE 1）；
+- 10 条 EXPIRED 是失败层无码；旧数据不会因本次代码修复追溯补码，修复覆盖新的终态过期；
+- 17 条 SUCCEEDED + outcome_type=NULL 是**历史数据不一致**：当前 `_settle_outcome` 必然写
+  outcome_type，现网代码不会产生该组合；它不计入失败层，单列数据质量桶，backfill 未授权。
+
+结论：原始 UNKNOWN `53/77=68.8%` 不是失败率；失败层（EXPIRED+DEGRADED）UNKNOWN 为
+`10/34=29.4%`；另有 `17/77=22.1%` 的 SUCCEEDED/NULL 历史不一致需单独处理。
 
 ### 3.2 补齐路径
 
@@ -88,18 +99,21 @@ turn 终态取消写 `RUN_CANCELLED` 与 `cancel_reason`。
 
 | 口径 | 补齐前 | 补齐后 |
 | --- | --- | --- |
-| A0a 原始 UNKNOWN | 53/77 = 68.8% | 未复算 |
-| 失败层 UNKNOWN（排除成功 ANSWER） | 27/51 = 52.9% | 未复算 |
+| A0a 原始 UNKNOWN | 53/77 = 68.8% | 旧 run 不追溯；用部署后新窗口复算 |
+| 失败层 UNKNOWN（EXPIRED+DEGRADED） | 10/34 = 29.4% | 新终态过期写码；旧 10 条不变 |
+| SUCCEEDED + NULL outcome（历史不一致） | 17/77 = 22.1% | 独立数据质量桶；backfill 未授权 |
+| ANSWER 成功（无码） | 26/77 = 33.8% | 不计入失败层 |
+| DEGRADED | 24 条全部有码 | 不变 |
 | 终态租约过期 | 无码 | `LEASE_EXPIRED`（代码+单测） |
-| finish 时 turn 终态取消 | 无码 | `RUN_CANCELLED` + `cancel_reason`（代码+单测） |
+| finish 时 turn 终态取消（本窗口无 CANCELLED 行） | 无码 | `RUN_CANCELLED` + `cancel_reason`（代码+单测） |
 | 重试中的过期 attempt | 无码 | 保持不变（非终态失败） |
-| `conversation_service` 批量取消 QUEUED run | 无码 | 未覆盖（黑名单，残余来源） |
+| `conversation_service` 批量取消 QUEUED run（本窗口无 CANCELLED 行） | 无码 | 未覆盖（黑名单，残余来源） |
 
-补齐后的精确占比需要同一窗口重跑：
+已由甲方提供同一窗口的 run.status 聚合（上表）；旧 77 条不会因代码修复而改变。
+补齐后的精确占比需在部署后用**新窗口**重跑同一 SQL：
 `SELECT status, COALESCE(outcome_type,'NULL'), COALESCE(diagnostics->>'error_code','UNKNOWN'), count(*)`
 `FROM runs WHERE created_at >= ... AND < ... GROUP BY 1,2,3`。
-本次执行环境无法解析生产 DB 主机（`socket.gaierror: getaddrinfo failed`），**未重跑**，
-不编造补齐后数字。
+本次未编造新窗口数字。
 
 ## 4. T3：灰度门禁与告警线
 
@@ -130,7 +144,9 @@ turn 终态取消写 `RUN_CANCELLED` 与 `cancel_reason`。
 
 ## 6. 未验证
 
-1. 补齐后生产 UNKNOWN 占比（生产 DB 主机本机不可达）。
+1. 补齐后精确占比：旧 77 条不会追溯补码，需部署后用新窗口重跑同一 SQL。已确认旧窗口为
+   EXPIRED 10 + SUCCEEDED/ANSWER 26 + SUCCEEDED/DEGRADED 24（全有码）+ SUCCEEDED/NULL 17；
+   失败层基线 `10/34=29.4%`，17 条历史不一致需 backfill 裁定。
 2. 理解层 P95 与按 run 成本：`/metrics` 无分位数/无分 run 成本。
 3. 卡 E T3 端到端与 HANDOFF 真实投递、outbox 恢复、人工接手。
 4. 卡 E T4②「目录/RAG 均不可用」handoff 信号。
@@ -167,7 +183,8 @@ turn 终态取消写 `RUN_CANCELLED` 与 `cancel_reason`。
 
 1. **新基线**：874 passed、ruff 全绿；预算 24/5/12/3，Session 预算 24、HTTP 30、租约 60；
    `CONTRACT_VERSION`、`AgentEventType`、路由、claims 未变。
-2. **error_code**：终态租约过期/取消已写码；重试中 attempt 与 `conversation_service` 批量取消仍是
-   残余无码来源；补齐后精确 UNKNOWN 需在生产网络重跑同一窗口聚合。
+2. **error_code**：旧窗口实测 UNKNOWN 53 = ANSWER 26（成功无码）+ EXPIRED 10（失败层无码）
+   + SUCCEEDED/NULL 17（历史不一致）；24 条 DEGRADED 全有码。终态过期/取消已写码；
+   重试中 attempt 与批量取消仍是残余；补齐后占比需部署后新窗口复算，17 条历史不一致需另定 backfill。
 3. **灰度**：DESIGN §13.7 已列全部门禁与阻塞项；卡 E T3/T4②、T2 生产复算、预算部署验证与
    回滚演练未闭环，**本卡不放量**。
