@@ -459,9 +459,16 @@ def compare_reports(off_report, on_report):
     same_claims = 0
     same_citations = 0
     violations = []
+    invalid = []
     for case_id in common:
         left = off[case_id]
         right = on[case_id]
+        if left.get("status") in ("TIMEOUT", "ERROR") or right.get("status") in (
+            "TIMEOUT",
+            "ERROR",
+        ):
+            invalid.append(case_id)
+            continue
         changed = []
         if left.get("outcome_type") != right.get("outcome_type"):
             changed.append("outcome_type")
@@ -492,6 +499,8 @@ def compare_reports(off_report, on_report):
             violations.append(case_id)
     return {
         "total": len(common),
+        "valid_total": len(common) - len(invalid),
+        "invalid_cases": invalid,
         "same_outcome": same_outcome,
         "same_answer": same_answer,
         "same_claims": same_claims,
@@ -710,6 +719,10 @@ def build_gate(preflight_info, t1_compare, t2_result, t3_result, t4_result, t5_r
             blockers.append("%s 失败：%s" % (label, result["error"]))
     if t1_compare is None:
         blockers.append("T1 未完成 off/on 比对")
+    elif t1_compare.get("invalid_cases"):
+        blockers.append(
+            "T1 有超时/错误用例，比对无效：%s" % t1_compare["invalid_cases"]
+        )
     elif t1_compare.get("existence_violations"):
         blockers.append("T1 存在性违规：%s" % t1_compare["existence_violations"])
     elif t1_compare.get("diff_count"):
@@ -718,8 +731,10 @@ def build_gate(preflight_info, t1_compare, t2_result, t3_result, t4_result, t5_r
         blockers.append("T2 未触发 handoff")
     elif t2_result["eval"].get("outcome_type") != "HANDOFF":
         blockers.append("T2 outcome 不是 HANDOFF")
-    if not t2_result.get("outbox"):
-        blockers.append("T2 无 outbox 记录（可能 handoff_enabled=false 或未落库）")
+    else:
+        outbox = t2_result.get("outbox") or []
+        if not outbox or not outbox[0].get("outbox_id"):
+            blockers.append("T2 无 outbox 记录（handoff_enabled=false 或未落库）")
     if t3_result.get("failure_denominator", 0) < 20:
         blockers.append("T3 生产样本不足 20，不能给占比结论")
     if t4_result.get("histograms", {}).get("model_call_seconds", {}).get("count", 0) == 0:
