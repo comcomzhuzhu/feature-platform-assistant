@@ -1,290 +1,277 @@
-# Agent 运行时选型规范
+# ai-service 运行时设计（目标态）
 
-> 状态：**现行**（当前态专题文档）。§1 结论已于 2026-12-09 裁决并收敛：
-> **理解层采用 LLM 结构化命令生成 + 确定性策略层，执行层保留现有 Phase 状态机，不引入 Agent 工具循环**
-> （详见 §12）。2026-12-08 提案中「普通问题默认 LLM 理解」的部分已并入 §12，
-> 「有界只读单 Agent 工具循环」的部分**未采纳**。
-> 阶段 0 网关 tool calling 实测已完成（`deepseek-chat` 两轮 HTTP 200）。
-> 代码现状：路由仍由规则分类器决定（`driver.py` 的 `classify(request.question)`）；
-> `ai_service/runtime/understanding.py` 已接线但**默认关闭、不进路由**。存在性/权限/claims 门禁不得放松。
-> 适用范围：`ai_service/` 运行时，以及后续任何新增 Agent 能力的选型决策。
-> 关联文档：[AI_SERVICE.md](AI_SERVICE.md)（当前态实现）、[DESIGN.md](DESIGN.md) §7、[HANDOFF.md](HANDOFF.md)、[review/qoder/20261208-qoder-ai-service-architecture-review.md](../review/qoder/20261208-qoder-ai-service-architecture-review.md)
-> 维护要求见 §10。本文件与代码冲突时，以代码与 `AI_SERVICE.md` 为准，并在本文件标注「待确认」。
+> **状态：目标态设计（待实施）**。本文是 ai-service 架构的唯一设计文档，不描述当前实现；
+> 当前实现与本文的差异见 §11，实施计划见 [discuss/20261210-llm-replaces-rule-intent.md](../discuss/20261210-llm-replaces-rule-intent.md)。
+> 设计依据：2026-12-03 三层路由选型（`discuss/20261203-agent-routing-research.md §4.1`）、
+> 2026-12-09 服务台/内部聊天架构调研（附录 B）、本项目实测。
 
----
+## 1. 设计目标与硬约束
 
-## 1. 结论
+**目标**：飞书工单群里的特征平台问答（口径、查询、接入用法、流程/权限），答案可追责、存在性结论可信、成本与延迟可预测。
 
-| 项 | 结论 |
-| --- | --- |
-| 当前选型 | **执行层**：自研确定性状态机（Phase FSM）+ 直线 Python 控制流，模型只做「证据 → claims」；**理解层（已裁决、待接线）**：LLM 结构化命令生成 + 确定性策略层，规则分类器保留为快路径与 fallback（§12） |
-| 不选 | ReAct（自由循环）、Multi-Agent、模型自选工具/流程、**Agent 工具循环（含「有界只读单 Agent」）** |
-| 暂不引入 | LangGraph（显式图）、Temporal（持久化编排）、Plan-and-Execute、Pydantic AI / OpenAI Agents SDK |
-| 换框架条件 | 仅当 §8 的**可观测触发条件**出现时重新评估，不凭直觉更换 |
-| 已知的"名义状态机"缺口 | `assert_transition` 对 FINALIZE 放行（`ai_service/runtime/phases.py:42-47`）、GATHER 自环不发 `PHASE_CHANGED`（`driver.py` 的 GATHER 切换在 `_drive` 分支，行号已漂移，按符号定位）、`gather_rounds` 为死字段（`driver.py` 的 `_RunState.gather_rounds`）——见评审 P1-6 |
+**硬约束（不可协商）**
 
----
+1. 存在性/否定结论**只认权威目录 + 快照版本 + 完整 coverage**；RAG 无命中、检索失败、权限拒绝**都不等于**不存在。
+2. 用户可见文本**只能由确定性 renderer 生成**；模型只产出结构化 claims。
+3. 每条事实 claim 必须绑定证据（来源、版本、可见性、trust）。
+4. 控制流、预算、权限、结束条件**全部在代码**；模型不选工具、不产 URL/SQL、不决定业务结论。
+5. Session Service 是 run/turn/事件/工单的唯一事实源；ai-service 无状态、单次 attempt、不产生业务副作用。
 
-## 2. 术语与范式
-
-| 范式 | 控制流归属 | 核心特征 |
-| --- | --- | --- |
-| **ReAct** | 模型 | `思考 → 行动 → 观察` 循环；模型决定下一步调什么工具，直到不再调用 |
-| **Plan-and-Execute** | 模型（规划）+ 代码（执行） | 先一次性产出步骤计划，再逐条执行；规划与执行可用不同模型 |
-| **显式状态机 / 确定性管线（FSM）** | 代码 | 冻结的状态转移表 + 直线控制流；预算、权限、结束条件全部由代码决定 |
-| **图框架（LangGraph 等）** | 代码 | 在状态机之上提供 checkpoint、interrupt/resume、条件路由、并行分支、子图、time travel |
-| **持久化编排（Temporal 等）** | 代码 | 跨进程/跨小时/跨天的持久化工作流，保证最终一致与重试语义 |
-| **RAG pipeline** | 代码 | 检索 → 重排 → 生成 → 引用；无 agent 循环 |
-| **混合** | 代码为主 | 外层 FSM/图保证结构与预算，内层单节点用**受限** ReAct 处理不确定性 |
-
----
-
-## 3. 核心原则：模型是策略生成器，Runtime 才是状态机
-
-ReAct 的最小循环可以写成：
+## 2. 架构总览
 
 ```text
-decision_t      = LLM(context_t, tool_schemas)   # 模型只产出"下一步决策"
-if decision_t is Action:
-    observation_t = execute(decision_t)          # 真正执行的是 Runtime
-    context_{t+1} = context_t + decision_t + observation_t
-else:
-    return final_answer
+POST /v1/agent/execute
+  │  Bearer 鉴权 → attempt 防重 → 租约预检（不可确认即失败）
+  ▼
+┌─ understanding ───────────────────────────────────────────┐
+│ LLM 结构化理解（一次调用，唯一意图来源）                     │
+│   成功 → Understanding                                    │
+│   失败 → 重试 1 次 → 仍失败 → DEGRADED(UNDERSTANDING_*)   │
+└──────────────┬────────────────────────────────────────────┘
+               ▼
+┌─ policy（确定性）─────────────────────────────────────────┐
+│ Understanding → ExecutionPlan                             │
+│   风险分层 / aspects 过滤 / 澄清 / 拒绝 / handoff / 步骤模板 │
+└──────────────┬────────────────────────────────────────────┘
+               ▼
+┌─ execution（确定性）──────────────────────────────────────┐
+│ 按 plan 调只读工具：catalog / rag / sop                     │
+│   权限与范围过滤前置；coverage 三态；聚合证据                │
+└──────────────┬────────────────────────────────────────────┘
+               ▼
+┌─ verification（只判定）→ render（只渲染）───────────────────┐
+│ claims×evidence 校验；EXISTENCE 只绑目录证据；固定模板渲染    │
+└──────────────┬────────────────────────────────────────────┘
+               ▼
+┌─ runtime（薄）────────────────────────────────────────────┐
+│ 预算 / 取消 / 租约 / 事件 durable ack / 指标与 trace         │
+└───────────────────────────────────────────────────────────┘
 ```
 
-- **模型 = 策略生成器（policy）**：给定上下文输出结构化的"下一步意图"（调哪个工具、填什么参数，或给出答案草稿）。它是无状态的条件概率函数，**不持有状态、不保证循环终止、不保证预算、不保证权限**。
-- **Runtime = 状态机（state machine）**：持有状态、决定"下一步允许做什么"、执行工具、校验结果、控制步数/超时/权限/结束条件、持久化事件。
+**一次请求的链路**：理解 → 策略 → 执行 → 校验 → 渲染 → 结算。**没有规则意图分类器，没有 shadow 模式，没有工具循环。**
 
-**推论**：只要系统要求「控制流可枚举、失败可归因、预算可预测、答案可追责」，控制流就必须放在 Runtime 的显式结构里，而不是放进模型的自由循环。两种范式的差别只是**模型被允许决策的粒度**：
+## 3. 模块与职责
 
-- ReAct：模型决策「下一步做什么」（控制流交给模型）；
-- 本项目：模型只决策「从这些证据里能抽出哪些事实」（控制流留给代码）。
-
----
-
-## 4. 决策清单（按顺序问）
-
-1. **步骤能否预先枚举？** 能 → 状态机/普通代码（不必框架）；不能 → ReAct 或 Plan-and-Execute。
-2. **是否需要中断与恢复 / 人工介入？** 是 → 图框架（checkpoint / interrupt / resume）。
-3. **是否需要跨进程、跨小时持久化？** 是 → Temporal，或「图框架 + 持久化存储」。
-4. **是否要求逐句可验证 / 可审计？** 是 → 确定性管线 + claims/citations（**ReAct 直接出局**）。
-5. **工具/步骤规模是否超出 ReAct 舒适区？** 是 → Plan-and-Execute（规划与执行模型分离，成本可控）或显式图。
-6. **预算是否硬约束？** 是 → 状态机（预算可预测）；ReAct 只能靠外部硬截断，截断即半成品答案。
-
----
-
-## 5. 任务 → 选型对照
-
-| 任务类型 | 推荐 | 理由 |
+| 模块 | 职责 | 不得承担 |
 | --- | --- | --- |
-| 一次性问答、单轮工具调用 | 轻量 ReAct / 直接调模型 | 无状态、无分支 |
-| 探索型排障、开放域调研、代码修复 | ReAct（配步数/预算上限） | 路径取决于中间发现，不可预枚举 |
-| 流程可枚举的客服/业务办理 | **确定性状态机** | 可预算、可归因、可验证 |
-| 需人工审批、可中断恢复 | **图框架** | interrupt / resume 是其独门价值 |
-| 长流程、跨天、需最终一致 | Temporal / 图 + 持久化 | 状态持久化与重试语义 |
-| 多源并行采集 + 汇总 | 图框架并行分支 | 串行 ReAct 延迟高 |
-| 高风险结论（存在性、合规、金额） | 确定性管线 + 权威数据源 | 否定结论不能由模型生成 |
-| 纯检索问答 | RAG pipeline | 不需要 agent 循环 |
+| `contracts/` | 唯一契约真源：Request / Understanding / Plan / Evidence / Claim / Outcome / Event | 业务逻辑 |
+| `understanding/` | LLM 结构化理解：prompt、schema、校验、重试、降级 | 选工具、产结论、写用户文本 |
+| `policy/` | 确定性策略：Understanding → ExecutionPlan | 调模型、做检索 |
+| `execution/` | 按 plan 调工具、聚合证据、构建 draft | 自行改变计划 |
+| `tools/` | 只读适配器：`catalog` / `rag` / `sop` | 写副作用、产任意 URL/SQL |
+| `verification/` | claims×evidence 判定 | 生成文案 |
+| `render/` | 确定性文案 | 引入新事实 |
+| `runtime/` | 预算、取消、租约、attempt 防重、事件 | 业务分支 |
+| `observability/` | 事件、有界指标、trace | 把问题正文/用户标识放进指标维度 |
 
----
+## 4. 契约
 
-## 6. 各范式适用边界与失效模式
+### 4.1 `Understanding`（LLM 唯一产出）
 
-| 范式 | 适用 | 失效模式 |
+```text
+task_intent        枚举：feature_consultation / feature_requirement / knowledge_qa /
+                        business_query / smalltalk / clarification / unsupported
+aspects            枚举多选：definition / unit / source / version / lookup /
+                        usage / lineage / quality / existence
+feature_mentions[] {text, resolved_name, source ∈ {current, history}}   # 可多个
+resolved_query     str   # 仅用于检索；不得覆盖原始 question 与输入快照
+sop_scenario       枚举或 null：register_feature / change_definition / request_permission / …
+multi_intent       bool
+out_of_scope       bool
+needs_clarification bool
+clarification_reason 枚举或 null
+confidence         float（有界）
+provenance         "llm"
+```
+
+**禁止项**（命中即校验失败）：工具名、URL、SQL、权限码、workflow 名、任何「存在/不存在」结论。
+
+### 4.2 `ExecutionPlan`（策略层产出，模型不产出步骤）
+
+```text
+template           枚举：EXISTENCE / CONSULTATION / SOP / CLARIFY / DECLINE / HANDOFF / SMALLTALK
+steps[]            ≤ 2 步，每步 {tool ∈ {catalog, rag, sop}, inputs（按工具类型化）}
+risk_tier          high / medium / low
+aspects            过滤后的方面
+filtered_aspects[] {aspect, reason}        # 可解释
+clarification_question  服务端固定问题或 null
+deny_reason        枚举或 null
+handoff / handoff_reason
+```
+
+**关键安全属性：步骤由策略层按模板生成，模型不能决定步骤、顺序或工具。**
+
+### 4.3 `Evidence` / `Claim` / `Outcome`
+
+- `Evidence`：`evidence_id`、`kind`（`RAG_CHUNK` / `CATALOG_RECORD` / `CATALOG_COVERAGE` / `SOP_RECORD` / `USER_INPUT`）、
+  `source_type`、`source_id`、`source_version`、`visibility`、`trust`、`observed_at`（naive UTC）、`snippet`。
+- `Claim`：`claim_id`、`kind`、`text`、`evidence_ids[]`。
+- `Outcome`：`outcome_type`（ANSWER / CLARIFY / DECLINE / HANDOFF / DEGRADED）+ `draft`（可选）+
+  `evidence[]` + `handoff_reason` + `diagnostics`。**非事实 outcome 不得携带 draft/evidence。**
+
+## 5. 理解层
+
+- **一次调用产出全部字段**，不做多轮、不做工具循环。
+- `history` 只用于指代消解（最近若干轮），**不进入检索 query**。
+- `resolved_query` 直接作为检索 query（+ `feature_ref` 前缀）；原 `question` 保留供审计与渲染。
+- 失败处理：
+  - 网络/超时/5xx → **重试 1 次**；
+  - JSON 非法 / schema 失败 / 禁止项命中 → **不重试**；
+  - 仍失败 → `DEGRADED(UNDERSTANDING_UNAVAILABLE)`，**不落半可信答案**。
+- 独立超时与 token 上限；不占用回答模型预算。
+
+## 6. 策略层
+
+- 纯确定性代码，`Understanding → ExecutionPlan`。
+- **知识范围按 principal 解析**（参考飞书 aily 的「按身份/角色路由到不同技能与知识库」）：
+  策略层显式消费 `principal`（`permission_codes` / `allowed_source_types` / `scope.resource_ids` /
+  `scope.feature_domains` / `as_of`），解析出本次可用的**知识范围**并作为工具过滤输入；
+  范围为空即 fail-closed，不得放宽为全量。
+- **风险分层**：`existence` / 权限 / 目录覆盖 = high；口径类 = medium；寒暄/不支持 = low。
+- **aspects 白名单过滤**在策略层完成，并记录 `filtered_aspects`（可解释、可评测）。
+- **澄清**：缺主体、多名称、存在性+属性混合 → `CLARIFY`，问题只能取服务端固定集合。
+- **拒绝与域外专用通道**（参考 Rasa Fallback / CLINC150 OOS）：`unsupported` 与 `out_of_scope`
+  是**域外专用通道**，不进入任何业务 workflow，直接固定拒答文案；**不得**降级成 `knowledge_qa`。
+- **是否进入 AI 的前置门控**（参考 Chatwoot Audience/Schedule）：除权限与范围外，
+  策略层可按人群/时段/渠道判定「本次不进入 AI」，直接转人工或固定提示。
+- **人工接管是一等决策**：显式请求、连续澄清失败 ≥2、高风险且目录与 RAG 均不可用 → `HANDOFF`。
+- **计划模板**（模型不参与）：
+  - `EXISTENCE` → `[catalog]`，命中即**短路**（不过 RAG、不过模型、禁修复）；
+  - `CONSULTATION` → `[rag]`（可选前置 `catalog` 取权威状态）;
+  - `SOP` → `[rag(source_type=SOP, query=模板词)]`（见 §7，SOP 走 RAG 召回）;
+  - `CLARIFY` / `DECLINE` / `HANDOFF` / `SMALLTALK` → 无步骤。
+
+## 7. 执行层与工具
+
+| 工具 | 用途 | 关键语义 |
 | --- | --- | --- |
-| ReAct | 探索型、步骤不定、工具调用频繁 | 每轮把完整历史塞回上下文，token 随轮次线性增长；易局部最优或死循环；缺全局计划 |
-| Plan-and-Execute | 步骤可预先枚举、需要成本分层 | 计划生成后僵化，环境变化需重规划机制 |
-| 显式状态机 | 流程可枚举 + 高风险 + 需审计 + 需确定性归因 | 表达力受限；新增能力必须改代码与契约 |
-| 图框架 | 有状态、有分支、需恢复/人工介入/并行 | 引入状态持久化与一致性负担；无中断需求时收益低 |
-| Temporal | 跨小时/跨天、需最终一致 | 运维与心智负担重 |
+| `catalog` | 权威目录 | 返回 `CATALOG_RECORD` / `CATALOG_COVERAGE`；必须带**快照版本**与 coverage 完整性；`not_found` 与 `insufficient_coverage` 严格区分；权限/范围过滤**前置** |
+| `rag` | 证据检索（口径 + SOP） | coverage 三态（COMPLETE / INCOMPLETE / NOT_REPORTED）；**空结果不等于不存在**；401/403/超时 ≠ 空结果；目录证据不混入 RAG 候选聚合；检索内部采用**混合检索 + RRF + rerank**（参考 FastGPT），并对 `source_type` 做白名单限定 |
+| `sop`（**不是独立检索系统**） | 流程/权限 | **SOP 同样从 RAG 召回**：由 `sop_scenario` 生成模板查询词（如「注册特征SOP」）去召回 SOP 文档（如「注册特征sop手册」），并限定 `source_type=SOP`；无命中时明确「暂无流程记录」而非泛答。**集合名与文档先用占位字符串**（如 `kb_sop_chunks_placeholder` / `sop:register_feature:placeholder`），真实 KB 接入后替换 |
 
-> 经验边界（**外部博客经验值，未逐条核验**）：ReAct 舒适区约 ≤5 步 / ≤10 个工具；超出后应考虑 Plan-and-Execute 或显式状态机。
+**approved sources（参考 Zendesk）**：只有被允许的 `source_type` 与来源可作为回答证据；
+与 `visibility` / `trust` 叠加判断，不允许的来源即使召回也不得进入 claim。
 
----
+三者均**只读**；工具白名单固定；每步超时与响应大小有上限。
 
-## 7. 本项目现状与选型理由
+## 8. 校验与渲染
 
-### 7.1 现状证据
+- **verification（只判定）**
+  - `EXISTENCE` claim 只能绑 `CATALOG_RECORD` / `CATALOG_COVERAGE`；
+  - 非 `EXISTENCE` claim 有**存在断言文本门禁**（归一化后检查谓词，含引用标记与 URL 剥离）；
+  - 证据子集、版本、可见性（RESTRICTED 不进回答）、trust、approved sources、字段级类型与长度校验；
+  - 校验失败 → 最多 repair 1 次 → 仍失败则 `DEGRADED`，**不保存半可信答案**。
+- **render（只渲染）**
+  - ANSWER 只拼接已验证 claims；引用标记 `[S#]` 由 renderer 生成；
+  - **引用上限**（参考 FastGPT）：每条回答最多 N 条引用（默认 5），超出按相关性截断并记录被截断数；
+  - DEGRADED / DECLINE / HANDOFF 用服务端固定模板，**忽略模型自由文案**；
+  - 存在性用固定模板（含查询对象、快照版本、结论范围、下一步）；
+  - SOP 命中时按 SOP 固定模板渲染（步骤化），无命中则明确「暂无流程记录」。
 
-> 行号核对于 2026-12-09；行号会随实现漂移，**符号名优先**，行号只当入口。
+## 9. Runtime
 
-- **未使用任何 agent 框架**：`ai_service/` 第三方依赖仅 `fastapi / httpx / pydantic / pydantic-settings`；`langchain / langgraph / openai SDK` 等零引用（可 grep 复核）。`model_builder.py` 的「OpenAI 兼容」是自建 httpx 调用。
-- **状态机**：`runtime/phases.py:25-35` 冻结转移表；`assert_transition`（`:42-47`）守卫；`validate_phase_graph()`（`:50-82`）启动校验。
-- **预算**：`settings.py:23-28`（20s / 模型 2 / 工具 4 / 修复 1）；`driver.py:193-200` 取 `request.deadline_at` 与本地预算的较小值。
-- **模型权限**：不做 tool-calling（`model_builder.py:296-306` 请求体仅 system/user/temperature/response_format）；EXISTENCE 禁止模型输出（`:35-45`）。
-- **可验证性**：`contracts/claims.py` 校验 + 服务端 renderer（`render_outcome` 在 `claims.py:1127` 起；字段级校验在 `:960` 与 `:1108-1123`）；AI 出口与 Session 结算双重 verify（`feature_assistant/services/run_service.py:700-703`）。
-- **高风险否定结论**：`catalog.py:114-122` 严格区分 `not_found` 与 `insufficient_coverage`；存在性结论 `allow_repair=False`（`driver.py:1155`）。
-- **事件/取消/幂等**：`event_sink.py`（durable ack）、`cancellation.py:84-95`（租约 fail-closed）、`attempt_registry.py`（进程内并发闸门）。
-- **已接线但默认关闭**：`ai_service/runtime/understanding.py`（LLM 结构化理解 shadow，`app.py` 与 `driver.py` 已接线，开关见 `settings.py` 的 `agent_understand_shadow_enabled`）；`ai_service/gateway_probe.py`（阶段 0 网关能力探针）。两者都不参与路由。
+- **薄状态机**：只有「进行中 / 已结算 / 已取消」三态；阶段语义由 `ExecutionPlan` 表达，
+  新增能力不必改编排骨架。
+- 预算：整轮 deadline + 模型调用上限 + 工具调用上限 + repair 上限；耗尽即降级。
+- 取消与租约：每个检查点（工具前、模型前、结算前）复查；**租约不可确认即停止**。
+- 事件：NDJSON + durable ack，失败即终止执行；事件只用于轨迹与诊断，**不是第二套状态机**。
+- attempt 防重：进程内 + Session 侧 dispatch marker。
 
-### 7.2 为何不选 ReAct
+## 10. 可观测与评测
 
-1. **动作空间不可控**：工具是具名、类型化、受限能力 + 六道权限闸门（`tools.py:110-138`）；模型自选工具会把权限判定从「代码可审计」退化为「模型可绕过」（`discuss/20261203-agent-runtime-final-decision.md:23`、`20261203-agent-routing-research.md:515-517`）。
-2. **预算不可预测**：20s / 模型 2 / 工具 4 / 修复 1 的硬预算下，ReAct 只能硬截断 → 半成品答案。
-3. **失败不可归因**：ReAct 的失败是「某一步判断错了」，需回放整条自由轨迹；Phase 管线天然给出 Phase + error_code（`app.py:149-171` 与 `:191` 起的 execute 入口与错误映射）。
-4. **否定结论不安全**：模型会把「没检索到」说成「不存在」；仓库明确列为不建议（`discuss/20261205-ai-agent-architecture-research.md` §1）。
-5. **答案不可逐句追责**：自由文本无法绑定 `evidence(source_id, source_version, trust)`。
-6. **成本与错误放大**：每轮把完整历史塞回上下文，token 随轮次线性增长；`final-decision.md:16` 以「不可审计、不可预算、错误放大」否决自由 ReAct 与 Multi-Agent。
+- 事件：理解、策略、工具、检索、模型、校验、结算。
+- 指标：有界维度（model / prompt_version / result / direction / provenance 等），
+  耗时带 histogram bucket；**桶上界 ≠ 精确 P95**，取数必须写明桶配置与「进程内、重启清零」。
+- 评测分层：L1 检索、L2 目录、L3 端到端回放、L4 SOP；
+  指标按 task / aspects / feature_ref / 澄清 / 域外 / 存在性高危**分别**统计，不合并成单一准确率。
 
-### 7.3 为何暂不引入 LangGraph / Temporal
+## 11. 与当前实现的差异
 
-- 一次 attempt 必须在 20s 内终结，重试由 Session 侧调度**新 attempt**（`run_service.py:1181-1195`）；图级 checkpoint / interrupt / time travel 在此场景是负资产（增加状态持久化与一致性负担，却不产生收益）。仓库裁决见 `final-decision.md:142`、`20261205-ai-agent-architecture-research.md` §11（「放弃图 time travel 和通用 interrupt」）。
-- Temporal 的价值在跨小时/跨天的持久化编排，本项目当前无此需求。
+| 维度 | 当前实现 | 目标态 |
+| --- | --- | --- |
+| 意图来源 | 规则分类器（831 行）+ 默认关闭的 LLM 理解 | **LLM 唯一来源**，规则整体移除 |
+| 编排 | 八阶段 Phase FSM，driver 2205 行 | 薄状态机 + 显式 `ExecutionPlan` |
+| 策略产物 | `workflow_id` | 类型化 `ExecutionPlan`（模板 + ≤2 步） |
+| 检索 query | 本轮 `question` + `feature_ref` | `resolved_query`（+ `feature_ref`） |
+| 流程类问题 | 无通道 | `sop` 工具 + SOP 证据 |
+| 模式开关 | shadow / routing / 后处理三层 | 无 shadow；后处理恒生效 |
+| 失败兜底 | LLM 失败回退规则 | 重试 1 次 → 明确降级码 |
+| 回滚 | 关开关 | 回退部署版本 |
 
-### 7.4 若将来上图框架的约束
+## 12. 风险与缓解
 
-**上图框架 ≠ 上 ReAct。** 若触发 §8 条件而引入 LangGraph，必须：
-
-- 把现有 Phase 表**映射为节点与边**（保留控制流确定性），而不是引入 `create_agent` 式的自由循环；
-- 保留：工具权限闸门、预算上限、claims×evidence 校验与 renderer、事件 durable ack、租约 fail-closed；
-- 新增能力必须同步更新 `docs/AI_SERVICE.md`、新增 `discuss/` 记录、`CODE_GUIDE.md` 登记、补测试并跑通 ruff/pytest（见 `AGENTS.md` §2）。
-
----
-
-## 8. 换框架的触发条件（可观测事实）
-
-不要凭感觉更换架构。仅当出现以下事实时重新评估：
-
-1. 意图误判率**长期高于阈值**，且规则修补成本超过模型分类（此时应先升级 intent 到 embedding/LLM + shadow 模式，而不是上 ReAct）；
-2. 出现**真正需要多轮自主探索**的业务（如跨多数据源诊断排障），步骤数无法预先枚举；
-3. 出现需要**人工审批中断与恢复**的长流程（图级 checkpoint/interrupt 才有价值）；
-4. 工具数量增长到必须让模型在**受限集合**里自主选择下一步（仍须保留权限闸门与预算上限）；
-5. 出现跨小时/跨天且需最终一致的工作流（评估 Temporal）。
-
-在此之前，**任何「让模型更自主」的改动都应视为风险而非能力**。
-
----
-
-## 9. 常见反例（两者都不该用）
-
-| 任务 | 更合适的方案 |
+| 风险 | 缓解 |
 | --- | --- |
-| 确定性业务流程（审批、履约、计费） | 普通代码 / 工作流引擎；不必 agent 循环 |
-| 纯知识问答 | RAG pipeline（检索 + 重排 + 生成 + 引用） |
-| 定时批处理 | 调度器 + 普通任务 |
-| 需要严格事务一致性的写操作 | 服务端事务 + 幂等键；不要交给模型决策 |
+| 理解层成为单点依赖（网关挂 = 全链路挂） | 重试 + 明确降级码；降级不落半可信答案；监控理解层失败率 |
+| 存在性识别精度下降（19 轮打磨的句式识别被移除） | 安全由后置 claims 门禁保证；质量损失用 `EXISTENCE` 专用澄清与目录短路兜住 |
+| 非确定性 | 回归按分布判定；固定 prompt 版本并进指标维度 |
+| 成本与延迟（每轮 +1 次 LLM） | 独立超时与 token 上限；不占用回答模型预算 |
+| LLM 产出与金标共享偏差 | 金标必须人工复核；结论只报「该窗口普查」口径 |
+
+## 13. 验收标准
+
+1. 存在性违规 **0**；`EXISTENCE` claim 全部绑定目录证据。
+2. 理解失败时**不落半可信答案**（重试后 DEGRADED，主链路无未捕获异常）。
+3. `resolved_query` 只影响检索 query，**不覆盖**原始 question 与输入快照。
+4. 策略层产物可解释：`filtered_aspects`、`deny_reason`、`handoff_reason` 均可追溯。
+5. 事件与指标可支撑按层归因；P95 与成本口径写明限制。
+6. 回滚路径（回退部署版本）可执行。
 
 ---
 
-## 10. 维护要求
+## 附录 A. 选型判据（为什么是这个架构）
 
-- 本文件属「当前态专题文档」，与代码不一致时**就地修正**并保持 §7.1 证据行号有效。
-- 任何选型变更（新增框架、改变模型权限、放宽预算或工具权限）必须：新增 `discuss/YYYYMMDD_topic.md`、在 `docs/CODE_GUIDE.md` 登记、补测试、跑通 `ruff check` 与 `pytest`（`AGENTS.md` §2）。
-- 外部结论必须给来源与核验状态（`AGENTS.md` §3）；不确定的写「待确认」。
+| 判据 | 结论 |
+| --- | --- |
+| 步骤能否预先枚举 | 能（理解 → 策略 → 工具 → 校验）→ 确定性管线，不上 ReAct |
+| 是否需要中断/恢复 | 否（单次 attempt 内终结，重试由 Session 调度新 attempt）→ 不上图框架 checkpoint |
+| 是否跨小时持久化 | 否 → 不引入 Temporal |
+| 是否要求逐句可验证 | **是** → ReAct 直接出局，必须 claims + citations |
+| 预算是否硬约束 | 是 → 状态机可预测；自由循环只能硬截断成半成品 |
+| 高风险结论 | 存在性/权限必须走权威数据源与确定性模板 |
 
----
+**明确不采用**：
 
-## 11. 参考来源与核验状态
+- 自由 ReAct 作全局控制器、Multi-Agent、模型自选工具、图框架 checkpoint；
+- 用 RAG 相似度阈值判存在性；
+- 整体换成 Dify / FastGPT / LangBot（缺 claims 校验、renderer、唯一结算与目录语义）；
+- **AnythingLLM / Open WebUI / LobeChat** 一类通用聊天壳：无路由、无人工接管、
+  只靠 prompt 层「说不知道」，无法满足存在性、追责与接管要求；
+- **Zammad / FreeScout / osTicket / GLPI**：规则引擎、无实质 AI 层，属**工单侧**参考，
+  不作为 ai-service 架构参考；
+- Slack / Teams 的 **Action Planner / A2A / MCP**（模型编排与工具接入）——本设计不做工具循环。
 
-**内部（已核验，仓库内可查）**
+## 附录 B. 业界对照与来源
 
-- `discuss/20261203-agent-runtime-final-decision.md`（裁决：否决自由 ReAct / Multi-Agent / LangGraph / Temporal；工具为具名类型化受限能力）
-- `discuss/20261203-agent-routing-research.md`（路由与 Agent Loop 机制调研；`:65` 未识别类别必须 unknown/clarification；`:515-517` 模型不得生成任意 workflow/URL/SQL）
-- `discuss/20261205-ai-agent-architecture-research.md`（Agent 工作流/RAG/目录/引用校验/评测分阶段建议）
-- `docs/AI_SERVICE.md`（当前态实现与限制）
-- `review/qoder/20261208-qoder-ai-service-architecture-review.md`（架构方向论证、缺口与开卡建议）
-  —— **部分过期**：其 P0-1「`tools.py` 硬编码 `Coverage(complete=False)`」已被 coverage 三态归一化取代
-  （`tools.py` 的 `normalize_rag_coverage`），已在该文件顶部加更正注记。
-- `discuss/20261208-single-agent-runtime-selection.md` —— **部分未采纳**：工具循环部分否决，
-  「LLM 理解 + 确定性 Dispatcher」部分并入 §12。
-- `discuss/20261208-intent-routing-review.md` —— **已收敛**：「规则前置 + 按需语义理解」
-  改为 §12 的「默认 LLM 理解 + 确定性策略层 + 规则快路径/fallback」。
-- `discuss/20261209-intent-lookup-fix-and-shadow-followup.md`（任务卡 C 执行记录：B4 门禁解除、aspects 多标 40%、20s 预算超限）
+**直接塑造本设计的**
 
-**外部（服务台 / 内部聊天场景的架构对照，2026-12-09 检索；官方文档优先）**
-
-- [Rasa CALM](https://rasa.com/docs/learn/concepts/calm) 与 [Command Generator](https://rasa.com/docs/pro/customize/command-generator/)：
-  LLM 只产结构化命令，业务逻辑在确定性 Flows；HumanHandoff 是一等命令。
-- [Dialogflow CX data store handler](https://docs.cloud.google.com/dialogflow/cx/docs/concept/data-store/handler)：
-  无有效答案返回 fallback 且**不带 snippets**；`grounding_confidences` + 检索前 `filter`。
-- [ServiceNow Now Assist Guardian FAQ](https://www.servicenow.com/community/now-assist-articles/now-assist-guardian-faq/tac-p/3190476)
-  与 [AI Agents FAQ](https://www.servicenow.com/community/now-assist-articles/ai-agents-faq-and-troubleshooting/tac-p/3207986/highlight/true)：
-  防护默认 log-only 再 enforce；recursion limit + kill switch；工具数量驱动计费。
-- [Dify Agent node](https://docs.dify.ai/en/guides/workflow/node/agent)：Max Iterations 硬限。
-- [AWS — Evaluating AI Agents: A production blueprint](https://aws.amazon.com/blogs/machine-learning/evaluating-ai-agents-a-production-blueprint-with-strands-and-agentcore/)：
-  shadow ≥4h / 2% 偏差 → A/B 5% → 100%；告警线 hallucination >5%、cost >2x、P50 >5s；**gate on pass^k**。
-- [AI Agent Human Handoff: Patterns, Confidence Thresholds](https://zylos.ai/research/2026-01-30-ai-agent-human-handoff/)：
-  按意图风险分层设阈值，不用单一全局置信度。
-
-**外部（博客/二手资料，仅作选型边界参考，未逐条核验）**
-
-- [Agent 运行时循环与状态机：手写可控执行引擎](https://blog.csdn.net/qq_45657541/article/details/171494305)
-- [2026 年 AI Agent 生产级落地指南](https://m.blog.csdn.net/weixin_31499265/article/details/167160191)
-- [从 ReAct 循环到 LangGraph 状态机的架构实践](https://blog.csdn.net/yonggeit/article/details/167768388)
-- [ReAct Agent 从原理到实现](https://juejin.cn/post/7704984496044228623)
-- [结构化输出与 Function Calling 工程化](https://blog.csdn.net/qq_31142761/article/details/167038002)
-
-> 核验状态说明：上述外部链接用于说明范式边界与经验值（如 ReAct 舒适区），**未与官方文档逐条比对**；若要把某条外部结论作为实现依据，需先核验并在本文件更新核验状态。
-
----
-
-## 12. 2026-12-09 架构裁决：理解层换 LLM 结构化命令，执行层不变
-
-### 12.1 裁决
-
-| 层 | 决定 | 约束 |
-| --- | --- | --- |
-| 理解层 | **LLM 结构化命令生成**（`ConversationUnderstanding` 形态）：只输出服务端枚举与槽位 | **不得**输出工具名、URL、SQL、权限码、workflow 名或任何「存在/不存在」结论 |
-| 策略层（待建） | 确定性代码：命令 → 静态 workflow 映射、aspects 白名单过滤、按风险分层阈值、缺主体/多名称澄清 | 不交给模型判定 |
-| 执行层 | 保持现有 Phase 状态机 + 目录/RAG 只读工具 + 静态调用顺序 | **不引入 Agent 工具循环** |
-| 校验与渲染 | 保持 claims×evidence 校验 + 确定性 renderer + Session 唯一结算 | 不变 |
-| 存在性 | 只认权威目录 + 完整 coverage + 快照版本 | 不变；RAG 无命中不能推出不存在 |
-
-规则分类器**保留**为快路径（问候、显式命令、候选选择回调、高精度存在性句式）与 fallback，不做长期双轨。
-
-### 12.2 依据（本项目实测）
-
-口径：以下均为「该窗口 70 条普查 + LLM 预标注经甲方复核」，**不是线上误判率或长期趋势**；
-窗口内 25/70 为 6 个问题重复，另有 12 条问候、4 条噪声；金标与 shadow 均由 LLM 产出，存在共享偏差。
-
-- 同一份 70 条金标：规则 any_mismatch 0.4714（T1 修复后 0.4429）、task macro-F1 0.59、域外召回 0/9、
-  应澄清未澄清 10/12、`lookup` 召回 0/2；LLM 结构化理解 task 0.829、aspects 召回 1.000、
-  forbidden 违规 0、feature_ref 21/21、澄清 0.929、域外 0.929、存在性漏判 0/5。
-- A2' 构造集（216 行）：改写一致率 0.8476；25 处偏离中 21 处判为分类器缺陷；
-  按改写类型偏离率 `alternate` 47.4%、`scope` 42.3%，`whitespace` / `zero_width` 为 0。
-- 规则维护成本：19 轮独立评审落在同一面，`intent.py` 已 831 行仍在漏。
-- 网关能力：`deepseek-chat` 两轮 tool calling 通过；shadow P50 682ms / P95 1029ms。
-
-### 12.3 业界对照（服务台 / 内部聊天）与映射
-
-- **理解与执行分离**：Rasa CALM 的 LLM 只产结构化命令，业务逻辑在确定性 Flows；ServiceNow 是 topic
-  （确定性）优先、未命中才交 AI Agent。→ 对应本裁决的理解层 + 策略层 + Phase 状态机。
-- **「无证据」是独立状态，不是低分答案**：Dialogflow CX data store 在无有效答案时返回 fallback 且
-  **不带 snippets**。业界**没有**任何一家做到「权威目录 + 快照版本 + coverage」的存在性语义
-  → 我们的存在性设计更强，**必须保留**。
-- **防护分层、默认 log-only 再 enforce**：ServiceNow Guardian / Control Tower 的输出扫描是确定性的，
-  不额外调 LLM。→ 对应策略层过滤，而不是靠 prompt 收敛。
-- **人工接管是一等指令**：Rasa `HumanHandoffCommand`、Dialogflow 自动生成 escalate 意图、
-  Chatwoot `@handoff` + Audience/Schedule 门控。→ 见 §12.4 缺口 2。
+- **理解与执行分离**：Rasa CALM 的 LLM 只产结构化命令，业务逻辑在确定性 Flows；
+  ServiceNow 是确定性 topic 优先、未命中才交 AI Agent。→ §5 + §6。
+  [Rasa CALM](https://rasa.com/docs/learn/concepts/calm) ｜ [Command Generator](https://rasa.com/docs/pro/customize/command-generator/)
+- **「无证据」是独立状态**：Dialogflow CX data store 无有效答案返回 fallback 且**不带 snippets**；
+  业界没有目录 + 快照 + coverage 的存在性语义 → 我们的设计更强，保留。→ §7。
+  [Data store handler](https://docs.cloud.google.com/dialogflow/cx/docs/concept/data-store/handler)
+- **按身份/角色路由知识范围**：飞书 aily 用 Workflow 做身份/角色/大区识别，路由到不同技能与知识库，
+  知识空间可配「知识范围 + 回复策略」。→ §6 principal → 知识范围（fail-closed）。
+  [飞书 aily](https://aily.feishu.cn/universal/landing/) ｜ [AI 智能客服案例](https://open-sg.feishu.cn/solutions/detail/meiyijia)
+- **approved sources**：Zendesk 答案限定 approved sources，无匹配走 fallback 系统回复。→ §7 approved sources。
+  [Zendesk AI](https://www.zendesk.com/service/ai/) ｜ [Knowledge](https://www.zendesk.com/service/knowledge/)
+- **Audience/Schedule 门控 + scenario 脚本化**：Chatwoot Captain 的 scenario 与 Audience 门控
+  （不满足条件直接进人工队列）。→ §6 前置门控 + 计划模板。
+  [Chatwoot](https://www.chatwoot.com/)
+- **检索内部策略与引用上限**：FastGPT 的混合检索 + RRF + rerank + 引用上限。→ §7 / §8。
+  [FastGPT 检索体系](https://news.mydrivers.com/1/1148/1148675.htm)
+- **域外检测需专门通道**：Rasa Fallback / CLINC150 OOS。→ §6 域外专用通道。
+  [Rasa Fallback](https://rasa.com/docs/rasa/fallback-handoff/)
+- **防护分层、默认 log-only 再 enforce**：ServiceNow Guardian / Control Tower 输出扫描是确定性的。→ §8。
+  [Guardian FAQ](https://www.servicenow.com/community/now-assist-articles/now-assist-guardian-faq/tac-p/3190476)
+- **人工接管是一等指令**：Rasa `HumanHandoffCommand`、Dialogflow escalate 意图、Chatwoot `@handoff`。→ §6。
+  [Human Handoff Patterns](https://zylos.ai/research/2026-01-30-ai-agent-human-handoff/)
 - **循环与成本硬限 + 门禁化**：Dify Max Iterations；ServiceNow recursion limit + kill switch；
-  AWS 给出 shadow ≥4h / 2% 偏差 → A/B 5% → 100% 的门禁与告警线，并强调 **gate on pass^k**。
-  → 见 §12.5。
+  AWS 蓝图给出 shadow ≥4h / 2% 偏差 → A/B 5% → 100%，并强调 **gate on pass^k**。→ §9 / §13。
+  [Dify Agent node](https://docs.dify.ai/en/guides/workflow/node/agent) ｜ [AWS 评测蓝图](https://aws.amazon.com/blogs/machine-learning/evaluating-ai-agents-a-production-blueprint-with-strands-and-agentcore/)
 
-**明确不适合本项目**：ReAct / 自由工具循环作主链路（与「存在性只认目录」冲突，且延迟叠加不可接受）；
-用 RAG 相似度阈值判存在性；多 Agent 作默认形态；整体换成 Dify / FastGPT / LangBot
-（缺 claims×evidence 校验、确定性 renderer、Session 唯一结算与目录语义）；
-只靠工具白名单防越权（应在**检索前**做权限/范围过滤）。
+**渠道层可参考（不进 ai-service 架构）**：Slack Bolt / Teams AI Library 的 citations 与
+`feedback_buttons`（引用呈现与用户反馈）；其 Action Planner / A2A / MCP 不采用。
 
-### 12.4 接路由前必须补的三个缺口
-
-1. **策略层 aspects 过滤**：任务卡 C 实测 aspects 精确率 0.6234、多标 40%（`usage` 17 次），
-   超过 20% 阈值 → 必须在策略层过滤，不能只靠 prompt。
-2. **handoff 一等命令**：当前 `driver.py` 无 HANDOFF 产生分支，转人工不是模型可发出的命令。
-3. **预算与门禁**：20s 总预算 vs P95 叠加 24.03s、全超时 26s，存在超限风险；
-   且目前没有 shadow / A-B 门禁与告警线。
-
-### 12.5 上线门禁（建议）
-
-shadow ≥4 小时且与现网偏差 ≤2% → A/B 5% → 100%；判据用 **pass^k** 而非单次准确率
-（当前 LLM task 单次 0.829，pass³ 约 0.57）；告警线：存在性违规必须为 0、DEGRADED 率、
-追问率、澄清率、shadow P95 与成本。回滚条件与开关必须先于灰度具备。
-
-### 12.6 与既有文档的关系
-
-- `discuss/20261208-single-agent-runtime-selection.md`：工具循环部分**未采纳**；
-  「LLM 理解 + 确定性 Dispatcher」部分并入本节。
-- `discuss/20261208-intent-routing-review.md`：「规则前置 + 按需语义理解」**已收敛**为
-  「默认 LLM 理解 + 确定性策略层 + 规则快路径/fallback」。
-- `review/qoder/20261208-qoder-ai-service-architecture-review.md`：P0-1 已过期，见 §11 与该文件顶部更正注记。
-- 本文件 §1、§7.1、§11 已同步；`docs/AI_SERVICE.md` 仍只描述当前实现（shadow 默认关闭），
-  策略层落地后需在该文件补「确定性策略层」小节。
+> 外部来源用于说明范式边界与门禁做法；实现依据以本文 §1–§9 为准。

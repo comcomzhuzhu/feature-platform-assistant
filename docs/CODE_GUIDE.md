@@ -15,7 +15,7 @@
 | [DESIGN.md](DESIGN.md) | 现行 | 总体设计 v3：分阶段范围、整体架构、飞书交互协议、功能流程、数据表、状态机、可观测规范（§13）、评测规范（§14）、参考实现、路线 |
 | [HANDOFF.md](HANDOFF.md) | 现行 | 交接：已定结论、待办、后续替换点、已知坑、关键文件索引 |
 | [PACKAGING.md](PACKAGING.md) | 现行 | 打包流程：前置检查、`build_deploy_zip.py` 用法、包内容/排除项、SHA256 与关键文件自检、部署覆盖与回滚、PG uid 70 / 端口绑定约束 |
-| [agent-runtime-selection.md](agent-runtime-selection.md) | 现行（2026-12-09 已裁决） | Agent 运行时选型规范：ReAct / Plan-and-Execute / 状态机 / 图框架 / Temporal 的判据与决策清单；本项目现状（自研 Phase FSM）与不选 ReAct 的理由；换框架的可观测触发条件；**§12 架构裁决：理解层 LLM 结构化命令 + 确定性策略层，执行层不变，不引入 Agent 工具循环**（含业界对照、三个缺口与上线门禁） |
+| [agent-runtime-selection.md](agent-runtime-selection.md) | **目标态设计（待实施）** | ai-service 架构唯一设计文档：设计目标与硬约束、架构总览、模块与职责、契约（Understanding / ExecutionPlan / Evidence / Claim / Outcome）、理解层（LLM 唯一意图来源）、策略层（principal→知识范围、风险分层、aspects 过滤、域外专用通道、前置门控、handoff、计划模板）、工具（catalog / rag / **SOP 走 RAG 受控查询 + 占位**、approved sources）、校验与渲染（含引用上限）、薄 runtime、可观测与评测、与当前实现差异、风险、验收；附录 A 选型判据、附录 B 业界对照与来源 |
 | [EVAL_SYSTEM.md](EVAL_SYSTEM.md) | 设计待开发 | 接口驱动评测：内部评测端点（免工单绑定、抑制出站）、粘性多消息与历史继承、金标生成脚本、Recall@5/引用正确率/无依据率/P95、一键评测与阈值门禁 |
 | [OBSERVABILITY_FRONTEND.md](OBSERVABILITY_FRONTEND.md) | 设计待开发 | 前端两页：用户会话页与可观测流水线页（11 节点、状态与原因码）、pipeline 视图接口与指标统计 |
 | [MODEL_HARDENING.md](MODEL_HARDENING.md) | 设计待开发 | 同供应商模型 fallback、字符估算上下文预算、字段级 claim 检查与单位别名表 |
@@ -32,7 +32,7 @@
 | [20261203-agent-runtime-implementation-contract.md](../discuss/20261203-agent-runtime-implementation-contract.md) | 实施契约（已实现，含 §15.11 跨服务协议与 §15.11.9 消歧） | 定义 AgentRequest/AgentOutcome 等 Pydantic Schema、RunEvent/claims/citations/handoff_outbox Migration、finish_attempt 事务、EventSink/EventAck、at-most-once attempt 调度、HANDOFF 恢复、独立 AI-Service 端点/NDJSON/鉴权/超时与 Fake Tool Adapter 契约测试 |
 | [20261203-qoder-agent-runtime-implementation-contract-review.md](../discuss/20261203-qoder-agent-runtime-implementation-contract-review.md) | 历史评审（P0 已在后续整改中处理） | AgentRequest、同 attempt 重试、ReplyType 映射、终端事件、HANDOFF 事务、Tool 权限、answer/claim 关系 7 项；整改见 20261204 review-fixes/review2-fixes |
 | [20261204-qoder-feature-knowledge-rag-review.md](../review/20261204-qoder-feature-knowledge-rag-review.md) | Qoder 评审（P1-1/P1-2 已核对修正，P2 待办） | 特征口径 RAG 评审；原 P1-1 噪声 feature_ref 已修，P1-2 信任边界已补文档；P2 优化项与真实资料/完整端到端验收仍待处理，核对结论见主变更文档 |
-| [20261208-qoder-ai-service-architecture-review.md](../review/qoder/20261208-qoder-ai-service-architecture-review.md) | Qoder 评审（**部分过期**，已加更正注记） | ai-service 架构方向与功能缺口评审；架构方向结论已由 [agent-runtime-selection.md](agent-runtime-selection.md) §12 扩展；P0-1「`tools.py` 硬编码 `Coverage(complete=False)`」已被 coverage 三态归一化取代；多处行号已漂移，按符号名定位 |
+| [20261208-qoder-ai-service-architecture-review.md](../review/qoder/20261208-qoder-ai-service-architecture-review.md) | Qoder 评审（**部分过期**，已加更正注记） | ai-service 架构方向与功能缺口评审；架构方向结论已由 [agent-runtime-selection.md](agent-runtime-selection.md) 的目标态设计取代；P0-1「`tools.py` 硬编码 `Coverage(complete=False)`」已被 coverage 三态归一化取代；多处行号已漂移，按符号名定位 |
 | [20261208-code-design-consistency-review.md](../review/20261208-code-design-consistency-review.md) | 评审（归档） | 代码↔设计一致性评审报告；结论与整改见对应 `discuss/` 变更记录 |
 | [20261205-qoder-union-identity-and-disambiguation-review.md](../review/20261205-qoder-union-identity-and-disambiguation-review.md) | Qoder 评审（P1/P2 已逐条核对并整改，4 项待决策） | union_id 身份 + 特征消歧/失败评测候选两功能评审：均代码有条件通过、生产验收 BLOCKED；事件入口 fail-open、绑定回调 TOCTOU、群会话越权注入、Driver 状态不确定、导出候选字段错配；评测闭环判定为「部分基础」。整改见 [20261205-qoder-review-remediation.md](../discuss/20261205-qoder-review-remediation.md) |
 | [20261203-agent-runtime-implementation-contract-review.md](../discuss/20261203-agent-runtime-implementation-contract-review.md) | 历史评审（问题已在后续版本整改） | run/attempt/seq 冲突、结果落库、claim-evidence 矩阵、citations 迁移、Tool 认证等当时缺口；当前状态以代码和 `AI_SERVICE.md` 为准 |
@@ -52,6 +52,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261210-llm-replaces-rule-intent.md](../discuss/20261210-llm-replaces-rule-intent.md) | **整体重写实施计划**（非迁移）：重写原则、刀卡 R1–R7（契约与骨架 / 理解层 / 策略层 / 工具与执行 / 校验与渲染 / runtime 与装配 / 收口删除）、新建模块清单、废弃清单（`intent.py` 831 行、`driver.py` 2205 行旧编排、三个开关、三个 placeholder）、裁定项 D1–D7、评测与测试资产处置、配置与部署、风险、验收、现状锚点 |
 | [20261210-existence-hybrid-discovery.md](../discuss/20261210-existence-hybrid-discovery.md) | 存在性混合方案：具体字段名走权威目录；类目/中文泛称转“相似特征发现”（RAG 候选定义 + 固定免责声明，不代表存在性结论）；目录不可用时给固定“无法核验”提示而非一律转人工；权限/UNSURE 等高风险仍 HANDOFF；新增 `DISCOVERY_CLOSING`/`CATALOG_UNAVAILABLE_TEXT`；ruff 通过、901 passed |
 | [20261210-off-path-gating-and-budget-override.md](../discuss/20261210-off-path-gating-and-budget-override.md) | 复核整改：ON 修复（VERSION 归一、数据类型补齐、`Extra data` 容错、prompt 收紧）收进 `AGENT_UNDERSTAND_ROUTING_ENABLED`，OFF 路径恢复改动前严格解析/不改写 claim/prompt；补 4 条 OFF 回归基线；`deploy.sh` 新增 `APPLY_BUDGET_DEFAULTS=true` 显式覆盖 24/5/12/3（默认不覆盖，需授权）；ruff 通过、898 passed |
 | [20261210-deployment-verification-acceptance-review.md](../discuss/20261210-deployment-verification-acceptance-review.md) | 卡 H 验收复核：独立复跑门禁（890 passed、ruff 全绿）与四项不可改哈希；确认 T3/T6 结论正确且诚实；**必须整改两项**——`model_builder.py` 的 draft 后处理无条件生效会改变现网 OFF 路径（违反卡 E 等价性不变量）且执行记录「未改生产代码」与事实矛盾；卡 F 预算重设在部署侧未生效（仍为 90/8/60/3）；T1 待 G002 复跑、T2/T3/T4 需授权或真实流量；不放量 |
