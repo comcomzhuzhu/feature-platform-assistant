@@ -105,11 +105,29 @@ def _reject_forbidden(value: str | None, field_name: str) -> str | None:
 
 
 # 明确的定义类措辞；与显式数值查询措辞互斥时以数值查询为准。
-_DEFINITION_CUES = ("了解", "含义", "是什么", "什么意思", "介绍", "口径", "定义")
+_DEFINITION_CUES = (
+    "了解",
+    "含义",
+    "是什么",
+    "什么意思",
+    "介绍",
+    "口径",
+    "定义",
+    "怎么算",
+    "如何计算",
+    "怎么计算",
+    "怎么统计",
+    "计算方式",
+    "怎么得出",
+    "如何得出",
+)
 _VALUE_QUERY_CUES = (
     "查一下",
-    "查询",
-    "统计",
+    "查询一下",
+    "查询结果",
+    "统计一下",
+    "统计结果",
+    "统计值",
     "是多少",
     "数值",
     "给我看",
@@ -392,7 +410,7 @@ class UnderstandingShadow:
             "clarification_reason（missing_subject/multiple_names/mixed_aspects/"
             "ambiguous_ref/other 或 null）、"
             "confidence（0 到 1）、provenance=fixed 'llm'。"
-            "用户说“了解/含义/是什么/介绍/口径”并提到特征或指标时，"
+            "用户说“了解/含义/是什么/介绍/口径/怎么算/如何计算/怎么统计”并提到特征或指标时，"
             "task_intent 必须是 feature_consultation；"
             "只有明确查询数值/统计结果（如“查一下…是多少”）才用 business_query。"
             "不得输出工具名、workflow 名、URL、SQL、权限码，也不得断言特征存在或不存在。"

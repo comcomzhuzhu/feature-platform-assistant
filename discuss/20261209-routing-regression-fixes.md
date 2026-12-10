@@ -22,10 +22,13 @@
   只有“查一下…是多少”等显式数值查询才用 `business_query`。
 - 新增确定性 `_normalize_understanding`：
   - 仅当 `task_intent=business_query`；
-  - 问题含定义措辞（了解/含义/是什么/什么意思/介绍/口径/定义）；
-  - 且不含显式数值查询措辞（查一下/查询/统计/是多少/数值/给我看/拉数/跑数）；
+  - 问题含定义措辞（了解/含义/是什么/什么意思/介绍/口径/定义/怎么算/如何计算/怎么计算/怎么统计/计算方式/怎么得出/如何得出）；
+  - 且不含显式数值查询措辞（查一下/查询一下/查询结果/统计一下/统计结果/统计值/是多少/数值/给我看/拉数/跑数）；
   - 改为 `feature_consultation`。
   - 真实数值查询保持 `business_query`；不直接关闭 `BUSINESS_QUERY_DISABLED`。
+- 2026-12-10 补丁：G008「用户近7天活跃天数是怎么算的？」暴露“怎么算/如何计算”
+  未在定义措辞内；已补齐，并把宽泛的“查询/统计”从数值查询措辞中移除，
+  避免“查询含义/怎么统计”被误判为数值查询。
 
 ### 2.2 G005/G007：VERSION claim 归一到证据版本
 
@@ -45,10 +48,11 @@
 
 ## 4. 测试
 
-新增 3 条：
+新增 4 条：
 
 - `tests/test_understanding_shadow.py`：
   - 定义措辞 + `business_query` → 归一为 `feature_consultation`；
+  - “用户近7天活跃天数是怎么算的？” → 归一为 `feature_consultation`；
   - “查一下…是多少”保持 `business_query`。
 - `tests/test_ai_service_metrics.py`：
   - VERSION claim “资料版本为 v1，当前有效”归一为“资料版本为 v1”。
@@ -61,20 +65,15 @@ All checks passed!
 
 pytest -q tests/test_understanding_shadow.py tests/test_ai_service_metrics.py \
   tests/test_understanding_routing.py tests/test_policy_engine.py
-43 passed
+44 passed
 
-pytest -q tests/test_agent_tools.py tests/test_agent_rag_model_flow.py \
-  tests/test_catalog_eval.py tests/test_feature_disambiguation.py
-61 passed
-
-pytest -q --ignore=...（上述 4 个模块）
-826 passed
+pytest -q
+888 passed, 2 warnings in 41.85s
 ```
 
-合计 **887 passed**（884 基线 + 3 新增）。单进程全量在本机当前负载下耗时 152s，
-触发既有测试模块级 `NOW+60s` 截止时间而出现 42 条 `DEADLINE_EXCEEDED`；
-上述 4 个模块单独跑 5.85s 全过，其余 826 条也全过，属测试时钟脆弱性，不是本次改动逻辑错误。
-已知 `--durations` 最慢单测 4.25s，无新增慢用例。
+合计 **888 passed**（884 基线 + 4 新增）。2026-12-10 高负载时曾出现既有测试
+模块级 `NOW+60s` 截止时间抖动；负载恢复后单进程全量 888 全过，分片（827 + 61）
+也全过。`--durations` 最慢单测 4.25s，无新增慢用例。
 
 ## 5. 未验证 / 下一步
 

@@ -123,6 +123,32 @@ async def test_business_query_with_definition_cue_is_normalized() -> None:
     assert result.understanding.task_intent is TaskIntent.FEATURE_CONSULTATION
 
 
+async def test_calculation_definition_cue_is_normalized() -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": _success_content(
+                                task_intent="business_query"
+                            )
+                        }
+                    }
+                ]
+            },
+        )
+
+    shadow, client = _shadow(handler)
+    try:
+        result = await shadow.understand("用户近7天活跃天数是怎么算的？")
+    finally:
+        await client.aclose()
+    assert result.understanding is not None
+    assert result.understanding.task_intent is TaskIntent.FEATURE_CONSULTATION
+
+
 async def test_explicit_value_query_keeps_business_query() -> None:
     def handler(_: httpx.Request) -> httpx.Response:
         return httpx.Response(
