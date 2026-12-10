@@ -52,6 +52,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261210-r1-contracts-freeze.md](../discuss/20261210-r1-contracts-freeze.md) | R1 执行：按目标态设计 §4 冻结 Request / Understanding / ExecutionPlan / Evidence / Claim / Outcome / Event；步骤工具封闭为 `catalog`/`rag`（SOP 用 `rag+source_types=[SOP]`）、模板与步骤白名单、理解层禁止项、Outcome 形状与证据来源矩阵；新建 `understanding/`、`policy/`、`execution/`、`tools/`、`verification/`、`render/`、`observability/` 空骨架；旧契约与 runtime 未动，R7 删除；22 条契约单测通过、ruff 通过 |
 | [20261210-llm-replaces-rule-intent.md](../discuss/20261210-llm-replaces-rule-intent.md) | **整体重写实施计划**（非迁移）：重写原则、刀卡 R1–R7（契约与骨架 / 理解层 / 策略层 / 工具与执行 / 校验与渲染 / runtime 与装配 / 收口删除）、新建模块清单、废弃清单（`intent.py` 831 行、`driver.py` 2205 行旧编排、三个开关、三个 placeholder）、裁定项 D1–D7、评测与测试资产处置、配置与部署、风险、验收、现状锚点 |
 | [20261210-existence-hybrid-discovery.md](../discuss/20261210-existence-hybrid-discovery.md) | 存在性混合方案：具体字段名走权威目录；类目/中文泛称转“相似特征发现”（RAG 候选定义 + 固定免责声明，不代表存在性结论）；目录不可用时给固定“无法核验”提示而非一律转人工；权限/UNSURE 等高风险仍 HANDOFF；新增 `DISCOVERY_CLOSING`/`CATALOG_UNAVAILABLE_TEXT`；ruff 通过、901 passed |
 | [20261210-off-path-gating-and-budget-override.md](../discuss/20261210-off-path-gating-and-budget-override.md) | 复核整改：ON 修复（VERSION 归一、数据类型补齐、`Extra data` 容错、prompt 收紧）收进 `AGENT_UNDERSTAND_ROUTING_ENABLED`，OFF 路径恢复改动前严格解析/不改写 claim/prompt；补 4 条 OFF 回归基线；`deploy.sh` 新增 `APPLY_BUDGET_DEFAULTS=true` 显式覆盖 24/5/12/3（默认不覆盖，需授权）；ruff 通过、898 passed |
