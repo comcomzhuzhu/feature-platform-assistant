@@ -1,4 +1,27 @@
 """确定性策略层（R3）：Understanding → ExecutionPlan。
 
-不得承担：调用模型、执行检索。
+不得承担：调用模型、执行检索、写用户可见文案。
 """
+
+from ai_service.policy.engine import (
+    DEFAULT_TOP_K,
+    MAX_FEATURE_REF_LENGTH,
+    MAX_QUERY_LENGTH,
+    MIN_CONFIDENCE,
+    SOP_QUERY_BY_SCENARIO,
+    PolicyEngine,
+    PolicySignals,
+)
+from ai_service.policy.scope import KnowledgeScope, resolve_knowledge_scope
+
+__all__ = [
+    "DEFAULT_TOP_K",
+    "MAX_FEATURE_REF_LENGTH",
+    "MAX_QUERY_LENGTH",
+    "MIN_CONFIDENCE",
+    "SOP_QUERY_BY_SCENARIO",
+    "KnowledgeScope",
+    "PolicyEngine",
+    "PolicySignals",
+    "resolve_knowledge_scope",
+]

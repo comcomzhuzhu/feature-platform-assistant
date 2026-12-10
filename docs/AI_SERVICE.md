@@ -71,15 +71,18 @@ AI-Service → Session : http://app:8000/internal/v1/agent/...
 | `telemetry.py` | `X-Trace-ID/X-Run-ID/X-Turn-ID/X-Attempt-No` ContextVar 与传播 |
 | `metrics.py` | 有界标签的进程内计数器/耗时汇总，`/metrics` 导出 |
 
-目标态重写（R2，未接线）：
+目标态重写（R3，未接线）：
 
 - `contracts/request.py`、`understanding.py`、`plan.py`、`evidence.py`、`claim.py`、
   `outcome.py`、`event.py` 定义 Request / Understanding / ExecutionPlan / Evidence /
   Claim / Outcome / Event，是目标态契约唯一真源；
 - `understanding/` 已实现 LLM 结构化理解（prompt、schema/禁止项校验、独立超时与
   token 上限、网络/超时/5xx 重试 1 次、失败降级 `UNDERSTANDING_UNAVAILABLE`）；
-- `policy/`、`execution/`、`tools/`、`verification/`、`render/`、`observability/`
-  仍为 R3–R6 空骨架；
+- `policy/` 已实现确定性 `Understanding → ExecutionPlan`：principal 知识范围
+  （空范围 fail-closed）、风险分层、aspects 白名单与 `filtered_aspects`、固定澄清、
+  域外专用通道、前置门控与四类 handoff、模板/步骤白名单；
+- `execution/`、`tools/`、`verification/`、`render/`、`observability/`
+  仍为 R4–R6 空骨架；
 - 上表旧模块仍在服务当前链路，R7 收口时删除。
 
 HTTP 连接复用与网关探针：

@@ -52,6 +52,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261210-r3-policy-engine.md](../discuss/20261210-r3-policy-engine.md) | R3 执行：新增确定性策略层 `policy/scope.py` + `engine.py`，`Understanding + Request + PolicySignals → ExecutionPlan`；principal 知识范围 fail-closed、风险分层、aspects 白名单与三种 FilterReason、固定澄清、域外专用通道、前置门控、四类 handoff、模板/步骤白名单；SOP 只经 `rag + [SOP]`；21 条单测通过、ruff 通过；未接线 |
 | [20261210-r2-understanding-service.md](../discuss/20261210-r2-understanding-service.md) | R2 执行：新增目标态 LLM 结构化理解层（`understanding/prompt.py` + `service.py`），只使用新 Understanding 契约；一次调用产出全部字段、history 仅指代消解、`resolved_query` 允许为空；禁止项与 schema 校验；网络/超时/5xx 重试 1 次，JSON/schema/禁止项不重试，最终降级 `UNDERSTANDING_UNAVAILABLE`；独立超时与 token；19 条单测通过、ruff 通过；未接线 |
 | [20261210-r1-contracts-freeze.md](../discuss/20261210-r1-contracts-freeze.md) | R1 执行：按目标态设计 §4 冻结 Request / Understanding / ExecutionPlan / Evidence / Claim / Outcome / Event；步骤工具封闭为 `catalog`/`rag`（SOP 用 `rag+source_types=[SOP]`）、模板与步骤白名单、理解层禁止项、Outcome 形状与证据来源矩阵；新建 `understanding/`、`policy/`、`execution/`、`tools/`、`verification/`、`render/`、`observability/` 空骨架；旧契约与 runtime 未动，R7 删除；22 条契约单测通过、ruff 通过 |
 | [20261210-llm-replaces-rule-intent.md](../discuss/20261210-llm-replaces-rule-intent.md) | **整体重写实施计划**（非迁移）：重写原则、刀卡 R1–R7（契约与骨架 / 理解层 / 策略层 / 工具与执行 / 校验与渲染 / runtime 与装配 / 收口删除）、新建模块清单、废弃清单（`intent.py` 831 行、`driver.py` 2205 行旧编排、三个开关、三个 placeholder）、裁定项 D1–D7、评测与测试资产处置、配置与部署、风险、验收、现状锚点 |
