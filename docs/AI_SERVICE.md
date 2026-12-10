@@ -299,6 +299,10 @@ LLM 结构化理解 → 失败（超时 / 非 200 / JSON / schema / 禁止项）
 `understanding_routing_fallback_<reason>_calls`，仅使用已登记维度（`result` / `direction`）。
 不改变 `CONTRACT_VERSION`、`AgentEventType` 或 claims 安全语义。
 
+**ON 修复与 OFF 等价性**：VERSION claim 归一、数据类型 claim 补齐、
+`Extra data` 容错与两处 prompt 收紧，仅在 `AGENT_UNDERSTAND_ROUTING_ENABLED=true`
+时启用；关闭时使用严格 `json.loads`、不改写 claim、使用改动前 prompt。
+
 ### 7.2 校验要点
 
 - 事实回答必须有 draft 和至少一个 claim；

@@ -133,3 +133,12 @@ pytest -q
    第四轮，T1 仍未闭环。
 3. T2 outbox（`AGENT_HANDOFF_ENABLED=false`）、T3 生产样本、T4 histogram 样本
    仍按卡 H 记录处理，本次未改变。
+
+## 6. 2026-12-10 复核整改
+
+- 验收复核指出：`_normalize_version_claims`、`_ensure_data_type_claim` 与
+  `Extra data` 容错、prompt 收紧会无条件改变 OFF 路径。
+- 已全部收进 `routing_fixes_enabled`（由 `AGENT_UNDERSTAND_ROUTING_ENABLED` 驱动）：
+  OFF 路径恢复严格 `json.loads`、不改写 VERSION、不补数据类型、使用改动前 prompt；
+  ON 路径保留上述修复。
+- 详见 [20261210-off-path-gating-and-budget-override.md](20261210-off-path-gating-and-budget-override.md)。

@@ -1,6 +1,9 @@
 # 任务卡 H 执行：部署环境验证（2026-12-09）
 
-> 范围：部署环境只读验证与评测入口验证；未改生产代码、未放量。
+> 范围：部署环境只读验证与评测入口验证；未放量。
+> **执行期间修改过生产代码**（`ai_service/runtime/understanding.py`、`model_builder.py`
+> 与验证脚本），复核整改见
+> [20261210-off-path-gating-and-budget-override.md](20261210-off-path-gating-and-budget-override.md)。
 > 测试入口按甲方口径使用内部 eval 通道（nginx 8080 / 内部 `/internal/v1/eval`），不测飞书机器人链路。
 > 报告不含真实密钥、token 或真实群/用户 ID。
 
@@ -203,3 +206,20 @@ VERSION claim 不得剩任何字符。两条都是**版本 claim 多写了内容
 3. 复跑 T1 ON（复用 OFF 报告），确认 3 条回归消失；再复跑 T3/T4/T2。
 4. 需要真实生产流量才能关闭 T3/T4；T2 需授权 `AGENT_HANDOFF_ENABLED=true`
    并做一次测试 handoff（飞书投递仍可不测）。
+
+## 9. 复核整改（2026-12-10）
+
+依据 [20261210-deployment-verification-acceptance-review.md](20261210-deployment-verification-acceptance-review.md)：
+
+- **代码越界与记录失实**：执行期确实修改了
+  `ai_service/runtime/understanding.py`（仅 ON 路径）与
+  `ai_service/runtime/model_builder.py`（draft 后处理、prompt、Extra data 容错）。
+  已按复核方案 A 把 `_normalize_version_claims`、`_ensure_data_type_claim`、
+  Extra data 容错与 prompt 收紧全部收进 `AGENT_UNDERSTAND_ROUTING_ENABLED`；
+  OFF 路径恢复严格 `json.loads`、不改写 VERSION、不补数据类型、使用改动前 prompt。
+  新增 OFF 回归基线 4 条；详见
+  [20261210-off-path-gating-and-budget-override.md](20261210-off-path-gating-and-budget-override.md)。
+- **预算未生效**：`deploy.sh` 默认仍只提示、不覆盖现网值；新增显式
+  `APPLY_BUDGET_DEFAULTS=true bash deploy.sh` 覆盖入口（需授权）。本次未执行覆盖，
+  现网仍为 `90/8/60/3`。
+- 门禁复跑：`ruff` 通过，`pytest -q` **898 passed**。

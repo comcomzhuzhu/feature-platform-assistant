@@ -73,11 +73,12 @@ def _evidence(
     )
 
 
-def _builder(handler) -> OpenAICompatibleStructuredDraftBuilder:
+def _builder(handler, *, routing_fixes: bool = True) -> OpenAICompatibleStructuredDraftBuilder:
     return OpenAICompatibleStructuredDraftBuilder(
         base_url="http://model.test/v1/",
         api_key="test-model-secret",
         model_name="test-model",
+        routing_fixes_enabled=routing_fixes,
         transport=httpx.MockTransport(handler),
     )
 
@@ -248,6 +249,52 @@ async def test_existing_data_type_claim_is_not_duplicated() -> None:
     )
     assert draft is not None
     assert len(draft.claims) == 1
+
+
+async def test_data_type_claim_not_added_when_routing_fixes_disabled() -> None:
+    """OFF 路径不得补数据类型 claim（卡 E 不变量）。"""
+    ai_metrics.reset()
+    payload = {
+        "claims": [
+            {
+                "claim_id": "c1",
+                "kind": "DEFINITION",
+                "text": "order_cnt_1d 为统计日成功支付的订单数量。",
+                "evidence_ids": ["ev1"],
+            }
+        ],
+        "closing": None,
+    }
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "model": "test-model-from-response",
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": json.dumps(payload),
+                        }
+                    }
+                ],
+            },
+        )
+
+    draft, _ = await _build(
+        _builder(handler, routing_fixes=False),
+        evidence=[
+            _evidence(
+                snippet="order_cnt_1d 数据类型：BIGINT",
+                source_id="TABLE:01_trade_order.csv:order_cnt_1d",
+            )
+        ],
+        question="order_cnt_1d 的口径是什么？",
+    )
+    assert draft is not None
+    assert len(draft.claims) == 1
+    assert not any("数据类型" in claim.text for claim in draft.claims)
 
 
 async def test_other_feature_data_type_is_not_injected() -> None:

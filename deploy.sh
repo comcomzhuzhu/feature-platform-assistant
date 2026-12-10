@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 一键部署/更新：配置校验 -> 构建 app/ai-service（builtin 模式含 feature-rag）-> 启动 -> 健康检查。
 # 用法：bash deploy.sh [--no-cache] [--skip-build]
+# 预算覆盖（生产配置变更，需授权）：APPLY_BUDGET_DEFAULTS=true bash deploy.sh
 #
 # RAG_MODE=external（默认）：RAG 在外部（如 Windows GPU 服务），本包不构建 torch；
 # RAG_MODE=builtin：叠加 docker-compose.rag.yml，在 Linux 本机跑 CPU 版 RAG。
@@ -82,11 +83,36 @@ warn_budget_diff() {
         echo "[deploy] 注意：$key=$current（卡 F 推荐 $recommended），未自动覆盖"
     fi
 }
+# 卡 F 预算覆盖：属生产配置变更，默认只提示；
+# 需显式授权并记录现值后，用 APPLY_BUDGET_DEFAULTS=true bash deploy.sh 覆盖。
+apply_budget_default() {
+    local key="$1" value="$2" current
+    current="$(env_value "$key")"
+    if [ -z "$current" ]; then
+        printf '\n# %s（deploy.sh 显式覆盖，可手工修改）\n%s=%s\n' \
+            "$key" "$key" "$value" >> "$ENV_FILE"
+        echo "[deploy] budget + $key=$value"
+    elif [ "$current" != "$value" ]; then
+        sed -i "s/^${key}=.*/${key}=${value}/" "$ENV_FILE"
+        echo "[deploy] budget $key: $current -> $value"
+    fi
+}
+apply_budget_defaults() {
+    apply_budget_default AGENT_RUN_BUDGET_SECONDS 24
+    apply_budget_default RAG_RETRIEVAL_TIMEOUT_SECONDS 5
+    apply_budget_default AI_MODEL_TIMEOUT_SECONDS 12
+    apply_budget_default AGENT_UNDERSTAND_TIMEOUT_SECONDS 3
+}
 
 sync_env_defaults
-warn_budget_diff AGENT_RUN_BUDGET_SECONDS 24
-warn_budget_diff RAG_RETRIEVAL_TIMEOUT_SECONDS 5
-warn_budget_diff AI_MODEL_TIMEOUT_SECONDS 12
+if [ "${APPLY_BUDGET_DEFAULTS:-false}" = "true" ]; then
+    apply_budget_defaults
+else
+    warn_budget_diff AGENT_RUN_BUDGET_SECONDS 24
+    warn_budget_diff RAG_RETRIEVAL_TIMEOUT_SECONDS 5
+    warn_budget_diff AI_MODEL_TIMEOUT_SECONDS 12
+    warn_budget_diff AGENT_UNDERSTAND_TIMEOUT_SECONDS 3
+fi
 
 POSTGRES_PASSWORD="$(env_value POSTGRES_PASSWORD)"
 DATABASE_URL="$(env_value DATABASE_URL)"

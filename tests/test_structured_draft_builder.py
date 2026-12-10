@@ -202,13 +202,107 @@ async def test_trailing_data_after_json_object_is_ignored(content: str) -> None:
     def handler(_: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=_completion(content))
 
-    result = await _builder(handler).build(
+    result = await _builder(handler, routing_fixes_enabled=True).build(
         request=_request(),
         intent=RuleBasedIntentClassifier().classify("定义"),
         evidence=[_evidence()],
     )
     assert result is not None
     assert result.claims[0].claim_id == "c1"
+
+
+async def test_trailing_data_rejected_when_routing_fixes_disabled() -> None:
+    """OFF 路径保持改动前的严格 json.loads：Extra data 仍按无效输出拒绝。"""
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json=_completion(
+                '{"claims":[{"claim_id":"c1","kind":"DEFINITION","text":"x",'
+                '"evidence_ids":["ev1"]}],"closing":null}{"claims":[]}'
+            ),
+        )
+
+    with pytest.raises(DraftBuildError) as caught:
+        await _builder(handler).build(
+            request=_request(),
+            intent=RuleBasedIntentClassifier().classify("定义"),
+            evidence=[_evidence()],
+        )
+    assert caught.value.code == "MODEL_INVALID_OUTPUT"
+
+
+async def test_version_claim_not_normalized_when_routing_fixes_disabled() -> None:
+    """OFF 路径不得改写 VERSION claim 文本。"""
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json=_completion(
+                {
+                    "claims": [
+                        {
+                            "claim_id": "c1",
+                            "kind": "VERSION",
+                            "text": "资料版本为 v1，当前有效",
+                            "evidence_ids": ["ev1"],
+                        }
+                    ],
+                    "closing": None,
+                }
+            ),
+        )
+
+    draft = await _builder(handler).build(
+        request=_request(),
+        intent=RuleBasedIntentClassifier().classify("定义"),
+        evidence=[_evidence()],
+    )
+    assert draft is not None
+    assert draft.claims[0].text == "资料版本为 v1，当前有效"
+
+
+async def test_prompt_rules_follow_routing_switch() -> None:
+    """OFF 用改动前 prompt；ON 才追加数据类型与版本收紧规则。"""
+
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(
+            200,
+            json=_completion(
+                {
+                    "claims": [
+                        {
+                            "claim_id": "c1",
+                            "kind": "DEFINITION",
+                            "text": "x",
+                            "evidence_ids": ["ev1"],
+                        }
+                    ],
+                    "closing": None,
+                }
+            ),
+        )
+
+    async def prompt_for(enabled: bool) -> str:
+        seen.clear()
+        await _builder(handler, routing_fixes_enabled=enabled).build(
+            request=_request(),
+            intent=RuleBasedIntentClassifier().classify("定义"),
+            evidence=[_evidence()],
+        )
+        return json.loads(seen[0].content)["messages"][0]["content"]
+
+    off_prompt = await prompt_for(False)
+    assert "数据类型为 X" not in off_prompt
+    assert "不得添加当前/最新/有效/更新等词" not in off_prompt
+    assert "不得推断当前线上版本" in off_prompt
+
+    on_prompt = await prompt_for(True)
+    assert "数据类型为 X" in on_prompt
+    assert "不得添加当前/最新/有效/更新等词" in on_prompt
 
 
 @pytest.mark.parametrize(
@@ -427,3 +521,10 @@ def test_openai_provider_requires_api_key_and_accepts_real_configuration() -> No
         AIServiceSettings(model_api_key=SECRET)
     )
     assert builder is not None
+    assert builder._routing_fixes_enabled is False
+    enabled = OpenAICompatibleStructuredDraftBuilder.from_settings(
+        AIServiceSettings(
+            model_api_key=SECRET, agent_understand_routing_enabled=True
+        )
+    )
+    assert enabled._routing_fixes_enabled is True

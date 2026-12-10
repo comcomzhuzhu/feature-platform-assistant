@@ -1066,7 +1066,9 @@ pass^k 口径：固定评测集重复 k=3 次，要求 3 次均满足判定；�
    `AI_MODEL_TIMEOUT_SECONDS=12`、`AGENT_UNDERSTAND_TIMEOUT_SECONDS=3` 需在部署环境验证；
    P95 叠加 `1.029+5+12=18.029s`、全超时 `3+5+12=20s` 均 ≤24s；
    单调关系 `12s < 24s < HTTP 30s < 租约 60s`。当前部署实际仍为 `90/8/60/3`，
-   24/5/12/3 未实测（部署脚本只补缺失 key，不覆盖已有值）。
+   24/5/12/3 未实测（部署脚本只补缺失 key，不覆盖已有值）；
+   2026-12-10 复核整改新增显式覆盖入口 `APPLY_BUDGET_DEFAULTS=true bash deploy.sh`，
+   默认仍不覆盖，需授权后执行。
 5. 回滚演练：2026-12-09 已执行 `false → true → false` 并恢复 `false`；
    ON 行为一致性受 T1 的 G003/G009 降级阻塞。
 
