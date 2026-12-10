@@ -61,8 +61,8 @@ POST /v1/agent/execute
 | `contracts/` | 唯一契约真源：Request / Understanding / Plan / Evidence / Claim / Outcome / Event | 业务逻辑 |
 | `understanding/` | LLM 结构化理解：prompt、schema、校验、重试、降级 | 选工具、产结论、写用户文本 |
 | `policy/` | 确定性策略：Understanding → ExecutionPlan | 调模型、做检索 |
-| `execution/` | 按 plan 调工具、聚合证据、**短路判定** | 自行改变计划、调用回答模型 |
-| `generation/` | 回答模型 → `AnswerDraft`（结构化 claims + evidence_ids）、repair 1 次 | 写用户可见文本、选证据、决定业务结论 |
+| `execution/` | 按 plan 调工具、聚合证据、**短路判定**；内含 `generation.py`（回答模型 → `AnswerDraft`） | 自行改变计划、选证据、决定业务结论 |
+| `generation`（`execution/generation.py`） | 回答模型 → `AnswerDraft`（结构化 claims + evidence_ids）、repair 1 次 | 写用户可见文本、选证据、决定业务结论 |
 | `tools/` | 只读适配器：`catalog` / `rag`（SOP 为 rag 的受控查询，非独立工具） | 写副作用、产任意 URL/SQL |
 | `verification/` | claims×evidence 判定 | 生成文案 |
 | `render/` | 确定性文案 | 引入新事实 |
@@ -189,11 +189,17 @@ deadline 检查先于工具调用；`EXISTENCE` 模板只跑 catalog 并短路�
 
 ## 8. 生成、校验与渲染
 
-- **generation（回答模型 → `AnswerDraft`）**
+- **generation（`execution/generation.py`，回答模型 → `AnswerDraft`）**（R5a 已实现）
+  - **只在 `CONSULTATION` 模板 + 执行状态 OK + 有证据时调用模型**；`EXISTENCE` 短路、`SOP`、
+    `CLARIFY` / `DECLINE` / `HANDOFF` / `SMALLTALK`、执行未就绪、无证据 → 返回 `skipped`，**模型零调用**；
   - 只产出结构化 `claims`（`kind` + `text` + `evidence_ids`），**不写用户可见文本**；
-  - prompt 约束：不得断言未核实存在性、不得输出 URL/SQL/工具名、不得引用未提供的证据；
-  - 解析与 schema 校验；非法输出最多 **repair 1 次**；仍失败 → 交由校验层降级；
-  - 独立超时与 token 上限；不占用理解层预算。
+  - 本地校验阶段即拒绝：`kind=existence`、URL、SQL、工具名、存在性结论、以及**未在 prompt 中提供的
+    `evidence_id`**；
+  - 非法 JSON / schema 失败 / 禁止内容 / 未知 evidence_id → **repair 1 次**；仍失败返回
+    `draft=None` + `MODEL_INVALID_OUTPUT`；超时 / HTTP 错误 → `MODEL_UNAVAILABLE`；
+  - 独立超时与 token 上限：`AGENT_GENERATION_TIMEOUT_SECONDS=12`、`AGENT_GENERATION_MAX_TOKENS=1024`；
+  - 输入侧证据截断按条数（10）与字符数（2000），**不做 token 级裁剪**（已知限制）。
+  - **`skipped` 不是失败**：校验与渲染层必须按模板路径处理，不得降级。
 
 - **verification（只判定）**
   - `EXISTENCE` claim 只能绑 `CATALOG_RECORD` / `CATALOG_COVERAGE`；
@@ -202,7 +208,14 @@ deadline 检查先于工具调用；`EXISTENCE` 模板只跑 catalog 并短路�
   - **必须区分 R4 的状态语义**：`FAILED`（含 `INSUFFICIENT_COVERAGE` / `CATALOG_MISSING_SNAPSHOT`）
     **不得当作空结果**；`COVERAGE_NOT_REPORTED` **不得当作完整覆盖**；`DENIED`（`SCOPE_EMPTY` /
     `*_SCOPE_DENIED` / `*_DENIED`）**不得当作无权限即无数据**；
-  - 校验失败 → 最多 repair 1 次 → 仍失败则 `DEGRADED`，**不保存半可信答案**。
+  - **必须区分生成层结果**：`skipped` **不是失败**（模板路径，不得降级）；
+    `draft=None` + `MODEL_INVALID_OUTPUT` / `MODEL_UNAVAILABLE` 才是失败；
+  - **repair 预算归属**：生成层已用掉 1 次 repair，**校验层不得再触发第二次生成**，
+    校验失败直接 `DEGRADED`，**不保存半可信答案**；
+  - 生成层已做的本地校验（未知 `evidence_id`、`kind=existence`、URL/SQL/工具名、存在性结论）
+    **不重复实现**，但语义校验仍必须做：`EXISTENCE` claim 只绑目录证据（该路径不经生成层，
+    claim 来自固定模板）、非 `EXISTENCE` claim 的存在断言文本门禁（repair 后仍可能漏）、
+    证据子集、`source_version`、可见性、trust、approved sources、字段级。
 - **render（只渲染）**
   - ANSWER 只拼接已验证 claims；引用标记 `[S#]` 由 renderer 生成；
   - **引用上限**（参考 FastGPT）：每条回答最多 N 条引用（默认 5），超出按相关性截断并记录被截断数；
