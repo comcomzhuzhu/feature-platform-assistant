@@ -117,11 +117,14 @@ handoff / handoff_reason
 - **一次调用产出全部字段**，不做多轮、不做工具循环。
 - `history` 只用于指代消解（最近若干轮），**不进入检索 query**。
 - `resolved_query` 直接作为检索 query（+ `feature_ref` 前缀）；原 `question` 保留供审计与渲染。
-- 失败处理：
-  - 网络/超时/5xx → **重试 1 次**；
-  - JSON 非法 / schema 失败 / 禁止项命中 → **不重试**；
-  - 仍失败 → `DEGRADED(UNDERSTANDING_UNAVAILABLE)`，**不落半可信答案**。
-- 独立超时与 token 上限；不占用回答模型预算。
+- 失败处理（R2 已实现，设计随之收敛）：
+  - 网络 / 超时 / 5xx → **重试 1 次**；
+  - **4xx（含 429）、JSON 非法、schema 失败、禁止项命中 → 不重试**；
+  - 仍失败 → `DEGRADED(UNDERSTANDING_UNAVAILABLE)`，`understanding=None`，**不落半可信答案**、不抛未捕获异常。
+  - **已知限制**：限流（429）当前无退避，限流场景未实测。
+- **JSON 输出方式待定**：当前 prompt 只声明 JSON 输出，**未启用供应商 JSON mode / structured outputs**；
+  是否启用需单独裁定（约束解码可能阻断拒答路径，见附录 B）。
+- 独立超时与 token 上限（复用 `AGENT_UNDERSTAND_TIMEOUT_SECONDS` / `AGENT_UNDERSTAND_MAX_TOKENS`）；不占用回答模型预算。
 
 ## 6. 策略层
 
@@ -132,17 +135,27 @@ handoff / handoff_reason
   范围为空即 fail-closed，不得放宽为全量。
 - **风险分层**：`existence` / 权限 / 目录覆盖 = high；口径类 = medium；寒暄/不支持 = low。
 - **aspects 白名单过滤**在策略层完成，并记录 `filtered_aspects`（可解释、可评测）。
-- **澄清**：缺主体、多名称、存在性+属性混合 → `CLARIFY`，问题只能取服务端固定集合。
+- **澄清**：缺主体、多名称、存在性+属性混合、指代不明 → `CLARIFY`；问题只能取服务端固定集合（契约 `ClarificationQuestion`：`MISSING_SUBJECT` / `MULTIPLE_NAMES` / `MIXED_ASPECTS` / `AMBIGUOUS_REFERENCE`），**不得使用模型自由文本**。
 - **拒绝与域外专用通道**（参考 Rasa Fallback / CLINC150 OOS）：`unsupported` 与 `out_of_scope`
   是**域外专用通道**，不进入任何业务 workflow，直接固定拒答文案；**不得**降级成 `knowledge_qa`。
+  契约 `DenyReason` 取值：`OUT_OF_SCOPE` / `UNSUPPORTED` / `BUSINESS_QUERY_DISABLED` /
+  `PERMISSION_DENIED` / `SCOPE_EMPTY`。
 - **是否进入 AI 的前置门控**（参考 Chatwoot Audience/Schedule）：除权限与范围外，
-  策略层可按人群/时段/渠道判定「本次不进入 AI」，直接转人工或固定提示。
-- **人工接管是一等决策**：显式请求、连续澄清失败 ≥2、高风险且目录与 RAG 均不可用 → `HANDOFF`。
+  策略层可按人群/时段/渠道判定「本次不进入 AI」，直接转人工或固定提示
+  （对应 `HandoffReason.PRECONDITION_BLOCKED`）。
+- **人工接管是一等决策**（契约 `HandoffReason` 四值）：显式请求 `EXPLICIT_REQUEST`、
+  连续澄清失败 ≥2 `CLARIFICATION_FAILED`、高风险且目录与 RAG 均不可用 `HIGH_RISK_UNAVAILABLE`、
+  前置门控拦截 `PRECONDITION_BLOCKED`。
 - **计划模板**（模型不参与）：
   - `EXISTENCE` → `[catalog]`，命中即**短路**（不过 RAG、不过模型、禁修复）；
   - `CONSULTATION` → `[rag]`（可选前置 `catalog` 取权威状态）;
   - `SOP` → `[rag(source_type=SOP, query=模板词)]`（见 §7，SOP 走 RAG 召回）;
   - `CLARIFY` / `DECLINE` / `HANDOFF` / `SMALLTALK` → 无步骤。
+  - **契约层已封闭的组合约束（策略层不得绕过）**：`EXISTENCE` 必须且只能一个 `catalog` 步骤且
+    `risk_tier=high`；`CONSULTATION` 只允许 `[rag]` 或 `[catalog, rag]`；`SOP` 必须且只能一个 `rag`
+    步骤且其 `source_types` 恰为 `[SOP]`；`clarification_question` 只允许且必须出现在 `CLARIFY`；
+    `deny_reason` 只允许且必须出现在 `DECLINE`；`handoff` 标记必须与 `HANDOFF` 模板一致；
+    `aspects` 与 `filtered_aspects` 各自不重复且互不重叠。
 
 ## 7. 执行层与工具
 
