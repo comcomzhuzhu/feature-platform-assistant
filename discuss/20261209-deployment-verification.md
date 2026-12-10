@@ -54,6 +54,15 @@ VERSION claim 不得剩任何字符。两条都是**版本 claim 多写了内容
 引用正确性：观测到的引用均为 `RAG_CHUNK` 指向预期表/特征；但验证脚本未计算
 `citation_legal/citation_correct`，**引用正确性未形式化验证**。
 
+### 2026-12-10 复跑（新代码 `29c6a2d` + `737681c`）
+
+- OFF/ON 均 10 条 ANSWER，**0 DEGRADED、0 存在性违规**；
+- G003/G005/G007/G008 的降级已消失；G008“怎么算”由计算类定义措辞补丁修复；
+- 8 条 answer/claims 文本差异（G001–G005、G007–G009），G006/G010 完全一致；
+- `same_citations=9/10`，仅 G004 引用源变化；引用正确性仍待人工判定；
+- 结论：outcome 回归已清零，但 8 条文本差异和 G004 引用变化未逐条判定，
+  **T1 仍未最终闭环**；S1 仍为 `false`。
+
 ## 3. T2 HANDOFF 真实链路（未验证）
 
 - eval 入口触发“请帮我转人工”：`outcome_type=HANDOFF`，

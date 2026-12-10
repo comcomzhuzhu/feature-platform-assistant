@@ -1048,8 +1048,10 @@ pass^k 口径：固定评测集重复 k=3 次，要求 3 次均满足判定；�
 
 1. 卡 E T3/T1：真实飞书/Web 入口 answer/citations/claims 逐字段一致；HANDOFF 投递、outbox 恢复、人工接手。
    2026-12-09 部署环境 10 条金标 off/on 对比：ON 有 3 条 ANSWER→DEGRADED
-   （G003 `BUSINESS_QUERY_DISABLED`；G005/G007 `VERSION_TEXT_MISMATCH`），T1 未闭环；
-   HANDOFF outbox 因 `AGENT_HANDOFF_ENABLED=false` 未验证。
+   （G003 `BUSINESS_QUERY_DISABLED`；G005/G007 `VERSION_TEXT_MISMATCH`）；
+   2026-12-10 复跑（`29c6a2d` + `737681c`）：off/on 均 10 ANSWER，0 DEGRADED、
+   0 存在性违规；8 条 answer/claims 文本差异 + G004 引用源变化，待人工判定，
+   T1 未最终闭环；HANDOFF outbox 因 `AGENT_HANDOFF_ENABLED=false` 未验证。
 2. 卡 E T4②：配置级「目录不可用」已接线（任务卡 G T1）；运行时目录硬失败按裁定 A 另评估，未闭环。
 3. 任务卡 F/G T2：error_code 残余已补（G）；2026-12-09 部署后窗口（排除 eval）生产 run 为 0，
    失败层 UNKNOWN 占比未复算。
