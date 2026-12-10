@@ -76,7 +76,7 @@ aspects            枚举多选：definition / unit / source / version / lookup 
 feature_mentions[] {text, resolved_name, source ∈ {current, history}}   # 可多个
 resolved_query     str   # 仅用于检索；不得覆盖原始 question 与输入快照
 sop_scenario       枚举或 null：register_feature / change_definition / request_permission / …
-multi_intent       bool
+multi_intent       bool   # 当前只记录，不拆分多个计划（一次只执行一个计划）
 out_of_scope       bool
 needs_clarification bool
 clarification_reason 枚举或 null
@@ -129,10 +129,18 @@ handoff / handoff_reason
 ## 6. 策略层
 
 - 纯确定性代码，`Understanding → ExecutionPlan`。
+  R3 已实现入口：`PolicyEngine.decide(understanding, request, *, signals=None)`，
+  **不处理理解层降级**（`understanding=None` 由上游降级）。
 - **知识范围按 principal 解析**（参考飞书 aily 的「按身份/角色路由到不同技能与知识库」）：
-  策略层显式消费 `principal`（`permission_codes` / `allowed_source_types` / `scope.resource_ids` /
-  `scope.feature_domains` / `as_of`），解析出本次可用的**知识范围**并作为工具过滤输入；
-  范围为空即 fail-closed，不得放宽为全量。
+  `resolve_knowledge_scope(request.principal)` → `KnowledgeScope`
+  （`permission_codes` / `source_types` / `resource_ids` / `feature_domains` / `as_of`）；
+  范围为空即 fail-closed（`deny_reason=SCOPE_EMPTY`），不得放宽为全量。
+  **`as_of` 只在 scope 中携带，实际工具过滤由执行层（R4）落地。**
+- **运行时信号 `PolicySignals` 默认 fail-safe**：`catalog_available=False`、
+  `retrieval_available=False`、`clarification_failures=0`、`precondition_blocked=False`。
+  因此**高风险问题在默认信号下会直接 `HANDOFF(HIGH_RISK_UNAVAILABLE)`**——
+  **R6 必须注入真实可用性**，否则存在性问题永远转人工。
+- **显式转人工**按问题中的固定短语确定性识别（`转人工` / `人工客服` / `human agent` 等），与旧行为一致。
 - **风险分层**：`existence` / 权限 / 目录覆盖 = high；口径类 = medium；寒暄/不支持 = low。
 - **aspects 白名单过滤**在策略层完成，并记录 `filtered_aspects`（可解释、可评测）。
 - **澄清**：缺主体、多名称、存在性+属性混合、指代不明 → `CLARIFY`；问题只能取服务端固定集合（契约 `ClarificationQuestion`：`MISSING_SUBJECT` / `MULTIPLE_NAMES` / `MIXED_ASPECTS` / `AMBIGUOUS_REFERENCE`），**不得使用模型自由文本**。
@@ -162,7 +170,7 @@ handoff / handoff_reason
 | 工具 | 用途 | 关键语义 |
 | --- | --- | --- |
 | `catalog` | 权威目录 | 返回 `CATALOG_RECORD` / `CATALOG_COVERAGE`；必须带**快照版本**与 coverage 完整性；`not_found` 与 `insufficient_coverage` 严格区分；权限/范围过滤**前置** |
-| `rag` | 证据检索（口径 + SOP） | coverage 三态（COMPLETE / INCOMPLETE / NOT_REPORTED）；**空结果不等于不存在**；401/403/超时 ≠ 空结果；目录证据不混入 RAG 候选聚合；检索内部采用**混合检索 + RRF + rerank**（参考 FastGPT），并对 `source_type` 做白名单限定 |
+| `rag` | 证据检索（口径 + SOP） | coverage 三态（COMPLETE / INCOMPLETE / NOT_REPORTED）；**空结果不等于不存在**；401/403/超时 ≠ 空结果；目录证据不混入 RAG 候选聚合；检索内部采用**混合检索 + RRF + rerank**（参考 FastGPT）；**来源由计划限定**：咨询只检索 `FEISHU_DOC` / `TICKET` / `CODE` / `SQL` / `MANUAL`（契约上限 5），**SOP 只经 SOP 模板以 `[SOP]` 召回、不在咨询中混入**；执行层不得自行增删 `source_types` |
 | `sop`（**不是独立检索系统**） | 流程/权限 | **SOP 同样从 RAG 召回**：由 `sop_scenario` 生成模板查询词（如「注册特征SOP」）去召回 SOP 文档（如「注册特征sop手册」），并限定 `source_type=SOP`；无命中时明确「暂无流程记录」而非泛答。**集合名与文档先用占位字符串**（如 `kb_sop_chunks_placeholder` / `sop:register_feature:placeholder`），真实 KB 接入后替换 |
 
 **approved sources（参考 Zendesk）**：只有被允许的 `source_type` 与来源可作为回答证据；
