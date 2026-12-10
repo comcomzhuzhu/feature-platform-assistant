@@ -17,7 +17,7 @@ from feature_assistant.schemas.agent_runtime import (
     RequestScope,
 )
 from ai_service.catalog import CatalogCoverage, CatalogRecord, CatalogResult
-from ai_service.contracts.claims import render_outcome
+from ai_service.contracts.claims import CATALOG_UNAVAILABLE_TEXT, render_outcome
 from ai_service.runtime.driver import AgentDriver
 from ai_service.runtime.tools import (
     QueryFeatureAdapter,
@@ -345,7 +345,7 @@ async def test_existence_catalog_error_degrades_without_rag_or_model() -> None:
     assert draft.seen_evidence == []
 
 
-async def test_existence_disabled_catalog_hands_off_without_rag_or_model() -> None:
+async def test_existence_disabled_catalog_degrades_without_rag_or_model() -> None:
     draft = _Draft()
     knowledge = _CountingKnowledge()
 
@@ -353,9 +353,9 @@ async def test_existence_disabled_catalog_hands_off_without_rag_or_model() -> No
         _existence_request(), _Sink()
     )
 
-    assert outcome.outcome_type is ReplyType.HANDOFF
-    assert outcome.handoff_reason == "高风险问题在特征目录不可用时转人工。"
-    assert outcome.diagnostics["reason_code"] == "POLICY_HANDOFF"
+    assert outcome.outcome_type is ReplyType.DEGRADED
+    assert outcome.diagnostics["error_code"] == "CATALOG_UNAVAILABLE"
+    assert render_outcome(outcome).text == CATALOG_UNAVAILABLE_TEXT
     assert knowledge.calls == 0
     assert draft.seen_evidence == []
 

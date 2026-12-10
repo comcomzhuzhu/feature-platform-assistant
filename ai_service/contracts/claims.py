@@ -43,12 +43,23 @@ DEGRADED_TEXT = (
     "当前资料未能核实这个问题。请补充特征名、所属业务域或相关文档链接，"
     "我再帮你查证；也可以转人工进一步确认。"
 )
+CATALOG_UNAVAILABLE_TEXT = (
+    "权威特征目录暂不可用，无法核验该特征是否存在；"
+    "请稍后重试，或联系值班同学确认。"
+)
+DISCOVERY_CLOSING = (
+    "以上为可能相关的特征，不代表权威目录存在性结论；"
+    "如需确认请提供完整字段名或转人工。"
+)
 DECLINE_TEXT = "抱歉，这个问题超出当前能力范围，暂时无法处理。"
 HANDOFF_TEXT = "这个问题需要人工进一步确认，建议转人工跟进。我会把上下文一并带上。"
 
 # 只允许服务端预定义的固定收尾文案；模型生成的 closing 一律忽略。
 _SERVER_CLOSINGS = frozenset(
-    {"你好！我是特征平台助手，可以回答特征口径、接入用法与平台文档相关问题。"}
+    {
+        "你好！我是特征平台助手，可以回答特征口径、接入用法与平台文档相关问题。",
+        DISCOVERY_CLOSING,
+    }
 )
 
 _CITATION_MARKER = re.compile(r"\[S\d+\]", re.IGNORECASE)
@@ -1141,11 +1152,14 @@ def render_outcome(outcome: AgentOutcome) -> RenderedAnswer:
         text = _sanitize_text(question)
         return RenderedAnswer(text=text or "请补充更具体的信息。")
     if outcome.outcome_type is ReplyType.DEGRADED:
-        if outcome.diagnostics.get("reason_code") == "CATALOG_NOT_FOUND":
+        reason_code = outcome.diagnostics.get("reason_code")
+        if reason_code == "CATALOG_NOT_FOUND":
             # 合法否定只从有界候选摘要重建固定提醒，不使用自由 message。
             return RenderedAnswer(
                 text=render_not_found_reminder(outcome.diagnostics.get("similar"))
             )
+        if reason_code == "CATALOG_UNAVAILABLE":
+            return RenderedAnswer(text=CATALOG_UNAVAILABLE_TEXT)
         return RenderedAnswer(text=DEGRADED_TEXT)
     if outcome.outcome_type is ReplyType.DECLINE:
         return RenderedAnswer(text=DECLINE_TEXT)

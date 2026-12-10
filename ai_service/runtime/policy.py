@@ -243,6 +243,7 @@ class PolicyEngine:
             risk,
             catalog_available=catalog_available,
             clarification_failures=clarification_failures,
+            existence_intent=Aspect.EXISTENCE in aspects,
         )
         return PolicyDecision(
             workflow_id=workflow,
@@ -289,6 +290,7 @@ class PolicyEngine:
             risk,
             catalog_available=catalog_available,
             clarification_failures=clarification_failures,
+            existence_intent=Aspect.EXISTENCE in aspects,
         )
         return PolicyDecision(
             workflow_id=workflow,
@@ -423,11 +425,14 @@ def _handoff_reason(
     *,
     catalog_available: bool,
     clarification_failures: int,
+    existence_intent: bool = False,
 ) -> str | None:
     lowered = question.lower()
     if any(hint in lowered for hint in _EXPLICIT_HANDOFF_HINTS):
         return HANDOFF_EXPLICIT
-    if risk is RiskTier.HIGH and not catalog_available:
+    # 存在性问法不再因目录不可用直接转人工：具体字段名由执行层给出
+    # “目录不可用”固定提示；模糊问法转相似特征发现（不代表存在性结论）。
+    if risk is RiskTier.HIGH and not catalog_available and not existence_intent:
         return HANDOFF_UNAVAILABLE
     if clarification_failures >= 2:
         return HANDOFF_CLARIFY_FAILED

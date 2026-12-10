@@ -1060,6 +1060,8 @@ pass^k 口径：固定评测集重复 k=3 次，要求 3 次均满足判定；�
    可解释、citations 10/10 一致、0 存在性违规，**T1 闭环**；
    HANDOFF outbox 因 `AGENT_HANDOFF_ENABLED=false` 未验证。
 2. 卡 E T4②：配置级「目录不可用」已接线（任务卡 G T1）；运行时目录硬失败按裁定 A 另评估，未闭环。
+   2026-12-10 产品口径调整：存在性问法不再因目录不可用直接 HANDOFF——具体字段名给固定
+   “无法核验”提示，类目/描述型转相似特征发现；权限/UNSURE 等其他高风险仍 HANDOFF。
 3. 任务卡 F/G T2：error_code 残余已补（G）；2026-12-09 部署后窗口（排除 eval）生产 run 为 0，
    失败层 UNKNOWN 占比未复算。
 4. 预算：新默认值 `AGENT_RUN_BUDGET_SECONDS=24`、`RAG_RETRIEVAL_TIMEOUT_SECONDS=5`、

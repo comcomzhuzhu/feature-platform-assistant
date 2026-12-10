@@ -52,6 +52,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261210-existence-hybrid-discovery.md](../discuss/20261210-existence-hybrid-discovery.md) | 存在性混合方案：具体字段名走权威目录；类目/中文泛称转“相似特征发现”（RAG 候选定义 + 固定免责声明，不代表存在性结论）；目录不可用时给固定“无法核验”提示而非一律转人工；权限/UNSURE 等高风险仍 HANDOFF；新增 `DISCOVERY_CLOSING`/`CATALOG_UNAVAILABLE_TEXT`；ruff 通过、901 passed |
 | [20261210-off-path-gating-and-budget-override.md](../discuss/20261210-off-path-gating-and-budget-override.md) | 复核整改：ON 修复（VERSION 归一、数据类型补齐、`Extra data` 容错、prompt 收紧）收进 `AGENT_UNDERSTAND_ROUTING_ENABLED`，OFF 路径恢复改动前严格解析/不改写 claim/prompt；补 4 条 OFF 回归基线；`deploy.sh` 新增 `APPLY_BUDGET_DEFAULTS=true` 显式覆盖 24/5/12/3（默认不覆盖，需授权）；ruff 通过、898 passed |
 | [20261210-deployment-verification-acceptance-review.md](../discuss/20261210-deployment-verification-acceptance-review.md) | 卡 H 验收复核：独立复跑门禁（890 passed、ruff 全绿）与四项不可改哈希；确认 T3/T6 结论正确且诚实；**必须整改两项**——`model_builder.py` 的 draft 后处理无条件生效会改变现网 OFF 路径（违反卡 E 等价性不变量）且执行记录「未改生产代码」与事实矛盾；卡 F 预算重设在部署侧未生效（仍为 90/8/60/3）；T1 待 G002 复跑、T2/T3/T4 需授权或真实流量；不放量 |
 | [20261209-vendor-kb-retrieval.md](../discuss/20261209-vendor-kb-retrieval.md) | knowledge_base 检索子集 vendored 到 `deploy/knowledge_base/kb_src`（17 个文件，字节一致）；启动器/打包默认改用仓库内路径，`--kb-root` 变为可选兜底；ruff 排除 vendored 目录；BGE 模型与 Milvus 仍为外部资源 |

@@ -232,6 +232,11 @@ feature_ref、澄清、域外和存在性高危漏判；R1–R18 绕过陈述句
     绑定新增的 `CATALOG_COVERAGE` 证据，不伪造特征记录；
   - 多条记录：CLARIFY，要求补充完整名称/业务域，不任意选择，也不签发 RAG 选择 token；
   - 未启用、无名称以外的调用失败、超时、覆盖不完整、缺少快照版本：DEGRADED，不调用 RAG/模型补猜；
+    其中目录未启用/无工具时使用固定文案 `CATALOG_UNAVAILABLE`（不转人工）；
+- 混合口径（2026-12-10）：具体字段名走上述目录核验；类目/中文泛称
+  （如“有没有用户点击特征”）转**相似特征发现**——RAG 检索候选并按定义作答，
+  以固定 `DISCOVERY_CLOSING` 声明“不代表权威目录存在性结论”；
+  目录可用但中文泛称完整覆盖未命中时同样转发现，不判定“不存在”；
 - 存在性固定 outcome 走共享 claims 校验与 Session 引用落库，但禁止模型修复；
   真实模型 `_ALLOWED_KINDS` 与 prompt 仍禁止输出 `EXISTENCE`；
 - 所有 outcome（含 CLARIFY/DEGRADED/DECLINE/HANDOFF）都先过共享校验：非事实结果禁止隐藏
@@ -439,7 +444,7 @@ Authorization: Bearer <INTERNAL_SERVICE_TOKEN>
 | `RAG_RETRIEVAL_CONNECT_TIMEOUT_SECONDS` | 3 |
 | `RAG_TRUST_ENV_PROXY` | false；避免公司代理拦截内网请求 |
 | `RAG_ENV_FILE`、`RAG_MILVUS_URL`、`RAG_BGE_*` | 仅 Windows external RAG 入口使用；共享部署 env 与 Windows GPU 专用配置，详见部署手册 |
-| `AGENT_QUERY_FEATURE_ENABLED` | false；存在性问答必须启用并配置真实目录，关闭时该意图降级 |
+| `AGENT_QUERY_FEATURE_ENABLED` | false；具体字段名存在性核验必须启用并配置真实目录，关闭时固定“无法核验”提示；类目/泛称转相似特征发现 |
 | `CATALOG_BASE_URL/CATALOG_READ_TOKEN` | 启用目录时必填；快照版本由 coverage 返回 |
 | `MODEL_BASE_URL/MODEL_NAME/MODEL_API_KEY` | 必需的 OpenAI 兼容模型配置 |
 | `AI_MODEL_TIMEOUT_SECONDS` | 12；单次回答模型超时，必须小于整轮预算 |
@@ -458,7 +463,7 @@ domain/resource/source type scope；修改后需重建/重建容器使 env 生�
 2. 群聊按 `chat_id` 共享会话/历史，不按 `thread_root` 拆分；是否改线程级待产品决策；
 3. 权威目录仍是待联调的 HTTP 契约，真实平台字段、完整 coverage、稳定 snapshot_version
    与用户级 ACL 尚未验证；存在性固定生成已实现，但不能据此宣称线上目录回答已验收；
-   存在性首轮只接受唯一字段样式引用，中文名/省略指代/多名称需用户补充 `feature_ref`，尚未实现中文名到唯一 ID 的独立解析或多轮改写；
+   中文泛称/类目问法转相似特征发现，不判定存在性；中文名到唯一 ID 的独立解析或多轮改写仍待补。
 4. SOP 只有固定模板与未找到提醒，独立 SOP 集合、检索与正式内容尚未接入；
 5. `FEATURE_GAP`、`FEATURE_CHANGE` 与自动需求/开发工作流未开放；
 6. 不存在“RAG 无命中即特征不存在”的结论，也没有完整知识源登记/增量同步；

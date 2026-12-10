@@ -20,6 +20,11 @@ from feature_assistant.schemas.agent_runtime import (
     TaskIntent,
 )
 from ai_service.retrieval import RetrievalCitation
+from ai_service.contracts.claims import (
+    CATALOG_UNAVAILABLE_TEXT,
+    DISCOVERY_CLOSING,
+    render_outcome,
+)
 from ai_service.runtime.driver import (
     AgentCancelledError,
     AgentDriver,
@@ -250,6 +255,29 @@ async def test_empty_evidence_degrades_without_claiming_absence() -> None:
     assert outcome.outcome_type is ReplyType.DEGRADED
     assert outcome.diagnostics["error_code"] == "NO_EVIDENCE"
     assert "不存在" not in outcome.diagnostics["message"]
+
+
+async def test_vague_existence_uses_discovery_with_fixed_disclaimer() -> None:
+    """类目/描述型存在性问题：列候选定义 + 固定声明，不产生存在性结论。"""
+    outcome = await _driver(items=[_evidence()]).run(
+        _request("有没有用户点击特征"), RecordingSink()
+    )
+    assert outcome.outcome_type is ReplyType.ANSWER
+    assert outcome.draft is not None
+    assert all(claim.kind is not ClaimKind.EXISTENCE for claim in outcome.draft.claims)
+    assert outcome.draft.closing == DISCOVERY_CLOSING
+    rendered = render_outcome(outcome)
+    assert DISCOVERY_CLOSING in rendered.text
+
+
+async def test_concrete_existence_without_catalog_degrades_with_fixed_text() -> None:
+    """具体字段名 + 目录不可用：固定“无法核验”提示，不转人工。"""
+    outcome = await _driver(items=[_evidence()]).run(
+        _request("order_cnt_1d 存在吗？"), RecordingSink()
+    )
+    assert outcome.outcome_type is ReplyType.DEGRADED
+    assert outcome.diagnostics["error_code"] == "CATALOG_UNAVAILABLE"
+    assert render_outcome(outcome).text == CATALOG_UNAVAILABLE_TEXT
 
 
 async def test_no_structured_draft_degrades() -> None:

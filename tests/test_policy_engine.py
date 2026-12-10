@@ -175,15 +175,26 @@ def test_explicit_handoff_is_first_class_command() -> None:
     assert not decision.needs_clarification
 
 
-def test_high_risk_without_catalog_triggers_handoff_even_if_retrieval_available() -> None:
+def test_existence_without_catalog_does_not_handoff() -> None:
+    """存在性问法不再因目录不可用直接转人工，由执行层给出固定提示/发现候选。"""
     decision = PolicyEngine().decide(
         understanding=_understanding(aspects=[Aspect.EXISTENCE]),
         catalog_available=False,
         retrieval_available=True,
     )
+    assert not decision.handoff
+    assert decision.workflow_id is not None
+
+
+def test_high_risk_permission_without_catalog_still_handoffs() -> None:
+    decision = PolicyEngine().decide(
+        understanding=_understanding(
+            aspects=[Aspect.DEFINITION], scenario=SopScenario.REQUEST_PERMISSION
+        ),
+        catalog_available=False,
+    )
     assert decision.handoff
     assert decision.handoff_reason == HANDOFF_UNAVAILABLE
-    assert "目录不可用" in HANDOFF_UNAVAILABLE
 
 
 def test_high_risk_with_catalog_available_does_not_handoff_when_retrieval_missing() -> None:

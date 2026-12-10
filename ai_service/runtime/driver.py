@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -18,6 +19,7 @@ from datetime import datetime, timedelta
 from ai_service import metrics
 from ai_service.contracts.claims import (
     _CLARIFICATION_TEXTS,
+    DISCOVERY_CLOSING,
     ClaimVerificationError,
     build_existence_template,
     coverage_source_id,
@@ -94,6 +96,9 @@ _CLARIFY_MISSING_SUBJECT_EXISTENCE = (
     "代词、中文泛称或多个名称不能用于判定是否存在。"
 )
 _CLARIFY_MISSING_SUBJECT_SERVICE = "请提供具体特征名。"
+# 具体字段名（ASCII 标识符）才走权威目录存在性核验；
+# 中文短语/类目问法转“相似特征发现”，不代表存在性结论。
+_CONCRETE_FEATURE_REF = re.compile(r"^[A-Za-z_][A-Za-z0-9_.]*$")
 # 与 policy._handoff_reason 的显式转人工提示保持一致；显式命令走规则快路径。
 _EXPLICIT_ROUTING_COMMANDS = (
     "转人工",
@@ -465,6 +470,11 @@ class AgentDriver:
             outcome = self._smalltalk_outcome(request, intent)
             return await self._finalize(state, sink, outcome)
 
+        discovery = self._is_discovery_intent(intent) and not self._catalog_available()
+        if discovery:
+            # 目录不可用且无具体字段名：转“相似特征发现”，去掉存在性结论。
+            intent = self._as_discovery_intent(intent)
+
         await self._change_phase(state, sink, Phase.GATHER, "ROUTE_TO_GATHER")
         selected = request.feature_selection
         if (
@@ -519,6 +529,18 @@ class AgentDriver:
                 sink,
                 self._catalog_not_found_outcome(intent, catalog_result),
             )
+
+        if (
+            not discovery
+            and self._is_discovery_intent(intent)
+            and catalog_result is not None
+            and catalog_result.status is ToolStatus.EMPTY
+            and catalog_result.error_code is None
+            and catalog_result.diagnostics.get("not_found") is True
+        ):
+            # 中文泛称在目录完整覆盖下未命中：转相似特征发现，不判定不存在。
+            discovery = True
+            intent = self._as_discovery_intent(intent)
 
         if self._is_existence_intent(intent):
             return await self._resolve_existence(
@@ -849,6 +871,9 @@ class AgentDriver:
                     state, intent=intent, code="NO_STRUCTURED_DRAFT", retryable=False
                 ),
             )
+        if discovery:
+            # 服务端固定收尾：明确不是权威目录存在性结论。
+            draft = draft.model_copy(update={"closing": DISCOVERY_CLOSING})
         outcome = AgentOutcome(
             outcome_type=ReplyType.ANSWER,
             intent=intent,
@@ -1138,6 +1163,25 @@ class AgentDriver:
     def _is_existence_intent(intent: IntentResult) -> bool:
         return Aspect.EXISTENCE in intent.aspects
 
+    @staticmethod
+    def _is_discovery_intent(intent: IntentResult) -> bool:
+        """存在性问法但没有具体字段名：按相似特征发现回答，不下存在性结论。"""
+        if Aspect.EXISTENCE not in intent.aspects:
+            return False
+        ref = (intent.normalized_feature_ref or intent.feature_ref or "").strip()
+        return not bool(_CONCRETE_FEATURE_REF.fullmatch(ref))
+
+    @staticmethod
+    def _as_discovery_intent(intent: IntentResult) -> IntentResult:
+        """相似特征发现：按定义类回答，去掉存在性与特征名过滤。"""
+        return intent.model_copy(
+            update={
+                "aspects": [Aspect.DEFINITION],
+                "feature_ref": None,
+                "normalized_feature_ref": None,
+            }
+        )
+
     async def _resolve_existence(
         self,
         state: _RunState,
@@ -1150,8 +1194,9 @@ class AgentDriver:
             outcome = self._degraded_outcome(
                 state,
                 intent=intent,
-                code="FEATURE_CATALOG_REQUIRED",
+                code="CATALOG_UNAVAILABLE",
                 retryable=False,
+                reason_code="CATALOG_UNAVAILABLE",
             )
             return await self._finalize(state, sink, outcome)
 
@@ -1838,6 +1883,7 @@ class AgentDriver:
         intent: IntentResult | None,
         code: str,
         retryable: bool,
+        reason_code: str | None = None,
     ) -> AgentOutcome:
         intent = intent or IntentResult(
             task_intent="knowledge_qa",
@@ -1856,18 +1902,21 @@ class AgentDriver:
             state.budget.tool_calls,
             state.budget.repairs,
         )
+        diagnostics = {
+            "message": (
+                "当前资料未能核实这个问题，或部分能力暂时不可用。"
+                "请补充特征名、所属业务域或相关文档链接；也可以转人工进一步确认。"
+            ),
+            "error_code": code,
+            "retryable": retryable,
+            "budget": self._budget_digest(state),
+        }
+        if reason_code is not None:
+            diagnostics["reason_code"] = reason_code
         return AgentOutcome(
             outcome_type=ReplyType.DEGRADED,
             intent=intent,
-            diagnostics={
-                "message": (
-                    "当前资料未能核实这个问题，或部分能力暂时不可用。"
-                    "请补充特征名、所属业务域或相关文档链接；也可以转人工进一步确认。"
-                ),
-                "error_code": code,
-                "retryable": retryable,
-                "budget": self._budget_digest(state),
-            },
+            diagnostics=diagnostics,
         )
 
     async def _finalize(self, state: _RunState, sink, outcome: AgentOutcome) -> AgentOutcome:
