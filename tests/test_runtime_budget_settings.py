@@ -3,10 +3,6 @@
 from ai_service.settings import AIServiceSettings
 from feature_assistant.common.settings import Settings
 
-# 卡 C 实测：理解 shadow P95 = 1029ms。
-UNDERSTAND_P95_SECONDS = 1.029
-
-
 def test_default_budget_and_timeout_values() -> None:
     ai = AIServiceSettings()
     session = Settings()
@@ -35,26 +31,18 @@ def test_timeout_monotonic_relation() -> None:
     )
 
 
-def test_budget_covers_switch_off_and_on_scenarios() -> None:
+def test_budget_covers_understanding_generation_and_tools() -> None:
     ai = AIServiceSettings()
     budget = ai.agent_run_budget_seconds
-    off_sum = ai.rag_retrieval_timeout_seconds + ai.ai_model_timeout_seconds
-    on_full = (
-        ai.agent_understand_timeout_seconds
-        + ai.rag_retrieval_timeout_seconds
-        + ai.ai_model_timeout_seconds
-    )
-    on_p95 = (
-        UNDERSTAND_P95_SECONDS
-        + ai.rag_retrieval_timeout_seconds
-        + ai.ai_model_timeout_seconds
-    )
+    understanding = ai.agent_understand_timeout_seconds
+    generation = ai.agent_generation_timeout_seconds
+    tool = ai.rag_retrieval_timeout_seconds
 
-    assert off_sum <= budget
-    assert on_full <= budget
-    assert on_p95 <= budget
-    # 推荐口径：P95 叠加 + 20% 余量；浮点比较留 1e-9 容差。
-    assert budget + 1e-9 >= 1.2 * on_full
+    assert understanding + generation <= budget
+    full_chain = understanding + tool + generation
+    assert full_chain <= budget
+    # 推荐口径：全链路超时叠加 + 20% 余量；浮点比较留 1e-9 容差。
+    assert budget + 1e-9 >= 1.2 * full_chain
 
 
 def test_effective_lease_covers_budget_and_http_timeout() -> None:

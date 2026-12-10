@@ -58,26 +58,24 @@
 | 功能 | 当前状态 | 主要代码 |
 | --- | --- | --- |
 | 独立 FastAPI、Bearer 内部鉴权、健康检查 | 已实现 | `ai_service/app.py`、`main.py` |
-| 冻结的请求/结果/事件/证据契约 | 已实现，`CONTRACT_VERSION=2026-12-08`；双端同镜像发布 | `ai_service/contracts/agent.py` |
-| 静态 Workflow 与规则意图分类 | 已实现；非 LLM 路由 | `runtime/intent.py`、`workflows.py` |
-| Phase Driver、预算、取消、修复次数 | 已实现 | `runtime/driver.py`、`phases.py` |
-| `search_knowledge` 工具与权限/scope 策略 | 已实现 | `runtime/tools.py`、`retrieval.py` |
-| `query_feature` 目录 HTTP 适配器 | 代码已实现；真实目录后端为伪接口且默认关闭 | `catalog.py`、`runtime/tools.py` |
-| OpenAI 兼容结构化模型 | 唯一生成链路；缺少模型必需配置时拒绝启动，无 placeholder 兜底 | `runtime/model_builder.py` |
-| Claim×Evidence 校验、确定性回答渲染 | 已实现，AI-Service 与 Session 共用 | `ai_service/contracts/claims.py` |
-| 特征身份聚合、候选澄清、历史状态过滤 | 已实现；复杂真实样本继续评测 | `runtime/driver.py`、`feature_identity.py` |
-| Session HMAC 选择 token、Web/飞书选择闭环 | 已实现 | `services/feature_selection.py`、`conversation_service.py`、`channels/feishu/events.py` |
-| NDJSON 事件、durable ack、有界重试 | 已实现 | `ai_service/event_sink.py`、`routers/internal_agent.py` |
+| 冻结的请求/理解/计划/证据/claim/outcome/事件契约 | 已实现；`ai_service/contracts/` 是唯一真源 | `ai_service/contracts/` |
+| LLM 结构化理解（唯一意图来源） | 已实现；重试 1 次、失败降级 | `understanding/` |
+| 确定性策略 `Understanding → ExecutionPlan` | 已实现；scope fail-closed、模板与步骤白名单 | `policy/` |
+| 只读工具与执行层 | 已实现；catalog/rag coverage 三态、EXISTENCE 短路 | `tools/`、`execution/engine.py` |
+| 回答生成（结构化 claims） | 已实现；仅 CONSULTATION 调用，repair ≤1 | `execution/generation.py` |
+| Claim×Evidence 校验与确定性渲染 | 已实现；Session 不再二次校验/渲染 | `verification/`、`render/` |
+| 特征候选选择闭环 | Session 负责 HMAC token；AI-Service 消费已验签 `feature_selection` | `services/feature_selection.py`、`conversation_service.py`、`channels/feishu/events.py` |
+| NDJSON 事件、durable ack | 已实现；失败即终止执行 | `observability/events.py`、`routers/internal_agent.py` |
 | 租约预检与执行中取消 | 已实现；不可确认时停止执行 | `ai_service/cancellation.py` |
 | 进程内 attempt 防重 | 已实现；重启防重仍靠 Session dispatch marker | `attempt_registry.py` |
 | run_events/claims/citations/outbox 落库 | 已实现 | 迁移 `e1a2b3c4d5f6`、`services/run_service.py` |
 | 内部 run/trace 诊断 API | 已实现 | `routers/internal_agent.py`、`services/run_diagnostics.py` |
-| 进程内指标、JSON 快照与 Prometheus `/metrics` | 已实现；内部 token 鉴权；可选 Prometheus 叠加层，真实抓取未验证 | `ai_service/metrics.py`、`feature_assistant/common/metrics.py`、`docker-compose.prometheus.yml` |
-| CI 与 L1/L2/L3 评测工作流 | 已实跑通过（2026-12-08 CI 六矩阵全绿、L1 自托管 success）；L3 回放每日定时 | `.github/workflows/ci.yml`、`eval-l1.yml`、`eval-l3.yml`、`tests/test_catalog_eval.py`、`datasets/scripts/check_agent_replay.py` |
+| 有界指标 + histogram、Prometheus `/metrics` | 已实现；内部 token 鉴权；真实抓取未验证 | `observability/metrics.py`、`feature_assistant/common/metrics.py` |
+| CI 与 L1/L2/L3 评测工作流 | 保留；L3 回放已切新链路（6/6 通过） | `.github/workflows/*.yml`、`datasets/scripts/check_agent_replay.py`、`tests/test_understanding_eval.py` |
 | 失败轨迹脱敏 JSONL 导出 | 已实现只读 CLI；人工标注未规模化 | `feature_assistant/cli/export_eval_candidates.py` |
-| SOP 固定模板与未找到提醒 | 模板已实现；SOP 检索集合/正式内容未接入 | `ai_service/runtime/sop.py` |
-| 需求草拟 workflow | 已注册，但复用通用事实回答；无独立需求草稿生成器 | `runtime/driver.py`、`runtime/model_builder.py` |
-| FEATURE_GAP / FEATURE_CHANGE / 自由需求开发 | 未开放/明确禁止 | `contracts/claims.py`、`runtime/workflows.py` |
+| SOP 固定模板与未找到提醒 | 模板与 `rag + [SOP]` 受控查询已实现；真实 KB 内容未接入 | `tools/rag.py`、`render/templates.py` |
+| 需求草拟 workflow | 无独立需求草稿生成器；`feature_requirement` 走通用事实回答 | `policy/engine.py`、`execution/generation.py` |
+| FEATURE_GAP / FEATURE_CHANGE / 自由需求开发 | 未开放/明确禁止 | `contracts/claim.py`、`policy/engine.py` |
 | SSE 流式、delegation 用户 JWT、多 Agent | 未实施；仅见于早期提案 | 不要按历史提案当作当前能力 |
 
 ### 2.4 特征知识与检索
@@ -85,13 +83,13 @@
 | 功能 | 当前状态 | 位置/记录 |
 | --- | --- | --- |
 | 独立 `kb_feature_chunks_*` Milvus 集合、dense+sparse 混合召回 | 已接入；具体生产集合以 env 为准 | 外部 `knowledge_base/com/shizhuang/kb/feature_knowledge/` |
-| 名称直查、别名/规范化、feature_ref 增强 | 已实现 | 外部 KB `retrieval.py`、`feature_identity.py` |
-| `feature_key+resource_id+status` 身份与候选聚合 | 已实现 | KB `retrieval.py`、AI-Service `driver.py` |
-| source_type/domain/resource/visibility/as_of 过滤 | 已实现；非空 domain/resource 时 fail closed | `ai_service/retrieval.py`、KB `retrieval.py`、[scope 记录](../discuss/20261204-retrieval-scope-filter.md) |
-| 稳定 source_version、trust、origin、observed_at | 契约已实现；真实资料登记仍需完善 | `contracts/agent.py`、`claims.py`、[分层设计](../discuss/20261205-feature-knowledge-layered-design.md) |
+| 名称直查、别名/规范化、feature_ref 增强 | 由 LLM 理解产出 `feature_mentions`；检索侧保留名称直查 | 外部 KB `retrieval.py`、`understanding/` |
+| `feature_key+resource_id+status` 身份与候选聚合 | 由 KB 检索候选与 Session 选择闭环承担 | KB `retrieval.py`、`services/feature_selection.py` |
+| source_type/domain/resource/visibility/as_of 过滤 | 已实现；非空 domain/resource 时 fail closed | `tools/rag.py`、`tools/catalog.py`、KB `retrieval.py` |
+| 稳定 source_version、trust、origin、observed_at | 契约已实现；真实资料登记仍需完善 | `contracts/evidence.py`、`verification/verifier.py` |
 | 特征 CSV/数据集与导入脚本 | 已有联调数据；`datasets/feature_csv` 中样例含合成数据，**不能当作生产真实知识覆盖** | `datasets/`、KB `feature_knowledge/import_data.py` |
 | 知识源登记、飞书文档/工单增量同步、知识回流 | 未完成/远期 | [HANDOFF](HANDOFF.md) P0/P2 |
-| 权威存在性结论 | 已实现固定模板：唯一记录/完整空结果 + 快照；多候选澄清，失败或覆盖不足降级；真实目录待联调，RAG 不能推出“不存在” | `catalog.py`、`runtime/driver.py`、`contracts/claims.py` |
+| 权威存在性结论 | 已实现固定模板：目录记录/完整覆盖 + 快照；失败、覆盖不足、快照缺失一律降级；RAG 不能推出“不存在” | `tools/catalog.py`、`execution/engine.py`、`verification/verifier.py`、`render/` |
 
 ### 2.5 数据、部署与可观测性
 

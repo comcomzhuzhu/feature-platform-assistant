@@ -12,6 +12,12 @@ from ai_service.observability.events import (
     InMemoryEventSink,
     bound_payload,
 )
+from ai_service.observability.trace import (
+    TraceContext,
+    current_trace_context,
+    reset_trace_context,
+    set_trace_context,
+)
 
 __all__ = [
     "EventEmitter",
@@ -19,6 +25,10 @@ __all__ = [
     "EventSinkFailure",
     "HttpEventSink",
     "InMemoryEventSink",
+    "TraceContext",
     "bound_payload",
+    "current_trace_context",
     "metrics",
+    "reset_trace_context",
+    "set_trace_context",
 ]

@@ -9,7 +9,7 @@ from feature_assistant.common.settings import get_settings
 from feature_assistant.common.utils import utcnow
 from feature_assistant.infrastructure.db import SessionFactory
 from feature_assistant.models.models import Run, RunEvent
-from feature_assistant.schemas.agent_runtime import AgentEvent, AgentEventType
+from feature_assistant.schemas.agent_runtime import AgentEvent, EventType
 from feature_assistant.services.run_event_service import RunEventService
 
 _AUTH = {"Authorization": "Bearer test-internal-token"}
@@ -28,9 +28,9 @@ async def test_event_ingest_is_idempotent_and_ordered(client, ask, claim) -> Non
         run_id=claimed.run_id,
         attempt_no=claimed.attempt_no,
         client_seq=1,
-        event_type=AgentEventType.PHASE_CHANGED,
+        event_type=EventType.UNDERSTANDING_FINISHED,
         occurred_at=utcnow(),
-        payload={"to_phase": "UNDERSTAND"},
+        payload={"status": "ok"},
     )
     response = await client.post(
         "/internal/v1/agent/events",
@@ -50,7 +50,7 @@ async def test_event_ingest_is_idempotent_and_ordered(client, ask, claim) -> Non
     assert duplicate.json()["duplicate"] is True
     assert duplicate.json()["seq"] == 1
 
-    changed = event.model_copy(update={"payload": {"to_phase": "GATHER"}})
+    changed = event.model_copy(update={"payload": {"status": "degraded"}})
     conflict = await client.post(
         "/internal/v1/agent/events",
         content=changed.model_dump_json() + "\n",
@@ -132,9 +132,9 @@ def _event(claimed, *, event_id: str, client_seq: int, index: int) -> AgentEvent
         run_id=claimed.run_id,
         attempt_no=claimed.attempt_no,
         client_seq=client_seq,
-        event_type=AgentEventType.PHASE_CHANGED,
+        event_type=EventType.UNDERSTANDING_FINISHED,
         occurred_at=utcnow(),
-        payload={"to_phase": "UNDERSTAND", "index": index},
+        payload={"status": "ok", "index": index},
     )
 
 
@@ -260,8 +260,8 @@ async def test_event_payload_schema_is_validated(client, ask, claim) -> None:
         claimed, event_id="evt-bad-claim", client_seq=1, index=1
     ).model_copy(
         update={
-            "event_type": AgentEventType.CLAIM_VERIFIED,
-            "payload": {"claim_id": "c1", "result": "PASS"},
+            "event_type": EventType.VERIFICATION_FINISHED,
+            "payload": {"error_code": "X"},
         }
     )
     response = await client.post(

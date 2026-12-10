@@ -1,4 +1,4 @@
-"""契约真源、命名字段与跨服务导入边界。
+"""契约真源与跨服务导入边界。
 
 边界不能只靠字符串扫描：``import ai_service`` 的传递依赖同样必须成立。
 因此这里在子进程里真实导入全部 ``ai_service`` 模块，再检查 ``sys.modules``
@@ -10,7 +10,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-from ai_service.contracts import agent as canonical
+from ai_service.contracts import common as canonical
+from ai_service.contracts.outcome import Outcome
+from ai_service.contracts.request import Request
 from feature_assistant.schemas import agent_runtime as session_contracts
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -53,16 +55,16 @@ def _probe_ai_service_imports() -> dict[str, list[str]]:
 
 
 def test_contract_is_single_source() -> None:
-    assert session_contracts.AgentRequest is canonical.AgentRequest
-    assert session_contracts.AgentOutcome is canonical.AgentOutcome
-    assert session_contracts.EventAck is canonical.EventAck
-    assert canonical.CONTRACT_VERSION == "2026-12-08"
+    assert session_contracts.AgentRequest is Request
+    assert session_contracts.AgentOutcome is Outcome
+    assert session_contracts.ExecutionFailure.__module__ == "ai_service.contracts.response"
+    assert canonical.CONTRACT_VERSION
 
 
 def test_outcome_type_is_the_only_success_field_name() -> None:
-    assert "outcome_type" in canonical.AgentOutcome.model_fields
-    assert "reply_type" not in canonical.AgentOutcome.model_fields
-    assert "ReplyType" in dir(canonical)
+    assert "outcome_type" in Outcome.model_fields
+    assert "reply_type" not in Outcome.model_fields
+    assert "OutcomeType" in dir(session_contracts)
 
 
 def test_ai_service_imports_without_feature_assistant() -> None:
@@ -79,7 +81,7 @@ def test_ai_service_source_has_no_feature_assistant_reference() -> None:
         assert "feature_assistant" not in source, f"{path} 引用了 Session 包"
 
 
-def test_worker_does_not_import_agent_runtime() -> None:
+def test_worker_does_not_import_legacy_runtime() -> None:
     source = (ROOT / "feature_assistant/worker/run_worker.py").read_text(encoding="utf-8")
     assert "AgentDriver" not in source
     assert "feature_assistant.agent.driver" not in source
@@ -87,20 +89,27 @@ def test_worker_does_not_import_agent_runtime() -> None:
     assert "DbRunEventSink" not in source
 
 
-def test_ai_service_runtime_uses_canonical_contract() -> None:
-    source = (ROOT / "ai_service/runtime/driver.py").read_text(encoding="utf-8")
-    assert "from ai_service.contracts.agent import" in source
-    assert "from feature_assistant.agent.contracts import" not in source
-    assert "from feature_assistant.schemas.agent_runtime import" not in source
+def test_legacy_ai_service_modules_are_removed() -> None:
+    removed = [
+        "ai_service/runtime/driver.py",
+        "ai_service/runtime/intent.py",
+        "ai_service/runtime/model_builder.py",
+        "ai_service/contracts/agent.py",
+        "ai_service/contracts/claims.py",
+        "ai_service/event_sink.py",
+        "ai_service/telemetry.py",
+        "ai_service/retrieval.py",
+        "ai_service/catalog.py",
+    ]
+    for relative in removed:
+        assert not (ROOT / relative).exists(), f"旧模块仍然存在：{relative}"
 
 
-def test_session_settlement_uses_shared_claims_module() -> None:
-    from ai_service.contracts import claims as shared_claims
-    from feature_assistant.services import run_service
-
-    assert run_service.verify_outcome is shared_claims.verify_outcome
-    assert run_service.render_outcome is shared_claims.render_outcome
+def test_session_settlement_does_not_reverify_or_render() -> None:
     source = (ROOT / "feature_assistant/services/run_service.py").read_text(
         encoding="utf-8"
     )
+    assert "verify_outcome" not in source
+    assert "render_outcome" not in source
     assert "ai_service.runtime" not in source
+    assert "from ai_service.contracts.response import" in source

@@ -1,8 +1,8 @@
-"""ai-service 目标态契约（唯一真源）。
+"""ai-service 契约（唯一真源）。
 
 按 ``docs/agent-runtime-selection.md`` §4 冻结 Request / Understanding /
-ExecutionPlan / Evidence / Claim / Outcome / Event。所有模块自包含，不依赖
-旧 ``agent.py`` / ``claims.py``；旧契约仅服务当前链路，在 R7 收口时删除。
+ExecutionPlan / Evidence / Claim / Outcome / Event / Response；Session 只重导出，
+不得复制定义。
 """
 
 from ai_service.contracts.claim import AnswerDraft, Claim, ClaimKind
@@ -38,6 +38,11 @@ from ai_service.contracts.request import (
     PrincipalScope,
     Request,
 )
+from ai_service.contracts.response import (
+    AgentExecuteResponse,
+    AgentFailure,
+    Citation,
+)
 from ai_service.contracts.understanding import (
     Aspect,
     ClarificationReason,
@@ -50,10 +55,13 @@ from ai_service.contracts.understanding import (
 
 __all__ = [
     "CONTRACT_VERSION",
+    "AgentExecuteResponse",
+    "AgentFailure",
     "AnswerDraft",
     "Aspect",
     "CatalogStep",
     "CatalogStepInput",
+    "Citation",
     "Claim",
     "ClaimKind",
     "ClarificationQuestion",

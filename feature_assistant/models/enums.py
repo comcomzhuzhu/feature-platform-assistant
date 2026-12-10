@@ -131,5 +131,7 @@ class KnowledgeSourceType(StrEnum):
     CODE = "CODE"
     SQL = "SQL"
     MANUAL = "MANUAL"
+    # 流程/权限类知识（SOP）；字符串列无需数据库迁移。
+    SOP = "SOP"
     # 权威特征平台只读接口；字符串列无需数据库迁移。
     PLATFORM_API = "PLATFORM_API"

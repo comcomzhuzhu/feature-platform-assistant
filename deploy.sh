@@ -63,8 +63,6 @@ add_default() {
 }
 sync_env_defaults() {
     local added=0
-    add_default AGENT_UNDERSTAND_SHADOW_ENABLED false
-    add_default AGENT_UNDERSTAND_ROUTING_ENABLED false
     add_default AGENT_UNDERSTAND_TIMEOUT_SECONDS 3
     add_default AGENT_UNDERSTAND_MAX_TOKENS 512
     add_default AGENT_RUN_BUDGET_SECONDS 24
@@ -123,7 +121,6 @@ MODEL_API_KEY="$(env_value MODEL_API_KEY)"
 MODEL_BASE_URL="$(env_value MODEL_BASE_URL)"
 MODEL_NAME="$(env_value MODEL_NAME)"
 AGENT_SEARCH_KNOWLEDGE_ENABLED="$(env_value AGENT_SEARCH_KNOWLEDGE_ENABLED)"
-AGENT_UNDERSTAND_ROUTING_ENABLED="$(env_value AGENT_UNDERSTAND_ROUTING_ENABLED)"
 RAG_MODE="${RAG_MODE:-$(env_value RAG_MODE)}"
 RAG_MODE="${RAG_MODE:-external}"
 RAG_BASE_URL="$(env_value RAG_BASE_URL)"
@@ -184,7 +181,7 @@ if [ "$RAG_MODE" = "builtin" ]; then
 fi
 
 EXPECTED=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' feature_assistant/__init__.py)
-echo "[deploy] 包内版本：${EXPECTED:-unknown}；RAG_MODE=${RAG_MODE}；RAG 开关：${AGENT_SEARCH_KNOWLEDGE_ENABLED:-false}；理解路由开关：${AGENT_UNDERSTAND_ROUTING_ENABLED:-false}；生成链路：openai_compatible"
+echo "[deploy] 包内版本：${EXPECTED:-unknown}；RAG_MODE=${RAG_MODE}；RAG 开关：${AGENT_SEARCH_KNOWLEDGE_ENABLED:-false}；链路：LLM 理解 → 策略 → 执行 → 生成 → 校验 → 渲染"
 
 if [ "${1:-}" != "--skip-build" ]; then
     echo "[deploy] 构建镜像 ..."

@@ -1,6 +1,6 @@
 # 文档索引（CODE GUIDE）
 
-> 更新时间：2026-12-08
+> 更新时间：2026-12-10
 > 本文件只做索引，不记录功能细节。规范见 [AGENTS.md](../AGENTS.md)。
 > `docs/` 只放与当前真实代码对应的文档；历史变更与调研放 `discuss/`，只追加不改写。
 
@@ -11,11 +11,11 @@
 | [README.md](../README.md) | 现行 | 项目定位、当前状态、文档地图、快速开始、接口 |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 现行 | 系统架构与模块手册：端到端消息时序、评测入口、Session/渠道/Worker/AI-Service 模块职责、数据写入顺序、失败恢复与排障入口 |
 | [FEATURES.md](FEATURES.md) | 现行 | 功能地图：渠道/会话/AI-Service/RAG/部署的功能状态、代码入口、历史设计与限制；含本会话工作清单 |
-| [AI_SERVICE.md](AI_SERVICE.md) | 现行 | AI-Service 当前态设计：服务边界、execute/health/metrics、AgentRequest/Outcome、Phase Driver、工具、RAG/目录、模型/claims、事件诊断、配置与限制 |
+| [AI_SERVICE.md](AI_SERVICE.md) | 现行 | AI-Service 当前态设计：服务边界、execute/health/metrics、新契约、LLM 理解、确定性策略、工具与执行、生成/校验/渲染、薄 runtime、事件与指标、配置、评测资产与限制 |
 | [DESIGN.md](DESIGN.md) | 现行 | 总体设计 v3：分阶段范围、整体架构、飞书交互协议、功能流程、数据表、状态机、可观测规范（§13）、评测规范（§14）、参考实现、路线 |
 | [HANDOFF.md](HANDOFF.md) | 现行 | 交接：已定结论、待办、后续替换点、已知坑、关键文件索引 |
 | [PACKAGING.md](PACKAGING.md) | 现行 | 打包流程：前置检查、`build_deploy_zip.py` 用法、包内容/排除项、SHA256 与关键文件自检、部署覆盖与回滚、PG uid 70 / 端口绑定约束 |
-| [agent-runtime-selection.md](agent-runtime-selection.md) | **目标态设计（待实施）** | ai-service 架构唯一设计文档：设计目标与硬约束、架构总览、模块与职责、契约（Understanding / ExecutionPlan / Evidence / Claim / Outcome）、理解层（LLM 唯一意图来源）、策略层（principal→知识范围、风险分层、aspects 过滤、域外专用通道、前置门控、handoff、计划模板）、工具（catalog / rag / **SOP 走 RAG 受控查询 + 占位**、approved sources）、校验与渲染（含引用上限）、薄 runtime、可观测与评测、与当前实现差异、风险、验收；附录 A 选型判据、附录 B 业界对照与来源 |
+| [agent-runtime-selection.md](agent-runtime-selection.md) | **已实施（R1–R7）** | ai-service 架构唯一设计文档：设计目标与硬约束、架构总览、模块与职责、契约（Understanding / ExecutionPlan / Evidence / Claim / Outcome）、理解层（LLM 唯一意图来源）、策略层（principal→知识范围、风险分层、aspects 过滤、域外专用通道、前置门控、handoff、计划模板）、工具（catalog / rag / **SOP 走 RAG 受控查询 + 占位**、approved sources）、校验与渲染（含引用上限）、薄 runtime、可观测与评测、与当前实现差异、风险、验收；附录 A 选型判据、附录 B 业界对照与来源 |
 | [EVAL_SYSTEM.md](EVAL_SYSTEM.md) | 设计待开发 | 接口驱动评测：内部评测端点（免工单绑定、抑制出站）、粘性多消息与历史继承、金标生成脚本、Recall@5/引用正确率/无依据率/P95、一键评测与阈值门禁 |
 | [OBSERVABILITY_FRONTEND.md](OBSERVABILITY_FRONTEND.md) | 设计待开发 | 前端两页：用户会话页与可观测流水线页（11 节点、状态与原因码）、pipeline 视图接口与指标统计 |
 | [MODEL_HARDENING.md](MODEL_HARDENING.md) | 设计待开发 | 同供应商模型 fallback、字符估算上下文预算、字段级 claim 检查与单位别名表 |
@@ -52,6 +52,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261210-r7-cleanup.md](../discuss/20261210-r7-cleanup.md) | R7 收口：删除旧 `runtime/*`、`contracts/{agent,claims}`、`event_sink/metrics/telemetry/retrieval/catalog`、`feature_identity` 与 shadow/routing 开关；Session 契约切到 `ai_service/contracts`（新增 `contracts/response.py`），结算改为持久化 AI-Service 渲染结果；评测资产改为 LLM 理解（A2 71 条 / A2' 286 条）、新增 `eval_existence_gate.py`（误杀 0/70）、L3 回放新链路 6/6；同步 docs、`.env*`、打包清单；全量门禁见提交记录 |
 | [20261210-r6-runtime-observability-app.md](../discuss/20261210-r6-runtime-observability-app.md) | R6 装配：新增目标态 `runtime/agent_runtime.py` 薄状态机（理解 1 次 + 生成 1 次、工具预算、四处租约检查点、六段事件、真实 PolicySignals）、`observability/`（NDJSON durable ack + 有界指标/histogram）、新 `app.py`（Bearer、attempt 防重、租约预检、身份四元组、结构化响应）；`EventType` 增加 `RENDER_FINISHED`；旧 app 临时移到 `tests/support/legacy_app.py` 保旧测试绿；19 条新增测试、全量 1087 passed |
 | [20261210-r5-verification-render.md](../discuss/20261210-r5-verification-render.md) | R5 校验与渲染：新增 `verification/`（EXISTENCE 只绑目录证据、存在断言门禁、证据子集/版本/可见性/trust/approved sources、R4 状态语义、校验失败直接 DEGRADED）与 `render/`（ANSWER 只拼接已验证 claims、引用上限 5、存在性/SOP/固定错误码模板、skipped 路径不降级）；50 条单测通过、ruff 通过；未接线 |
 | [20261210-r5a-generation.md](../discuss/20261210-r5a-generation.md) | R5a 生成层：新增 `execution/generation.py`，ExecutionResult + Request → 结构化 AnswerDraft；EXISTENCE 短路/SOP/非生成模板/非 OK 执行/无证据均不调模型；只允许引用 prompt 提供的 evidence_id，禁止 existence/URL/SQL/工具名；非法输出 repair 1 次；新增 `AGENT_GENERATION_TIMEOUT_SECONDS`/`AGENT_GENERATION_MAX_TOKENS`；19 条单测通过、ruff 通过；未接线 |

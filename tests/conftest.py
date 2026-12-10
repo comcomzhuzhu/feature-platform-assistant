@@ -49,10 +49,9 @@ from feature_assistant.infrastructure.db import SessionFactory, engine  # noqa: 
 from feature_assistant.models import Base  # noqa: E402
 from feature_assistant.models.models import Run  # noqa: E402
 from feature_assistant.schemas.agent_runtime import (  # noqa: E402
-    ExecutionFailure,
-    IntentResult,
-    ReplyType,
     AgentOutcome,
+    ExecutionFailure,
+    OutcomeType,
 )
 from feature_assistant.services.run_service import ClaimedRun, RunService  # noqa: E402
 from feature_assistant.worker.run_worker import RunWorker  # noqa: E402
@@ -229,12 +228,10 @@ async def finish() -> Callable[..., Awaitable[None]]:
                 attempt_no=run.attempt_no,
                 lease_token=run.lease_token or "",
                 outcome=AgentOutcome(
-                    outcome_type=ReplyType.DEGRADED,
-                    intent=IntentResult(
-                        task_intent="knowledge_qa", confidence=0.0, provenance="rule"
-                    ),
+                    outcome_type=OutcomeType.DEGRADED,
                     diagnostics={"message": getattr(reply, "answer", str(reply))},
                 ),
+                answer_text=getattr(reply, "answer", str(reply)),
             )
 
     return _finish

@@ -22,9 +22,7 @@ class AIServiceSettings(BaseSettings):
 
     # Agent Runtime 预算与工具开关（与 Session 侧 .env 同名变量共享）。
     agent_run_budget_seconds: float = 24.0
-    agent_max_model_calls: int = 2
     agent_max_tool_calls: int = 4
-    agent_max_repairs: int = 1
     agent_search_knowledge_enabled: bool = False
 
     # 特征知识 RAG：默认无地址且工具关闭，不发起网络请求。
@@ -64,10 +62,7 @@ class AIServiceSettings(BaseSettings):
     ai_model_json_mode_enabled: bool = False
     ai_model_trust_env_proxy: bool = False
 
-    # LLM 理解 shadow：默认关闭；只记录，不参与路由。独立超时/token，不占 Agent 预算。
-    agent_understand_shadow_enabled: bool = False
-    # LLM 理解接线：默认关闭；开启后规则快路径优先，其余走 LLM 结构化理解，失败回退规则。
-    agent_understand_routing_enabled: bool = False
+    # LLM 理解：一次调用，独立超时/token，不占回答生成预算。
     agent_understand_timeout_seconds: float = 3.0
     agent_understand_max_tokens: int = 512
 

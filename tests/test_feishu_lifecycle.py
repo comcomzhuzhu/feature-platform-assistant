@@ -20,7 +20,6 @@ from feature_assistant.common.settings import get_settings
 from feature_assistant.common.utils import utcnow
 from feature_assistant.infrastructure.db import SessionFactory
 from feature_assistant.models.models import Conversation, Message, Ticket, Turn
-from feature_assistant.services.run_service import RunService
 from feature_assistant.worker.run_worker import RunWorker
 from tests.fake_agent_service import FakeAgentServiceClient, unavailable_failure
 from tests.auth_helpers import auth_headers
@@ -551,22 +550,6 @@ async def test_single_message_card_has_no_summary_panel(
     assert await delivery.deliver_pending() == 1
     _, card = sender.cards[0]
     assert "collapsible_panel" not in json.dumps(card, ensure_ascii=False)
-
-
-async def test_load_inputs_are_numbered(client: AsyncClient, ingest, close_due) -> None:
-    asked = await ingest(
-        "第一条", external_message_id="om_numbered_1", sender_ref="ou_a"
-    )
-    await ingest(
-        "第二条", external_message_id="om_numbered_2", sender_ref="ou_a"
-    )
-    assert await close_due() == 1
-
-    async with SessionFactory() as session:
-        inputs = await RunService(session, get_settings()).load_inputs(
-            asked["turn_id"]
-        )
-    assert inputs == ["[M1] ou_a：第一条", "[M2] ou_a：第二条"]
 
 
 async def test_trace_endpoint(client: AsyncClient, ingest, close_due) -> None:

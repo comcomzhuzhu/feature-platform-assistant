@@ -20,7 +20,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from ai_service.telemetry import bound_event_payload
+from ai_service.observability.events import bound_payload
 from feature_assistant.common.errors import AppError
 from feature_assistant.common.utils import new_id, utcnow
 from feature_assistant.models.enums import RunStatus
@@ -33,44 +33,15 @@ _SEQ_CONFLICT_MAX_ATTEMPTS = 2
 
 # 固定事件类型的必需 payload 字段（值为类型标记）。
 _PAYLOAD_RULES: dict[str, dict[str, str]] = {
-    "PHASE_CHANGED": {"to_phase": "str"},
-    "TOOL_STARTED": {"tool_call_id": "str", "tool_name": "str"},
-    "TOOL_FINISHED": {"tool_call_id": "str", "status": "str"},
-    "CLAIM_VERIFIED": {
-        "claim_id": "str",
-        "result": "str",
-        "evidence_ids": "str_list",
-    },
-    "EXECUTION_FINISHED": {"outcome_type": "str"},
-    "EXECUTION_FAILED": {"error_code": "str", "retryable": "bool"},
-    "VALIDATION_FINISHED": {
-        "check_name": "str",
-        "error_code": "str",
-        "result": "str",
-        "attempt_no": "nonnegative_int",
-        "repair_index": "nonnegative_int",
-        "duration_ms": "nonnegative_int",
-        # 特征消歧澄清时上报候选数量；可选，缺失或 null 都放行。
-        "candidate_count": "optional_nonnegative_int",
-    },
-    "MODEL_CALL_FINISHED": {
-        "status": "str",
-        "duration_ms": "nonnegative_int",
-        "call_index": "nonnegative_int",
-        "repair_index": "nonnegative_int",
-        "attempt_no": "nonnegative_int",
-        "model": "str",
-        "prompt_version": "str",
-        "contract_version": "str",
-    },
-    "RAG_RETRIEVAL_FINISHED": {
-        "status": "str",
-        "duration_ms": "nonnegative_int",
-        "attempt_no": "nonnegative_int",
-        "upstream_count": "optional_nonnegative_int",
-        "returned_count": "nonnegative_int",
-        "candidates": "list",
-    },
+    "UNDERSTANDING_FINISHED": {"status": "str"},
+    "PLAN_CREATED": {"template": "str"},
+    "TOOL_STARTED": {"steps": "nonnegative_int", "template": "str"},
+    "TOOL_FINISHED": {"status": "str", "coverage": "str"},
+    "RETRIEVAL_FINISHED": {"status": "str"},
+    "MODEL_CALL_FINISHED": {"status": "str"},
+    "VERIFICATION_FINISHED": {"outcome_type": "str"},
+    "RENDER_FINISHED": {"outcome_type": "str"},
+    "RUN_SETTLED": {"state": "str"},
 }
 
 
@@ -214,7 +185,7 @@ class RunEventService:
     ):
         from feature_assistant.schemas.agent_runtime import EventAck
 
-        payload = bound_event_payload(payload or {})
+        payload = bound_payload(payload or {})
         existing = await self._session.get(RunEvent, event_id)
         if existing is not None:
             return self._duplicate_or_conflict(

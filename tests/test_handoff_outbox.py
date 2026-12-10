@@ -4,22 +4,14 @@ from datetime import timedelta
 
 from sqlalchemy import select, update
 
-from feature_assistant.schemas.agent_runtime import AgentOutcome, IntentResult, ReplyType
+from ai_service.contracts.plan import HandoffReason
+from feature_assistant.schemas.agent_runtime import AgentOutcome, OutcomeType
 from feature_assistant.common.settings import get_settings
 from feature_assistant.common.utils import utcnow
 from feature_assistant.infrastructure.db import SessionFactory
 from feature_assistant.models.models import Conversation, HandoffOutbox, Ticket
 from feature_assistant.services.handoff_outbox_service import HandoffOutboxService
 from feature_assistant.services.run_service import RunService
-
-
-def _intent() -> IntentResult:
-    return IntentResult(
-        task_intent="feature_consultation",
-        feature_route="existing",
-        confidence=0.8,
-        provenance="rule",
-    )
 
 
 async def _pending_handoff(ask, *, settings):
@@ -33,11 +25,11 @@ async def _pending_handoff(ask, *, settings):
             attempt_no=claimed.attempt_no,
             lease_token=claimed.lease_token or "",
             outcome=AgentOutcome(
-                outcome_type=ReplyType.HANDOFF,
-                intent=_intent(),
-                handoff_reason="需要人工确认口径",
+                outcome_type=OutcomeType.HANDOFF,
+                handoff_reason=HandoffReason.EXPLICIT_REQUEST,
                 diagnostics={"message": "建议转人工跟进。"},
             ),
+            answer_text="建议转人工跟进。",
         )
     return claimed
 
@@ -119,11 +111,11 @@ async def test_handoff_outbox_creates_ticket_once(client, ask) -> None:
             attempt_no=claimed.attempt_no,
             lease_token=claimed.lease_token or "",
             outcome=AgentOutcome(
-                outcome_type=ReplyType.HANDOFF,
-                intent=_intent(),
-                handoff_reason="需要人工确认口径",
+                outcome_type=OutcomeType.HANDOFF,
+                handoff_reason=HandoffReason.EXPLICIT_REQUEST,
                 diagnostics={"message": "建议转人工跟进。"},
             ),
+            answer_text="建议转人工跟进。",
         )
     assert result.handoff_effect_id
 

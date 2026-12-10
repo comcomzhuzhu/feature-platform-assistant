@@ -33,8 +33,6 @@ add_default() {
 }
 sync_env_defaults() {
     local added=0
-    add_default AGENT_UNDERSTAND_SHADOW_ENABLED false
-    add_default AGENT_UNDERSTAND_ROUTING_ENABLED false
     add_default AGENT_UNDERSTAND_TIMEOUT_SECONDS 3
     add_default AGENT_UNDERSTAND_MAX_TOKENS 512
     add_default AGENT_RUN_BUDGET_SECONDS 24
@@ -61,7 +59,6 @@ warn_budget_diff AI_MODEL_TIMEOUT_SECONDS 12
 
 POSTGRES_PASSWORD="$(env_value POSTGRES_PASSWORD)"
 INTERNAL_SERVICE_TOKEN="$(env_value INTERNAL_SERVICE_TOKEN)"
-AGENT_UNDERSTAND_ROUTING_ENABLED="$(env_value AGENT_UNDERSTAND_ROUTING_ENABLED)"
 JWT_SECRET="$(env_value JWT_SECRET)"
 RAG_RETRIEVAL_TOKEN="$(env_value RAG_RETRIEVAL_TOKEN)"
 MILVUS_URL="$(env_value MILVUS_URL)"
@@ -147,7 +144,7 @@ done
 curl -fsS "http://127.0.0.1:${AI_HOST_PORT:-8100}/healthz" >/dev/null \
   || { "${COMPOSE[@]}" logs --tail=160 ai-service; fail "ai-service 未就绪"; }
 
-echo "[start] 全部进程健康。理解路由开关：${AGENT_UNDERSTAND_ROUTING_ENABLED:-false}"
+echo "[start] 全部进程健康。"
 echo "  Session API : http://127.0.0.1:${APP_HOST_PORT:-8000}/docs"
 echo "  AI-Service  : http://127.0.0.1:${AI_HOST_PORT:-8100}/healthz（仅本机）"
 echo "  RAG         : http://127.0.0.1:${RAG_HOST_PORT:-8009}/health（仅本机）"

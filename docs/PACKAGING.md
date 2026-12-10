@@ -7,7 +7,8 @@
 
 - 在 Windows 开发机生成 Linux 一键部署 zip；
 - 产物解压后只需：`unzip -o <zip> && cd <目录> && bash deploy.sh`；
-- 部署机不需要同级 `knowledge_base` 仓库，不使用 `.env.full` / `deploy/start.sh`。
+- 打包只读取仓库内 vendored 的 `deploy/knowledge_base/kb_src`，不再依赖同级
+  `knowledge_base`；部署机同样不需要，且不使用 `.env.full` / `deploy/start.sh`。
 
 ## 2. 前置条件
 
@@ -15,7 +16,7 @@
 | --- | --- |
 | 项目根目录 | `d:\pyproject\dewu-feature-platform-assistant` |
 | Python | 项目根目录 `.venv`（Python 3.12+） |
-| knowledge_base | 默认读取同级 `D:\pyproject\knowledge_base`，可用 `--kb-root` 覆盖 |
+| 检索源码 | 仓库内 `deploy/knowledge_base/kb_src`（vendored 最小子集）；仅同步上游时用 `--kb-root` 指向外部 `knowledge_base` |
 | 配置 | 仓库内不得出现真实 `.env.production`；包内只带 `.env.production.example` |
 
 ## 3. 打包前检查
@@ -30,8 +31,21 @@
 
 ## 4. 打包命令
 
+推荐一键流水线（ruff → pytest → 打包 → 产物自检）：
+
 ```powershell
 cd d:\pyproject\dewu-feature-platform-assistant
+.\deploy\package.ps1
+```
+
+参数：`-KbRoot`（默认 `D:\pyproject\knowledge_base`）、`-Version`、`-Output`（默认 `dist`）。
+必须在普通终端运行，不要在 Trae 沙箱内：沙箱内 pytest 的 SQLite DDL 会失败，文件删除也会被重定向。
+
+也可以分步执行：
+
+```powershell
+.\.venv\Scripts\python.exe -m ruff check feature_assistant ai_service tests deploy/build_deploy_zip.py deploy/build_package.py
+.\.venv\Scripts\python.exe -m pytest -q
 .\.venv\Scripts\python.exe deploy\build_deploy_zip.py
 ```
 
@@ -41,7 +55,7 @@ cd d:\pyproject\dewu-feature-platform-assistant
 | --- | --- | --- |
 | `--name` | `feature-assistant-deploy-20261209` | 顶层目录名 / zip 名（不含 `.zip`） |
 | `--version` | `feature_assistant/__init__.py` 的 `__version__` | 包版本，写入 `DEPLOY.md` 与校验 |
-| `--kb-root` | `<项目父目录>\knowledge_base` | knowledge_base 仓库根目录 |
+| `--kb-root` | 仓库内 `deploy/knowledge_base/kb_src` | 仅同步/对照外部 `knowledge_base` 时指定 |
 | `--output` | `dist` | 输出目录 |
 
 > 换发布日期时同步改脚本里的 `--name` 默认值，避免产物名与实际日期不一致。
@@ -69,9 +83,13 @@ dist/feature-assistant-deploy-20261209.zip.sha256
   `pyproject.toml`、`sitecustomize.py`、`alembic.ini`、`docker-compose.yml`、
   `docker-compose.rag.yml`、`docker-compose.prometheus.yml`、`deploy.sh`、`verify.sh`、
   `.env.production.example`、`.dockerignore`、`.github/workflows/*.yml`；
-- `datasets/`：`feature_csv`、`adversarial_csv`、`raw`、`sop` 目录与 manifest、expected、scripts；
-- `knowledge_base/`：最小检索源码、`Dockerfile`、`feature_rag_main.py`、
-  `start_rag_windows.py`、`rag_windows.env.example`；
+- `datasets/`：`feature_csv`、`adversarial_csv`、`raw`、`sop`、`gold`、`intent`、`l3`
+  目录与 manifest、expected、scripts；
+- 评测脚本：`run_eval_suite.py`、`eval_understanding.py`、`eval_existence_gate.py`、
+  `check_agent_replay.py`（新链路理解评测、门禁误杀率与 L3 回放；运行需模型网关，
+  不属于生产启动依赖）；
+- `knowledge_base/`：仓库内 `deploy/knowledge_base/kb_src` 的检索子集（vendored）、
+  `Dockerfile`、`feature_rag_main.py`、`start_rag_windows.py`、`rag_windows.env.example`；
 - `deploy/`：`build_package.py`、`build_deploy_zip.py`、`prometheus/prometheus.yml`；
 - `DEPLOY.md`：由 `deploy/DEPLOY.flat.md` 替换 `{{PACKAGE_NAME}}` / `{{VERSION}}` 生成。
 
@@ -107,6 +125,22 @@ Get-Content dist\feature-assistant-deploy-20261209.zip.sha256
 ```
 
 期望输出空列表。
+
+4）确认 vendored 检索源码在包内、且未带入运行日志：
+
+```powershell
+.\.venv\Scripts\python.exe -c "import zipfile; z=zipfile.ZipFile(r'dist\feature-assistant-deploy-20261209.zip'); n=z.namelist(); print('kb config:', 'feature-assistant-deploy-20261209/knowledge_base/kb_src/com/shizhuang/kb/config/config.py' in n); print('kb logs:', [x for x in n if '/kb_src/logs/' in x])"
+```
+
+期望 `kb config: True`，`kb logs: []`。
+
+5）确认新链路模块与评测资产在包内：
+
+```powershell
+.\.venv\Scripts\python.exe -c "import zipfile; z=zipfile.ZipFile(r'dist\feature-assistant-deploy-20261209.zip'); n=set(z.namelist()); p='feature-assistant-deploy-20261209/'; print('understanding:', p+'ai_service/understanding/service.py' in n); print('policy:', p+'ai_service/policy/engine.py' in n); print('eval:', p+'datasets/scripts/eval_understanding.py' in n); print('gate:', p+'datasets/scripts/eval_existence_gate.py' in n)"
+```
+
+期望四行都是 `True`。
 
 ## 8. 部署
 
@@ -222,7 +256,7 @@ cd d:\pyproject\dewu-feature-platform-assistant
 | 新目录缺配置 | zip 不含 `.env.production`；换新目录部署前必须先复制旧配置，否则 `deploy.sh` 会生成模板并因 `CHANGE_ME` 退出 |
 | 项目名 | `docker-compose.yml` 固定 `name: feature-assistant`；新旧目录不会同时起两套容器，`up` 会替换同名容器 |
 | 数据目录 | `PG_DATA_DIR` 在宿主机（默认 `/opt/feature-assistant/pgdata`），覆盖代码不影响数据 |
-| knowledge_base | 缺失时打包直接失败，需先准备同级仓库或用 `--kb-root` 指定 |
+| vendored 检索源码 | `deploy/knowledge_base/kb_src` 缺失时打包直接失败；上游代码更新按 `kb_src/SOURCE.md` 的文件清单覆盖并更新同步日期；不要在 `kb_src` 下放 `.env`，运行时日志落在 `kb_src/logs/`（已 gitignore），该目录不参与 ruff 检查 |
 | Windows 机器人 | `deploy/ticket_bot` 不在 Linux 包内，需在 Windows 单独启动；其 `config.json` 含密钥，已被 `.gitignore` 忽略 |
 
 ## 10. 回滚
@@ -235,6 +269,7 @@ cd d:\pyproject\dewu-feature-platform-assistant
 
 | 日期 | 变更 |
 | --- | --- |
+| 2026-12-09 | `knowledge_base` 检索子集 vendored 到 `deploy/knowledge_base/kb_src`；打包与 Windows 启动器默认改用仓库内路径，`--kb-root` 变为可选兜底；ruff 排除 vendored 目录 |
 | 2026-12-08 | 补齐外部访问边界：nginx 8080 只反代 bind / eval / diagnostics / healthz；新增部署失败排查表、dist 保留策略、deploy 脚本 ruff 检查 |
 | 2026-12-08 | 补充端口绑定漂移排查：服务器手工把 app 端口改成非回环地址会导致 `deploy.sh` 读不到 `/healthz` 版本；明确部署后 `ps` 自检与 nginx 8080 边界 |
 | 2026-12-08 | 首版：固化 Windows 打包流程、包内容/排除项、自检命令、部署与回滚、PG uid 70 与端口绑定约束 |

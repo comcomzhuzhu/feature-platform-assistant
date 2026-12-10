@@ -2,19 +2,18 @@
 
 from httpx import AsyncClient
 
+from ai_service.contracts.claim import AnswerDraft, Claim, ClaimKind
+from ai_service.contracts.evidence import (
+    Evidence,
+    EvidenceKind,
+    SourceType,
+    Trust,
+    Visibility,
+)
 from feature_assistant.common.settings import get_settings
 from feature_assistant.common.utils import utcnow
 from feature_assistant.infrastructure.db import SessionFactory
-from feature_assistant.schemas.agent_runtime import (
-    AgentOutcome,
-    AnswerClaim,
-    AnswerDraft,
-    ClaimKind,
-    Evidence,
-    EvidenceKind,
-    IntentResult,
-    ReplyType,
-)
+from feature_assistant.schemas.agent_runtime import AgentOutcome, OutcomeType
 from feature_assistant.worker.run_worker import RunWorker
 from tests.auth_helpers import auth_headers
 from tests.fake_agent_service import FakeAgentServiceClient
@@ -24,22 +23,19 @@ def _answer_outcome() -> AgentOutcome:
     evidence = Evidence(
         evidence_id="ev-doc-1",
         kind=EvidenceKind.RAG_CHUNK,
-        source_type="FEISHU_DOC",
+        source_type=SourceType.FEISHU_DOC,
         source_id="doc_1",
         source_version="v3",
-        title="用户画像特征口径 v3",
+        visibility=Visibility.INTERNAL,
+        trust=Trust.TRUSTED,
         snippet="user_gender 取值 0/1/2",
         observed_at=utcnow(),
-        trust="trusted",
     )
     return AgentOutcome(
-        outcome_type=ReplyType.ANSWER,
-        intent=IntentResult(
-            task_intent="feature_consultation", confidence=0.9, provenance="rule"
-        ),
+        outcome_type=OutcomeType.ANSWER,
         draft=AnswerDraft(
             claims=[
-                AnswerClaim(
+                Claim(
                     claim_id="claim-1",
                     kind=ClaimKind.DEFINITION,
                     text="user_gender 取值 0/1/2，详见用户画像特征口径 v3。",
@@ -55,7 +51,10 @@ async def test_valid_citation_is_persisted(client: AsyncClient, ask) -> None:
     worker = RunWorker(
         SessionFactory,
         get_settings(),
-        FakeAgentServiceClient(_answer_outcome()),
+        FakeAgentServiceClient(
+            _answer_outcome(),
+            answer_text="user_gender 取值 0/1/2，详见用户画像特征口径 v3。[S1]",
+        ),
     )
     asked = await ask("user_gender 的取值？")
     assert await worker.run_once() is True

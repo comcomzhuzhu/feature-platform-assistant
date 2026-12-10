@@ -10,7 +10,7 @@ from feature_assistant.schemas.agent_runtime import (
     AgentRequest,
     HistoryMessage,
     PrincipalContext,
-    RequestScope,
+    PrincipalScope,
 )
 from feature_assistant.services.run_service import ClaimedRun
 
@@ -36,7 +36,6 @@ def build_agent_request(
     claimed: ClaimedRun,
     *,
     history: list[str],
-    inputs: list[str] | None = None,
     settings: Settings,
 ) -> AgentRequest:
     """由 ClaimedRun 构造不可由模型伪造的 AgentRequest。"""
@@ -52,17 +51,16 @@ def build_agent_request(
         conversation_id=claimed.conversation_id,
         question=claimed.question or "（空问题）",
         history=_history_messages(history),
-        inputs=(inputs or [])[:100],
         feature_selection=claimed.feature_selection,
         principal=PrincipalContext(
             principal_id=claimed.owner_user_id or "unknown",
             principal_type="user",
             permission_codes=list(settings.agent_default_permission_codes),
-        ),
-        scope=RequestScope(
-            feature_domains=list(settings.agent_feature_domains),
-            resource_ids=list(settings.agent_resource_ids),
             allowed_source_types=list(settings.agent_allowed_source_types),
+            scope=PrincipalScope(
+                feature_domains=list(settings.agent_feature_domains),
+                resource_ids=list(settings.agent_resource_ids),
+            ),
         ),
         locale="zh-CN",
         deadline_at=deadline,

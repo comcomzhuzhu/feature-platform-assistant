@@ -6,7 +6,8 @@ r"""生成平铺版全链路部署 zip（解压后直接 bash deploy.sh）。
 .\.venv\Scripts\python.exe deploy\build_deploy_zip.py
 ```
 
-默认读取同级 ``D:\pyproject\knowledge_base`` 的最小特征检索源码，输出：
+默认读取仓库内 vendored 的最小子集 ``deploy/knowledge_base/kb_src``
+（可用 ``--kb-root`` 指向外部 knowledge_base 兜底），输出：
 
 ```text
 dist/feature-assistant-deploy-20261209.zip
@@ -31,7 +32,7 @@ DEPLOY_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = DEPLOY_DIR.parent
 sys.path.insert(0, str(DEPLOY_DIR))
 
-from build_package import KB_PACKAGE_FILES  # noqa: E402
+from build_package import KB_PACKAGE_FILES, resolve_kb_root  # noqa: E402
 
 ASSISTANT_DIRS = ("feature_assistant", "ai_service", "migrations", "docker", "tests")
 ROOT_FILES = (
@@ -52,7 +53,15 @@ ROOT_FILES = (
     ".github/workflows/ci.yml",
     ".github/workflows/eval-l1.yml",
 )
-DATASET_DIRS = ("feature_csv", "adversarial_csv", "raw", "sop")
+DATASET_DIRS = (
+    "feature_csv",
+    "adversarial_csv",
+    "raw",
+    "sop",
+    "gold",
+    "intent",
+    "l3",
+)
 DATASET_FILES = (
     "manifest.json",
     "expected/smoke_questions.jsonl",
@@ -64,6 +73,10 @@ DATASET_FILES = (
     "scripts/build_dataset.py",
     "scripts/aggregate_production_outcomes.py",
     "scripts/sample_production_turns.py",
+    "scripts/run_eval_suite.py",
+    "scripts/eval_understanding.py",
+    "scripts/eval_existence_gate.py",
+    "scripts/check_agent_replay.py",
 )
 RAG_DEPLOY_FILES = (
     "knowledge_base/Dockerfile",
@@ -139,12 +152,22 @@ def _version() -> str:
     return namespace.get("__version__", "local")
 
 
+def _remove_stage(path: Path) -> None:
+    """删除临时目录；Windows 上只读文件会让 rmtree 静默失败，先去掉只读位。"""
+    for item in path.rglob("*"):
+        try:
+            item.chmod(0o700)
+        except OSError:
+            pass
+    shutil.rmtree(path, ignore_errors=True)
+
+
 def build() -> Path:
     parser = argparse.ArgumentParser(description="生成平铺版全链路部署 zip")
     parser.add_argument(
         "--kb-root",
-        default=str(PROJECT_ROOT.parent / "knowledge_base"),
-        help="knowledge_base 仓库根目录",
+        default=None,
+        help="knowledge_base 仓库根目录；缺省使用仓库内 deploy/knowledge_base/kb_src",
     )
     parser.add_argument(
         "--version",
@@ -161,14 +184,11 @@ def build() -> Path:
 
     version = args.version or _version()
     package_name = args.name
-    kb_root = Path(args.kb_root).expanduser().resolve()
+    kb_root = resolve_kb_root(args.kb_root)
     output_dir = Path(args.output)
     if not output_dir.is_absolute():
         output_dir = PROJECT_ROOT / output_dir
     output_dir.mkdir(parents=True, exist_ok=True)
-
-    if not kb_root.is_dir():
-        raise SystemExit(f"knowledge_base 不存在：{kb_root}")
 
     stage = Path(tempfile.mkdtemp(prefix=f".build-deploy-{version}-", dir=output_dir))
     package_root = stage / package_name
@@ -259,7 +279,7 @@ def build() -> Path:
         print(f"SHA256：{checksum}")
         print(f"部署机：unzip -o {archive.name} && cd {package_name} && bash deploy.sh")
     finally:
-        shutil.rmtree(stage, ignore_errors=True)
+        _remove_stage(stage)
     return archive
 
 

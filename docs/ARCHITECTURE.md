@@ -186,24 +186,22 @@ AI-Service 对外仅有内部执行、健康与指标等少量入口，详见 [A
 
 | 模块 | 职责 | 关键边界 |
 | --- | --- | --- |
-| `app.py` / `main.py` | execute、health、metrics、lifespan、内部 token、attempt 注册、租约预检 | 不连接 Session 数据库 |
-| `runtime/intent.py` | NFKC/去不可见字符、问候/业务词/存在性/属性/需求/知识规则、名称提取、兼容矩阵 | 当前只接收本轮 `question`；大量正则用于高精度存在性路由 |
-| `runtime/workflows.py` | 意图到静态 Workflow 的映射与开关 | 模型不能注册或选择任意 workflow |
-| `runtime/driver.py` | Phase、预算、目录/RAG 编排、候选消歧、模型/修复、存在性短路、最终 outcome | 单 attempt 串行；事件失败停止后续执行 |
-| `runtime/phases.py` | Phase 合法转移 | 特殊 FINALIZE 分支以当前代码/图校验为准 |
-| `runtime/tools.py` | 工具注册、权限、resource policy、deadline、错误映射、RAG 结果过滤与诊断；coverage 三态归一化 | 模型不能给任意 URL/SQL；401/403 不等同空结果；RAG 空结果不推出不存在 |
-| `retrieval.py` | KB `/retrieve` 请求/响应校验、trace、超时与大小限制、citation 字段归一化 | RAG 无命中不能证明不存在 |
+| `app.py` / `main.py` | execute、health、metrics、lifespan、内部 token、attempt 注册、租约预检、trace | 不连接 Session 数据库 |
+| `contracts/` | Request / Understanding / ExecutionPlan / Evidence / Claim / Outcome / Event / Response 唯一真源 | 不含业务逻辑；Session 只重导出 |
+| `understanding/` | LLM 结构化理解、schema 与禁止项校验、重试与降级 | 网络/超时/5xx 重试 1 次；JSON/schema/禁止项不重试 |
+| `policy/` | Understanding → ExecutionPlan；scope、风险、aspects、澄清/拒绝/handoff、模板白名单 | 纯确定性；模型不参与步骤与工具选择 |
+| `tools/` | 只读 `catalog` / `rag`；coverage 三态；SOP 受控查询 | 模型不能给任意 URL/SQL；401/403 不等同空结果；RAG 空结果不推出不存在 |
+| `execution/engine.py` | 按 plan 顺序执行、deadline、EXISTENCE 短路、证据聚合 | 不改变计划；空范围 fail-closed |
+| `execution/generation.py` | 回答模型 → AnswerDraft；repair ≤1 | 只产 claims；不写用户文案、不选证据 |
+| `verification/` | claims × evidence 判定、存在断言文本门禁 | 不触发第二次生成；失败直接 DEGRADED |
+| `render/` | 确定性模板、引用上限、错误码文案 | 不引入新事实 |
+| `runtime/agent_runtime.py` | 三态薄状态机、预算、租约检查点、六段事件 | 事件失败即终止；不是第二套状态机 |
+| `observability/` | NDJSON durable ack、有界指标 + histogram、trace | 不把 question/run_id 等作为指标标签 |
 | `http_clients.py` | lifespan 级共享 httpx 连接池（模型/RAG/目录/内部） | 只复用连接，不改变各请求超时、鉴权与重试 |
-| `gateway_probe.py` | 模型网关 tool calling 探针；默认离线自检 | `--live` 才发真实请求；报告不含密钥/正文 |
-| `catalog.py` | 目录 resolve 契约、覆盖完整性、not_found/insufficient coverage、固定摘要 | 当前是伪接口；真实平台字段待确认 |
-| `runtime/model_builder.py` | OpenAI 兼容 Chat Completions、严格 JSON Draft、usage/trace、超时和响应上限 | 模型只产 claims，不直接写最终答复 |
-| `contracts/claims.py` | 证据矩阵、存在性语义/模板、来源与版本检查、确定性 renderer | Session 共用，避免双端规则漂移 |
-| `runtime/sop.py` | SOP 记录的固定模板渲染 | **尚未被 Driver 路由调用，也未接 SOP 检索集合** |
-| `feature_identity.py` | 特征名规范化、前缀处理 | 派生 key 不冒充权威 feature_id |
-| `event_sink.py` | NDJSON 事件、durable ack、部分 ack 与有界重试 | 非 5xx 不盲目重试；失败终止执行 |
+| `gateway_probe.py` | 模型网关能力探针；默认离线自检 | `--live` 才发真实请求；报告不含密钥/正文 |
 | `cancellation.py` | 租约查询与取消判断 | 无法确认租约时按不可继续处理 |
 | `attempt_registry.py` | 单进程同 run 并发防护 | 不是跨重启/跨实例的权威 |
-| `telemetry.py` / `metrics.py` | trace context 传播与有界指标 | 不把 question/run_id 等作为指标标签 |
+| `utils.py` | naive UTC / ID 生成等基础设施 | 无业务逻辑 |
 
 ## 6. 数据模型与写入顺序
 

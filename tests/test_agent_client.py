@@ -12,9 +12,8 @@ from feature_assistant.schemas.agent_runtime import (
     AgentExecutionResult,
     AgentOutcome,
     AgentRequest,
-    IntentResult,
     PrincipalContext,
-    ReplyType,
+    OutcomeType,
 )
 from feature_assistant.services.agent_client import (
     AgentAttemptAlreadyExecuting,
@@ -63,10 +62,7 @@ async def test_client_logs_run_ids_without_internal_token(caplog) -> None:
 
 async def test_client_parses_outcome() -> None:
     outcome = AgentOutcome(
-        outcome_type=ReplyType.DEGRADED,
-        intent=IntentResult(
-            task_intent="knowledge_qa", confidence=0.0, provenance="rule"
-        ),
+        outcome_type=OutcomeType.DEGRADED,
         diagnostics={"message": "暂时无法核实。"},
     )
     payload = AgentExecutionResult(outcome=outcome).model_dump_json()
@@ -76,7 +72,7 @@ async def test_client_parses_outcome() -> None:
 
     result = await _client(handler).execute(_request())
     assert result.outcome is not None
-    assert result.outcome.outcome_type is ReplyType.DEGRADED
+    assert result.outcome.outcome_type is OutcomeType.DEGRADED
 
 
 async def test_client_maps_409_and_4xx() -> None:

@@ -21,7 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from ai_service.contracts.evidence import Evidence, EvidenceKind, SourceType, Trust, Visibility
 from ai_service.policy.scope import KnowledgeScope
 from ai_service.settings import AIServiceSettings
-from ai_service.telemetry import current_trace_context
+from ai_service.observability.trace import current_trace_context
 from ai_service.tools.base import (
     CatalogCoverage,
     CoverageState,

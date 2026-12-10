@@ -3,7 +3,7 @@
 import pytest
 from sqlalchemy import update
 
-from feature_assistant.schemas.agent_runtime import AgentEvent, AgentEventType
+from feature_assistant.schemas.agent_runtime import AgentEvent, EventType
 from feature_assistant.schemas.agent_runtime import EventAck
 from feature_assistant.common.settings import get_settings
 from feature_assistant.common.utils import utcnow
@@ -34,9 +34,9 @@ def _event(claimed: ClaimedRun, *, event_id: str, client_seq: int, text: str = "
         run_id=claimed.run_id,
         attempt_no=claimed.attempt_no,
         client_seq=client_seq,
-        event_type=AgentEventType.PHASE_CHANGED,
+        event_type=EventType.UNDERSTANDING_FINISHED,
         occurred_at=utcnow(),
-        payload={"from_phase": "RECEIVED", "to_phase": "UNDERSTAND", "note": text},
+        payload={"status": "ok", "note": text},
     )
 
 
@@ -99,7 +99,7 @@ async def test_turn_seq_conflict_retries_once_with_new_seq(ask, monkeypatch) -> 
                             attempt_no=claimed.attempt_no,
                             client_seq=99,
                             seq=1,
-                            event_type="PHASE_CHANGED",
+                            event_type="UNDERSTANDING_FINISHED",
                             payload={},
                             created_at=utcnow(),
                         )

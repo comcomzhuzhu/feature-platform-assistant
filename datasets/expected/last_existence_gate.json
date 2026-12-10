@@ -1,0 +1,7 @@
+{
+  "total": 70,
+  "flagged": 0,
+  "false_positive_rate": 0.0,
+  "flagged_items": [],
+  "source_note": "合法口径/来源/用法文本（gold_qa.key_points）被门禁拒绝的比例"
+}

@@ -9,18 +9,13 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ai_service.contracts.claims import (
-    ClaimVerificationError,
-    render_outcome,
-    verify_outcome,
-)
-from ai_service.telemetry import PROMPT_VERSION
+from ai_service.contracts.response import Citation as RenderedCitation
+from ai_service.execution.generation import GENERATION_PROMPT_VERSION
 from feature_assistant.schemas.agent_runtime import (
     AgentOutcome,
-    EvidenceKind,
     ExecutionFailure,
     FeatureSelection,
-    ReplyType,
+    OutcomeType,
 )
 from feature_assistant.common import metrics
 from feature_assistant.common.settings import Settings, get_settings
@@ -63,8 +58,6 @@ _TERMINAL_TURN_STATUSES = (
 # Turn 输入摘要：每条消息截断，避免回复正文被原文淹没。
 _EXCERPT_LIMIT = 80
 
-# citations.source_type 的数据库列宽；Evidence.source_type 允许更长，必须在写库前校验。
-_CITATION_SOURCE_TYPE_MAX_LENGTH = 20
 _ALLOWED_CITATION_SOURCE_TYPES = frozenset(
     item.value for item in KnowledgeSourceType
 )
@@ -561,21 +554,6 @@ class RunService:
                 return None
         return None
 
-    async def load_inputs(self, turn_id: str) -> list[str]:
-        """读取本轮输入快照，供模型在回答中用 [序号] 标注依据。"""
-        rows = (
-            await self._session.scalars(
-                select(TurnMessage)
-                .where(TurnMessage.turn_id == turn_id)
-                .order_by(TurnMessage.position)
-            )
-        ).all()
-        return [
-            f"[M{row.position}] "
-            f"{row.sender_name or row.sender_ref or '用户'}：{row.excerpt or ''}"
-            for row in rows
-        ]
-
     # ------------------------------------------------------------------ 结算
 
     async def mark_dispatched(self, run_id: str, *, now: datetime | None = None) -> bool:
@@ -608,12 +586,16 @@ class RunService:
         attempt_no: int,
         lease_token: str,
         outcome: AgentOutcome | None = None,
+        answer_text: str = "",
+        citations: list[RenderedCitation] | None = None,
         execution_failure: ExecutionFailure | None = None,
     ) -> FinishResult:
         """Agent Runtime 结算：outcome 与 execution_failure 必须且只能提供一个。
 
         事务内完成 assistant message、citations、claims、claim-citations、Run/Turn
         状态、权威终态事件与 HANDOFF outbox 意图；事务外才执行转人工副作用。
+        用户可见文案与引用由 AI-Service 的确定性 renderer 产出，Session 不再二次
+        校验或渲染，只做持久化。
         """
         if (outcome is None) == (execution_failure is None):
             raise ValueError("outcome 与 execution_failure 必须且只能提供一个")
@@ -678,7 +660,13 @@ class RunService:
 
         if outcome is not None:
             result = await self._settle_outcome(
-                run, turn, conversation, outcome, now=now
+                run,
+                turn,
+                conversation,
+                outcome,
+                answer_text=answer_text,
+                citations=citations or [],
+                now=now,
             )
         else:
             assert execution_failure is not None
@@ -724,52 +712,11 @@ class RunService:
         conversation: Conversation | None,
         outcome: AgentOutcome,
         *,
+        answer_text: str,
+        citations: list[RenderedCitation],
         now: datetime,
     ) -> FinishResult:
-        try:
-            verify_outcome(outcome)
-            rendered = render_outcome(outcome)
-            self._validate_citation_source_types(rendered.cited_evidence)
-        except ClaimVerificationError as exc:
-            await RunEventService(self._session).append_session_event(
-                turn_id=turn.id,
-                run_id=run.id,
-                attempt_no=run.attempt_no,
-                event_type="VALIDATION_FINISHED",
-                payload={
-                    "check_name": "session_settlement",
-                    "error_code": exc.code,
-                    "result": "DEGRADED",
-                    "attempt_no": run.attempt_no,
-                    "repair_index": 0,
-                    "duration_ms": 0,
-                    "side": "session_settlement",
-                    **(
-                        {"claim_id": exc.claim_id}
-                        if exc.claim_id
-                        else {}
-                    ),
-                    **(
-                        {"evidence_ids": list(exc.evidence_ids)}
-                        if exc.evidence_ids
-                        else {}
-                    ),
-                },
-            )
-            failure = ExecutionFailure(
-                code=exc.code,
-                message=str(exc),
-                retryable=False,
-                diagnostics={
-                    "error_code": exc.code,
-                    "side": "session_settlement",
-                },
-            )
-            return await self._settle_failure(
-                run, turn, conversation, failure, now=now
-            )
-
-        if not rendered.text.strip():
+        if not answer_text.strip():
             return await self._settle_failure(
                 run,
                 turn,
@@ -798,15 +745,29 @@ class RunService:
                 sender_ref="bot",
                 sender_name="特征平台助手",
                 content_type="TEXT",
-                content=rendered.text,
+                content=answer_text,
                 status=delivery_status,
                 created_at=now,
                 sent_at=now if delivery_status == MessageStatus.SENT.value else None,
             )
         )
 
+        evidence_by_id = {item.evidence_id: item for item in outcome.evidence}
         citation_ids: dict[str, str] = {}
-        for rank, evidence in enumerate(rendered.cited_evidence, start=1):
+        for rank, rendered_citation in enumerate(citations, start=1):
+            evidence = evidence_by_id.get(rendered_citation.evidence_id)
+            if evidence is None:
+                return await self._settle_failure(
+                    run,
+                    turn,
+                    conversation,
+                    ExecutionFailure(
+                        code="RENDER_EVIDENCE_MISSING",
+                        message="渲染引用缺少对应证据快照",
+                        retryable=False,
+                    ),
+                    now=now,
+                )
             existing = await self._session.get(Citation, evidence.evidence_id)
             citation_id = evidence.evidence_id if existing is None else new_id("cite")
             citation_ids[evidence.evidence_id] = citation_id
@@ -814,22 +775,19 @@ class RunService:
                 Citation(
                     id=citation_id,
                     run_id=run.id,
-                    source_type=(
-                        evidence.source_type
-                        or self._citation_source_type(evidence.kind)
-                    ),
+                    source_type=self._citation_source_type(evidence),
                     source_id=evidence.source_id,
-                    title=evidence.title,
-                    doc_version=evidence.source_version or "",
+                    title=evidence.source_id[:255],
+                    doc_version=evidence.source_version,
                     snippet=evidence.snippet,
-                    url=evidence.url,
+                    url=None,
                     rank=rank,
                     score=None,
                     evidence_kind=evidence.kind.value,
-                    visibility=evidence.visibility,
-                    trust=evidence.trust.upper(),
+                    visibility=evidence.visibility.value,
+                    trust=evidence.trust.value.upper(),
                     observed_at=evidence.observed_at,
-                    tool_call_id=evidence.tool_call_id,
+                    tool_call_id=None,
                     created_at=now,
                 )
             )
@@ -868,7 +826,11 @@ class RunService:
         run.status = RunStatus.SUCCEEDED.value
         run.answer_message_id = answer_message_id
         run.outcome_type = outcome.outcome_type.value
-        run.handoff_reason = outcome.handoff_reason
+        run.handoff_reason = (
+            outcome.handoff_reason.value
+            if outcome.handoff_reason is not None
+            else None
+        )
         diagnostics = await self._with_feature_selection_tokens(
             conversation=conversation,
             turn=turn,
@@ -885,7 +847,7 @@ class RunService:
         turn.updated_at = now
 
         handoff_effect_id = None
-        if outcome.outcome_type is ReplyType.HANDOFF and self._settings.agent_handoff_enabled:
+        if outcome.outcome_type is OutcomeType.HANDOFF and self._settings.agent_handoff_enabled:
             handoff_effect_id = await self._enqueue_handoff_outbox(
                 run, turn, outcome, now=now
             )
@@ -906,7 +868,7 @@ class RunService:
             "channel": conversation.channel if conversation is not None else None,
             "outcome_type": outcome.outcome_type.value,
             "model": run.model,
-            "prompt_version": PROMPT_VERSION,
+            "prompt_version": GENERATION_PROMPT_VERSION,
         }
         metrics.incr("runs_succeeded", **outcome_labels)
         metrics.observe("generate_seconds", elapsed, **outcome_labels)
@@ -939,7 +901,7 @@ class RunService:
     ) -> dict | None:
         """给真实候选签发绑定原轮次/用户的 token，供 Web/飞书下一轮选择。"""
         if (
-            outcome.outcome_type is not ReplyType.CLARIFY
+            outcome.outcome_type is not OutcomeType.CLARIFY
             or not diagnostics
             or not diagnostics.get("selection_required")
             or conversation is None
@@ -1096,7 +1058,11 @@ class RunService:
             turn_id=turn.id,
             conversation_id=turn.conversation_id,
             payload={
-                "reason": outcome.handoff_reason if outcome else reason,
+                "reason": (
+                    outcome.handoff_reason.value
+                    if outcome is not None and outcome.handoff_reason is not None
+                    else reason
+                ),
                 "summary": summary[:200],
                 "turn_id": turn.id,
                 "run_id": run.id,
@@ -1110,32 +1076,17 @@ class RunService:
         self._session.add(outbox)
         return outbox.id
 
-    @staticmethod
-    def _validate_citation_source_types(evidence_items) -> None:
-        """来源类型必须是既有枚举值且不超过 citations.source_type 列宽。"""
-        for evidence in evidence_items:
-            source_type = evidence.source_type
-            if source_type is None:
-                continue
-            if (
-                source_type not in _ALLOWED_CITATION_SOURCE_TYPES
-                or len(source_type) > _CITATION_SOURCE_TYPE_MAX_LENGTH
-            ):
-                raise ClaimVerificationError(
-                    "INVALID_SOURCE_TYPE",
-                    f"来源类型不合法：{source_type[:40]}",
-                )
-
-    @staticmethod
-    def _citation_source_type(kind: EvidenceKind) -> str:
-        """保留既有 source_type 语义；Agent 证据类型写入 evidence_kind 列。"""
-        return {
-            EvidenceKind.RAG_CHUNK: KnowledgeSourceType.MANUAL.value,
-            EvidenceKind.CATALOG_RECORD: KnowledgeSourceType.PLATFORM_API.value,
-            EvidenceKind.CATALOG_COVERAGE: KnowledgeSourceType.PLATFORM_API.value,
-            EvidenceKind.HTTP_RECORD: KnowledgeSourceType.MANUAL.value,
-            EvidenceKind.USER_INPUT: KnowledgeSourceType.MANUAL.value,
-        }[kind]
+    def _citation_source_type(self, evidence) -> str:
+        """引用来源必须落在既有枚举值内；未知来源按 MANUAL 记录并保留证据种类列。"""
+        source_type = evidence.source_type.value
+        if source_type in _ALLOWED_CITATION_SOURCE_TYPES:
+            return source_type
+        logger.warning(
+            "未知引用来源按 MANUAL 记录：source_type=%s evidence=%s",
+            source_type,
+            evidence.evidence_id,
+        )
+        return KnowledgeSourceType.MANUAL.value
 
     def _schedule_reminder(
         self,

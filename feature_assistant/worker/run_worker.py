@@ -111,12 +111,11 @@ class RunWorker:
             claimed.attempt_no,
         )
         history = await self._load_history(claimed)
-        inputs = await self._load_inputs(claimed)
-        await self._execute_agent(claimed, history, inputs)
+        await self._execute_agent(claimed, history)
         return True
 
     async def _execute_agent(
-        self, claimed: ClaimedRun, history: list[str], inputs: list[str]
+        self, claimed: ClaimedRun, history: list[str]
     ) -> None:
         """marker → 单次 AI-Service 请求 → finish_attempt。"""
         async with self._session_factory() as session:
@@ -128,7 +127,7 @@ class RunWorker:
             return
 
         request = build_agent_request(
-            claimed, history=history, inputs=inputs, settings=self._settings
+            claimed, history=history, settings=self._settings
         )
         try:
             result = await self._client.execute(request)
@@ -180,6 +179,8 @@ class RunWorker:
                 attempt_no=claimed.attempt_no,
                 lease_token=claimed.lease_token or "",
                 outcome=result.outcome,
+                answer_text=result.answer_text,
+                citations=result.citations,
             )
         logger.info(
             "run %s Agent 结算：disposition=%s outcome_type=%s turn=%s",
@@ -203,12 +204,6 @@ class RunWorker:
     async def _load_history(self, claimed: ClaimedRun) -> list[str]:
         async with self._session_factory() as session:
             return await RunService(session, self._settings).load_history(claimed)
-
-    async def _load_inputs(self, claimed: ClaimedRun) -> list[str]:
-        async with self._session_factory() as session:
-            return await RunService(session, self._settings).load_inputs(
-                claimed.turn_id
-            )
 
 
 def build_run_worker(settings: Settings | None = None) -> RunWorker:

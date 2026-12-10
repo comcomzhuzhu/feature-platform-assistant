@@ -600,11 +600,11 @@ Message(出站): PENDING -> SENDING -> SENT / FAILED
 `HANDOFF` 副作用不在该事务内执行，统一由 `handoff_outbox` 在事务外执行。
 
 Agent 执行在独立 AI-Service 中完成（`ai_service/`）：
-- Session Worker 通过 `POST /v1/agent/execute` 发起单次 attempt，不在本进程 import `AgentDriver`；
+- Session Worker 通过 `POST /v1/agent/execute` 发起单次 attempt，不在本进程执行 Agent 链路；
 - AI-Service 通过 `POST /internal/v1/agent/events` 以 NDJSON 逐条上报事件，Session Service 落库并返回 durable ack；
 - AI-Service 通过 `GET /internal/v1/agent/runs/{run_id}/lease` 检查 attempt 是否仍有效；
 - 两个内部接口统一使用 `Authorization: Bearer INTERNAL_SERVICE_TOKEN`；
-- 契约唯一真源为 `ai_service/contracts/agent.py`，Session 侧 `feature_assistant/schemas/agent_runtime.py` 只重导出；
+- 契约唯一真源为 `ai_service/contracts/`（`request/understanding/plan/evidence/claim/outcome/event/response`），Session 侧 `feature_assistant/schemas/agent_runtime.py` 只重导出；
 - AI-Service 不导入任何 `feature_assistant.*` 模块，配置、时间/ID 工具与检索端口均为 `ai_service` 自有实现；
 - execute 入口先读取租约快照并核对 `run_id/turn_id/conversation_id/attempt_no`；不一致返回 `422 REQUEST_IDENTITY_MISMATCH`，`active=false` 或租约端点不可用时不进入 Driver；
 - Evidence 携带 `source_type/visibility`；事实 claim 必须有稳定 `source_version`，`visibility=RESTRICTED` 不得进入最终回答；
@@ -829,19 +829,17 @@ CSAT 时机、两段式超时与转人工桥接的源码级依据见
 
 ### 13.2 事件
 
-当前事件类型全集（`ai_service/contracts/agent.py` `AgentEventType`）：
-`PHASE_CHANGED`、`TOOL_STARTED`、`TOOL_FINISHED`、`CLAIM_VERIFIED`、`VALIDATION_FINISHED`、
-`MODEL_CALL_FINISHED`、`RAG_RETRIEVAL_FINISHED`、`EXECUTION_FINISHED`、`EXECUTION_FAILED`。
+当前事件类型全集（`ai_service/contracts/event.py` `EventType`）：
+`UNDERSTANDING_FINISHED`、`PLAN_CREATED`、`TOOL_STARTED`、`TOOL_FINISHED`、
+`RETRIEVAL_FINISHED`、`MODEL_CALL_FINISHED`、`VERIFICATION_FINISHED`、`RENDER_FINISHED`、
+`RUN_SETTLED`。
 
-稳定取值：`VALIDATION_RESULTS = {FAIL, REPAIRED, DEGRADED}`；
-`MODEL_CALL_STATUSES = {OK, INVALID_OUTPUT, ERROR, DEADLINE}`；
-`RAG_DISPOSITIONS = {RETURNED, SOURCE_TYPE_FILTERED, DOMAIN_FILTERED, RESOURCE_FILTERED, VISIBILITY_FILTERED}`。
-
-1. 新增事件类型必须同时改：`AgentEventType`、Session 侧 payload 校验、契约测试、本节。
+1. 新增事件类型必须同时改：`EventType`、Session 侧 payload 校验、契约测试、本节。
 2. 每条事件必须带 `event_id / request_id / trace_id / turn_id / run_id / attempt_no / client_seq`，
    由 Session 分配跨 attempt 稳定的 `seq`。
-3. payload 必须经 `bound_event_payload` 出口，单事件 ≤ 32 KiB；裁剪时置 `payload_truncated=true`，
-   且不删除 `check_name / result / error_code / status / count` 等必填标量。
+3. payload 必须经有界出口（`observability.events.bound_payload`，单事件 8 KiB）；
+   裁剪时置 `payload_truncated=true`，且不删除 `status / template / outcome_type / state /
+   error_code` 等必填标量。
 4. 错误码必须取自稳定枚举；未知错误归入既有 `error_code` + `detail`，不得把自由文本当错误码。
 
 ### 13.3 指标
@@ -893,8 +891,8 @@ reset() -> None
 | `delivery_*` / `events_*` / `feishu_ack_seconds` | `channel`（飞书模块恒为 `feishu`） |
 | `handoff_outbox_*` | 无维度（outbox 内部处理，不属 run 生命周期） |
 
-`prompt_version` 取 `ai_service.telemetry.PROMPT_VERSION`（部署期常量）；`model` 取 `Run.model`；
-`outcome_type` 取 `AgentOutcome.outcome_type`。
+`prompt_version` 取 `ai_service.execution.generation.GENERATION_PROMPT_VERSION`（部署期常量）；
+`model` 取 `Run.model`；`outcome_type` 取 `Outcome.outcome_type`。
 
 **口径边界**：`runs_succeeded` / `run_success_rate` 表示 Agent **正常完成结算**（包括
 `ANSWER`、`CLARIFY`、`DEGRADED`、`DECLINE` 等），不是“事实回答成功/用户满意”；
@@ -916,38 +914,42 @@ reset() -> None
 | 服务 | 端点 | 渲染实现 |
 | --- | --- | --- |
 | Session | `GET /metrics` | `feature_assistant/common/metrics.py` `render_prometheus()` |
-| AI-Service | `GET /metrics` | `ai_service/metrics.py` `render_prometheus()` |
+| AI-Service | `GET /metrics` | `ai_service/observability/metrics.py` `render_prometheus()` |
 
 导出契约（两侧一致）：
 
 1. 计数器 `<name>` → `<name>_total`（`# TYPE ... counter`）；
    数值样本 `<name>` → `<name>_count` + `<name>_sum`；summary 指标 `# TYPE ... summary`，
-   `model_call_seconds` / `understanding_shadow_seconds` / `understanding_routing_<provenance>_seconds`
+   `agent_stage_seconds` / `agent_model_call_seconds` / `agent_tool_seconds`
    额外导出 `<name>_bucket{le="..."}`（含 `le="+Inf"`），`# TYPE ... histogram`。
 2. **不导出** min/max 与派生比率：比率必须由原始计数器在时序库侧重算，避免两处口径。
 3. 标签值转义 `\` / `"` / 换行；无维度时不输出空花括号；无样本时返回空串。
 4. 响应类型 `text/plain; version=0.0.4; charset=utf-8`。
 5. 抓取端用 `authorization.credentials_file` 带 Bearer token；**配置文件内不得写密钥**。
 
-AI-Service 侧指标（`ai_service/metrics.py`，不依赖 Session 侧任何模块）：
+AI-Service 侧指标（`ai_service/observability/metrics.py`，不依赖 Session 侧任何模块）：
 
 | 指标 | 类型 | 维度 |
 | --- | --- | --- |
-| `model_calls` | counter | `model` + `prompt_version` + `result`（`ok` / `error`） |
-| `model_call_seconds` | histogram | 同上 |
-| `model_tokens` | counter | `model` + `prompt_version` + `direction`（`input` / `output`） |
-| `understanding_shadow_calls` / `understanding_shadow_seconds` | counter / histogram | `model` + `result` |
-| `understanding_shadow_tokens` | counter | `model` + `direction` |
-| `understanding_routing_<provenance>_calls` / `_seconds` | counter / histogram | `result` |
-| `understanding_routing_<provenance>_tokens` | counter | `direction` |
+| `agent_stage_seconds` | histogram | `stage` + `result` |
+| `agent_model_call_seconds` | histogram | `model` + `prompt_version` + `result` |
+| `agent_tool_seconds` | histogram | `tool` + `status` |
+| `agent_tool_calls` | counter | `tool` + `status` |
+| `agent_generation` | counter | `result`（`ok` / `skipped` / `error`） |
+| `agent_verification` | counter | `result` + `error_code`（含 `CLAIM_VERIFICATION_FAILED`） |
+| `agent_outcome` | counter | `outcome_type` |
+| `agent_stage_errors` | counter | `error_code` + `template`（含 `SOP_NOT_FOUND`） |
+| `agent_dropped_claims` / `agent_truncated_citations` | counter | 无维度 |
+| `agent_render_citations` | 数值样本 | 无维度 |
 
-- 埋点在 `OpenAICompatibleStructuredDraftBuilder.build_with_metadata`；无证据不调用也不记指标；
-  失败路径只记录后原样抛出，不改变错误码与调用语义。
+- 维度值只允许固定集合或截断长度；禁止 run/turn/trace、问题正文与用户标识；
+- histogram 桶上界 ≠ 精确 P95，取数必须同时写明 bucket 配置与进程内限制；
+- 生成失败路径只记录指标后返回结构化错误码，不改变校验/渲染语义。
 - token 仅在 usage 存在时记录，缺失不写 0。
 - RAG 检索与权威目录调用仍只有事件，无指标（待补）。
 - 分位数与成本口径：
   - P95：Prometheus `histogram_quantile(0.95, sum by (le) (rate(model_call_seconds_bucket[5m])))`；
-    本地可用 `ai_service.metrics.histogram_p95(name, **labels)`（返回桶上界，非插值精确值）。
+    本地只能按导出的 bucket 读取上界（非插值精确值）；进程内不再提供 `histogram_p95`。
   - 按 run 成本：同窗口 `sum(rate(model_tokens_total[5m]))` 与
     `sum(rate(understanding_routing_*_tokens[5m]))` 分别除以 Session 侧结算 run 数
     （`runs_succeeded_total + runs_failed_total`）；不把 `run_id` 作为标签。
@@ -996,11 +998,13 @@ AI-Service 侧指标（`ai_service/metrics.py`，不依赖 Session 侧任何模�
 
 #### 13.7.1 上线阶段
 
+R7 之后架构为整体重写，**没有规则/shadow 开关，也没有按比例 A/B**；发布 = 整包替换，
+回退 = 回退部署版本。
+
 | 阶段 | 进入条件 | 观察窗口 | 退出条件 |
 | --- | --- | --- | --- |
-| S0 shadow | `AGENT_UNDERSTAND_SHADOW_ENABLED=true`、`ROUTING=false` | ≥4 小时 | 与现网 answer/citations/claims 抽样逐字段偏差 ≤2%，存在性违规 0 |
-| S1 A/B 5% | S0 通过 + §13.7.4 阻塞项全部闭环 | ≥200 turn 或 24h | 告警线全部不触发；pass³ 不低于规则基线 |
-| S2 100% | S1 通过 + 回滚演练完成 | 持续 | 告警线持续满足 |
+| 整包替换 | 全量 `ruff` + `pytest` 绿；理解评测与 L3 回放通过；§13.7.4 阻塞项闭环 | 持续 | 告警线持续满足；存在性违规 0 |
+| 回退 | 出现不可接受的存在性违规或事件/结算故障 | — | 回退到上一部署版本 |
 
 pass^k 口径：固定评测集重复 k=3 次，要求 3 次均满足判定；离线 replay 使用已提交报告，
 单次 LLM 输出不得当作实时准确率。当前 LLM task 单次 0.829 ⇒ pass³ 约 0.57，仅作参考。
@@ -1013,8 +1017,8 @@ pass^k 口径：固定评测集重复 k=3 次，要求 3 次均满足判定；�
 | DEGRADED 率 | 相对基线突增即告警 | `runs.outcome_type='DEGRADED' / 非 NULL outcome`（A0a 聚合） | 可查 |
 | 追问率 | 相对基线 | A0a `follow_up.rate`（30 分钟窗口，`turns`/`messages`） | 可查 |
 | 澄清率 | 相对基线 | `runs.outcome_type='CLARIFY' / 非 NULL outcome` | 可查 |
-| 理解层 P95 | 相对 shadow P95 1029ms | `model_call_seconds` / `understanding_shadow_seconds` / `understanding_routing_<provenance>_seconds` histogram；`histogram_quantile(0.95, ...)` 或 `metrics.histogram_p95` | **可查**（需部署后抓取） |
-| 成本 | ≤2x 基线 | `model_tokens_total`、`understanding_*_tokens_total`；按 run 用同窗口 token 总量 ÷ Session 结算 run 数 | **可查**（窗口级比值，非单 run 标签） |
+| 理解/生成 P95 | 相对基线突增 | `agent_stage_seconds{stage="understanding"}` / `agent_stage_seconds{stage="generation"}` histogram bucket；不得把桶上界当精确 P95 | **可查**（需部署后抓取） |
+| 成本 | ≤2x 基线 | `agent_model_call_seconds_count` 与模型侧 token 统计；按 run 用同窗口 token 总量 ÷ Session 结算 run 数 | **可部分查**（token 维度需模型供应商侧；进程内指标不含 token） |
 
 #### 13.7.3 error_code 口径
 

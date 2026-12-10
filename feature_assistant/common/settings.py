@@ -61,9 +61,7 @@ class Settings(BaseSettings):
     # HANDOFF 自动副作用默认关闭：只保存建议，不创建工单/outbox。
     agent_handoff_enabled: bool = False
     agent_run_budget_seconds: float = 24.0
-    agent_max_model_calls: int = 2
     agent_max_tool_calls: int = 4
-    agent_max_repairs: int = 1
     # search_knowledge 默认关闭；启用时由 AI-Service 校验 RAG_BASE_URL 并调用真实 RAG。
     agent_search_knowledge_enabled: bool = False
     # MVP 内部员工默认具备知识读取权限；接入 SSO/ACL 后由真实权限覆盖。

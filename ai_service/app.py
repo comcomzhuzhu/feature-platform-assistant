@@ -14,23 +14,27 @@ import hmac
 import logging
 import os
 from contextlib import asynccontextmanager
-from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from pydantic import model_validator
 
 from ai_service.attempt_registry import AttemptAlreadyExecuting, AttemptRegistry
 from ai_service.cancellation import HttpLeaseChecker
-from ai_service.contracts.common import ContractModel
-from ai_service.contracts.outcome import Outcome
 from ai_service.contracts.request import Request as AgentRequest
+from ai_service.contracts.response import (
+    AgentExecuteResponse,
+    AgentFailure,
+    Citation,
+)
 from ai_service.execution import ClaimGenerator, ExecutionEngine
 from ai_service.http_clients import SharedHttpClients
 from ai_service.observability import (
     EventEmitter,
     EventSinkFailure,
     HttpEventSink,
+    TraceContext,
     metrics,
+    reset_trace_context,
+    set_trace_context,
 )
 from ai_service.policy import PolicyEngine
 from ai_service.render import AnswerRenderer
@@ -79,34 +83,6 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="dewu-agent-ai-service", version="0.2.0", lifespan=lifespan)
 _attempts = AttemptRegistry()
-
-
-class Citation(ContractModel):
-    marker: str
-    evidence_id: str
-    source_type: str
-    source_id: str
-    source_version: str
-
-
-class AgentFailure(ContractModel):
-    code: str
-    message: str
-    retryable: bool = True
-
-
-class AgentExecuteResponse(ContractModel):
-    outcome: Outcome | None = None
-    answer_text: str = ""
-    citations: list[Citation] = []
-    failure: AgentFailure | None = None
-    diagnostics: dict[str, Any] = {}
-
-    @model_validator(mode="after")
-    def check_exactly_one(self) -> "AgentExecuteResponse":
-        if (self.outcome is None) == (self.failure is None):
-            raise ValueError("outcome 与 failure 必须恰好一个非空")
-        return self
 
 
 def build_event_sink(
@@ -215,7 +191,16 @@ async def execute_agent(
             status_code=409, detail={"error_code": "ATTEMPT_ALREADY_EXECUTING"}
         ) from None
 
+    trace_token = None
     try:
+        trace_token = set_trace_context(
+            TraceContext(
+                trace_id=agent_request.trace_id,
+                run_id=agent_request.run_id,
+                turn_id=agent_request.turn_id,
+                attempt_no=agent_request.attempt_no,
+            )
+        )
         lease = await checker.get_lease(agent_request.run_id)
         if not lease.available:
             return _failure("LEASE_CHECK_UNAVAILABLE", "租约端点不可用，无法确认 attempt 是否有效")
@@ -268,6 +253,8 @@ async def execute_agent(
             f"{type(exc).__name__}: {exc}"[:500],
         )
     finally:
+        if trace_token is not None:
+            reset_trace_context(trace_token)
         await _attempts.release(agent_request.run_id)
 
 

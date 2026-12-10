@@ -1,6 +1,6 @@
 # HANDOFF：dewu 特征平台助手
 
-> 初始交接：2026-11-26（第 2 次交接）；最近更新：2026-12-08
+> 初始交接：2026-11-26（第 2 次交接）；最近更新：2026-12-10
 > 项目路径：`D:\pyproject\dewu-feature-platform-assistant`
 > 当前状态：骨架 + Alembic + 自动化测试 + 数据模型 v2（6 表）+ 飞书事件接入/回答投递 +
 > **工单群绑定（Phase 1–3）+ 空闲单卡关单 + 失败自动转人工 + 一致性/并发加固 +
@@ -10,6 +10,11 @@
 > 2026-12-08：身份收敛为 JWT-only、删除 placeholder/旧 AnswerService，新增权威目录驱动的
 > 固定存在性问答（D4）与 E1–E5 发布/验收整改；沙箱外全量 `pytest` 745 passed，
 > GitHub Actions 六个 matrix 组合与自托管 L1 检索评测实跑通过。
+> 2026-12-10（R7 收口）：ai-service 已整体重写为「LLM 理解 → 确定性策略 → 工具执行 →
+> 生成 → 校验 → 渲染」；规则意图/旧 Phase Driver/旧 contracts/event_sink/telemetry 等已删除，
+> shadow/routing 开关已移除。Session 只做请求组装、事件持久化与结算，不再二次校验/渲染。
+> 评测资产切到 LLM 理解；L3 回放 6/6、存在断言门禁误杀 0/70。
+> 沙箱外全量 `pytest`：**472 passed / 0 failed**（2026-12-10）。
 > 本文用途：把「已定结论、待办、后续替换点」一次性交接给下一个会话/下一位开发者。代码是最终事实，本文与代码冲突时以代码为准。
 > 功能与代码入口总览见 [FEATURES.md](FEATURES.md)；消息全链路与 Session/渠道/Worker 模块见 [ARCHITECTURE.md](ARCHITECTURE.md)；AI-Service 专题见 [AI_SERVICE.md](AI_SERVICE.md)。
 
@@ -55,7 +60,7 @@ python -m feature_assistant.main
 6. `docs/CODE_GUIDE.md`：全部现行与历史文档索引
 7. `AGENTS.md`：协作规范（写代码前必读）
 8. `feature_assistant/schemas/__init__.py`：Web API 与候选选择契约
-9. `feature_assistant/schemas/agent_runtime.py` + `ai_service/contracts/agent.py`：Agent 双端契约
+9. `feature_assistant/schemas/agent_runtime.py` + `ai_service/contracts/`：Agent 双端契约（唯一真源在 `ai_service/contracts/`）
 10. `feature_assistant/models/models.py`：业务表与 Agent Runtime 扩展
 11. `feature_assistant/services/run_service.py`：收集窗口 / 租约 / attempt / 结算
 12. `feature_assistant/services/agent_client.py` + `ai_service/`：跨服务 Agent 执行
@@ -405,7 +410,7 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
 ### 1.9 Agent Runtime / 独立 AI-Service（2026-12-03）
 
 - 新增独立部署单元 `ai_service/`：`POST /v1/agent/execute`、`/healthz`、Phase Driver、规则意图、静态 Workflow、具名工具、Claim×Evidence 校验。
-- 契约唯一真源 `ai_service/contracts/agent.py`；`feature_assistant/schemas/agent_runtime.py` 只重导出，`AgentOutcome.outcome_type` 与 `runs.outcome_type` 同名。
+- 契约唯一真源 `ai_service/contracts/`（`request/understanding/plan/evidence/claim/outcome/event/response`）；`feature_assistant/schemas/agent_runtime.py` 只重导出，`Outcome.outcome_type` 与 `runs.outcome_type` 同名。
 - 事件跨服务：AI-Service 以 NDJSON `POST /internal/v1/agent/events` 上报，Session Service 逐条落库并在 COMMIT 后返回 ack；`GET /internal/v1/agent/runs/{run_id}/lease` 提供取消/租约检查。
 - 内部接口统一 `Authorization: Bearer INTERNAL_SERVICE_TOKEN`；生产环境缺失 token 拒绝启动。
 - 新增迁移 `e1a2b3c4d5f6`：`run_events` / `answer_claims` / `claim_citations` / `handoff_outbox`，以及 `runs` / `citations` 扩展。
@@ -686,8 +691,8 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
 
 | 位置 | 现状 | 替换为 | 约束 |
 | --- | --- | --- | --- |
-| `ai_service/runtime/model_builder.py` | 当前主生成链路：OpenAI 兼容结构化 DraftBuilder | 按实际模型服务调 prompt/超时/错误分类/输出合格率 | 输出 `AnswerDraft`，经 evidence/claim 校验，不使用自由回答 |
-| `ai_service/retrieval.py` + 外部 Feature RAG | 当前主检索链路：HTTP RAG、scope/status/version/trust 过滤 | 提升 query 构造、召回与真实知识覆盖 | 证据必须有稳定版本与合法来源；无命中不能推出不存在 |
+| `ai_service/execution/generation.py` | 当前主生成链路：回答模型 → 结构化 claims | 按实际模型服务调 prompt/超时/错误分类/输出合格率 | 只产 claims；repair ≤1；不写用户文案 |
+| `ai_service/tools/rag.py` + 外部 Feature RAG | 当前主检索链路：HTTP RAG、scope/status/version/trust 过滤 | 提升 query 构造、召回与真实知识覆盖 | 证据必须有稳定版本与合法来源；无命中不能推出不存在 |
 | `feature_assistant/common/settings.py` 与 `ai_service/settings.py` | 双端共享同名环境变量、各自类型化配置 | 新增配置同步两个模板与部署文档 | 生产密钥 fail-closed；AI-Service 不读数据库 |
 | `feature_assistant/services/auth.py`、`routers/auth.py` | 仅 JWT HS256；非生产可开测试签发，生产必须关闭；SSO 未对接 | 公司 SSO/受控签发方，补角色与资源 ACL | 路由层依赖 `CurrentUser`；不存在 X-User-Id/dev 身份回退 |
 | `feature_assistant/infrastructure/db.py`（`init_db`） | schema 存在性 + `alembic_version` 与 head 一致性检查，不做建表 | 如需更细的列/索引校验可扩展 | 启动失败信息必须保留迁移指令 |
@@ -749,8 +754,12 @@ feature_assistant/main.py                    启动入口
 feature_assistant/dependencies.py            身份、会话、服务依赖
 feature_assistant/schemas/__init__.py        API 与领域数据契约
 ai_service/app.py                            独立 AI-Service execute 入口与鉴权
-ai_service/runtime/driver.py                 Phase Driver / 预算 / 取消
-ai_service/event_sink.py                     NDJSON EventSink + durable ack
+ai_service/runtime/agent_runtime.py          三态状态机 / 预算 / 租约检查点 / 六段事件
+ai_service/observability/events.py           NDJSON EventSink + durable ack
+ai_service/understanding/                    LLM 结构化理解
+ai_service/policy/                           确定性策略 Understanding → ExecutionPlan
+ai_service/execution/                        工具编排、EXISTENCE 短路、claims 生成
+ai_service/verification/ + render/           claims 校验与确定性渲染
 feature_assistant/routers/internal_agent.py  NDJSON 事件接收与租约查询
 feature_assistant/services/agent_client.py   Worker → AI-Service HTTP 客户端
 feature_assistant/common/settings.py         配置与 provider 开关
@@ -759,7 +768,7 @@ feature_assistant/models/models.py           6 张表（模型 v2）
 feature_assistant/models/enums.py            渠道/消息/轮次/执行/工单/知识源枚举
 feature_assistant/services/conversation_service.py  入站消息、COLLECTING 合并、web 作废、查询
 feature_assistant/services/run_service.py    收集窗口关闭、租约回收、attempt 领取、结算
-feature_assistant/agent/execution.py          当前 AgentRequest 组装（history/inputs/principal/scope/deadline）
+feature_assistant/agent/execution.py          当前 AgentRequest 组装（history/principal/scope/deadline）
 feature_assistant/services/ticket_service.py 工单只读查询（只展示 BOUND）
 feature_assistant/services/ticket_group_service.py 工单群 PENDING 收敛、回调绑定、关单
 feature_assistant/services/handoff_service.py 网页转人工与飞书线程双向桥接（P2 旧链路）

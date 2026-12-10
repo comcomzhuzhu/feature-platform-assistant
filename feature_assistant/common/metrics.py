@@ -10,7 +10,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 
-from ai_service.contracts.agent import ReplyType
+from ai_service.contracts.outcome import OutcomeType
 from feature_assistant.models.enums import ChannelType
 
 UNKNOWN = "unknown"
@@ -31,7 +31,7 @@ _CHANNEL_LABELS = {
     ChannelType.WEB.value: "web",
 }
 _CHANNEL_LABEL_VALUES = frozenset(_CHANNEL_LABELS.values())
-_OUTCOME_LABELS = frozenset(item.value for item in ReplyType)
+_OUTCOME_LABELS = frozenset(item.value for item in OutcomeType)
 _MAX_LABEL_VALUE_LENGTH = 64
 
 _SeriesKey = tuple[str, tuple[tuple[str, str], ...]]

@@ -26,8 +26,7 @@ from feature_assistant.models.models import Message, Turn
 from feature_assistant.schemas.agent_runtime import (
     AgentExecutionResult,
     AgentOutcome,
-    IntentResult,
-    ReplyType,
+    OutcomeType,
 )
 from feature_assistant.services.feature_selection import issue_selection_token
 from feature_assistant.services.run_service import RunService
@@ -83,12 +82,7 @@ async def ask(client: AsyncClient):
 
 def _clarify_outcome() -> AgentOutcome:
     return AgentOutcome(
-        outcome_type=ReplyType.CLARIFY,
-        intent=IntentResult(
-            task_intent="feature_consultation",
-            confidence=0.8,
-            provenance="rule",
-        ),
+        outcome_type=OutcomeType.CLARIFY,
         diagnostics={
             "clarification_question": "你指的是以下哪个特征？",
             "reason_code": "FEATURE_AMBIGUOUS",
@@ -122,6 +116,7 @@ async def _finish_clarify(ask, session_factory) -> dict:
             attempt_no=claimed.attempt_no,
             lease_token=claimed.lease_token or "",
             outcome=_clarify_outcome(),
+            answer_text="你指的是以下哪个特征？",
         )
         assert result.run_status == "SUCCEEDED"
     return asked
@@ -149,14 +144,8 @@ async def test_web_candidate_token_and_selection_reaches_agent(
         async def execute(self, request):
             captured.append(request)
             return AgentExecutionResult(
-                outcome=AgentOutcome(
-                    outcome_type=ReplyType.DEGRADED,
-                    intent=IntentResult(
-                        task_intent="knowledge_qa",
-                        confidence=0.0,
-                        provenance="rule",
-                    ),
-                )
+                outcome=AgentOutcome(outcome_type=OutcomeType.DEGRADED),
+                answer_text="暂时无法核实。",
             )
 
     worker = RunWorker(session_factory, get_settings(), _Client())
@@ -233,6 +222,7 @@ async def test_deprecated_choice_matches_status_specific_candidate(
             attempt_no=claimed.attempt_no,
             lease_token=claimed.lease_token or "",
             outcome=outcome,
+            answer_text="你指的是以下哪个特征？",
         )
 
     detail = await client.get(
