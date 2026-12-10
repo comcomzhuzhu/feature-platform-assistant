@@ -20,12 +20,13 @@
 | **R1** | `contracts/` + 骨架 | Request / Understanding / ExecutionPlan / Evidence / Claim / Outcome / Event 全部契约；目录骨架 | 契约单测（枚举、必填、禁止项、长度与类型边界） |
 | **R2** | `understanding/` | LLM 结构化理解：prompt、schema 校验、禁止项、超时与 token 上限、重试与降级、`resolved_query` 约束 | 成功/超时/非法 JSON/禁止项四类单测；失败必须降级不抛未捕获异常 |
 | **R3** | `policy/` | `Understanding → ExecutionPlan`：principal→知识范围（fail-closed）、风险分层、aspects 过滤、澄清/拒绝/域外专用通道/前置门控/handoff、计划模板（≤2 步） | 计划枚举封闭；模板与步骤白名单测试；`filtered_aspects` / `deny_reason` / `handoff_reason` 可追溯 |
-| **R4** | `tools/` + `execution/` | `tools/catalog.py`、`tools/rag.py`（含 **SOP 受控查询**与占位）、`execution/` 按 plan 调用、权限与范围过滤前置、coverage 三态、目录证据隔离 | 工具只读；范围为空 fail-closed；空结果≠不存在；401/403/超时≠空 |
-| **R5** | `verification/` + `render/` | claims×evidence 判定（含 EXISTENCE 只绑目录证据、存在断言文本门禁、approved sources、visibility/trust、字段级）；renderer 固定模板、**引用上限**、SOP 模板、存在性模板 | 伪造 outcome 必须被拒；renderer 不引入新事实；repair 最多 1 次 |
-| **R6** | `runtime/` + `observability/` + `app.py` | 三态状态机、预算/取消/租约、事件 NDJSON + durable ack、attempt 防重、有界指标 + histogram、`/v1/agent/execute` `/healthz` `/metrics` 装配 | 预算耗尽降级；租约不可确认即停；事件失败即终止 |
-| **R7** | 收口 | 删除旧实现（`intent.py`、`driver.py` 旧编排、shadow/routing 开关、placeholder 适配器）；评测资产重建；文档同步；部署配置 | 全量 `ruff` + `pytest` 绿；无死代码；文档与代码一致 |
+| **R4** | `tools/` + `execution/` | `tools/catalog.py`、`tools/rag.py`（含 **SOP 受控查询**与占位）、`execution/` 按 plan 调用、权限与范围过滤前置、coverage 三态、目录证据隔离、EXISTENCE 短路 | 工具只读；范围为空 fail-closed；空结果≠不存在；401/403/超时≠空 |
+| **R5a** | `generation/` | 回答模型 → `AnswerDraft`：prompt 约束（不得断言未核实存在性、不得输出 URL/SQL/工具名、不得引用未提供的 evidence_id）、解析与 schema 校验、repair ≤1 次、独立超时与 token 上限；`short_circuit=True` 时不调模型 | 成功 / 非法 JSON / schema 失败 / repair 后仍失败 四类单测；不得产出未提供 evidence_id 的 claim |
+| **R5** | `verification/` + `render/` | claims×evidence 判定（含 EXISTENCE 只绑目录证据、存在断言文本门禁、approved sources、visibility/trust、字段级、**必须区分 R4 状态语义**）；renderer 固定模板、**引用上限**、SOP 模板、存在性模板、**每个错误码的固定模板** | 伪造 outcome 必须被拒；renderer 不引入新事实；repair 最多 1 次 |
+| **R6** | `runtime/` + `observability/` + `app.py` | 三态状态机、预算/取消/租约、事件 NDJSON + durable ack、attempt 防重、有界指标 + histogram、`/v1/agent/execute` `/healthz` `/metrics` 装配；**必须注入 `PolicySignals` 真实可用性** | 预算耗尽降级；租约不可确认即停；事件失败即终止 |
+| **R7** | 收口 | 删除旧实现（`intent.py`、`driver.py` 旧编排、`model_builder.py`、`retrieval.py`、`catalog.py`、shadow/routing 开关、placeholder 适配器）；评测资产重建；文档同步；部署配置 | 全量 `ruff` + `pytest` 绿；无死代码；文档与代码一致 |
 
-**卡间依赖**：R1 → R2/R3 → R4 → R5 → R6 → R7（R2 与 R3 可并行）。
+**卡间依赖**：R1 → R2/R3 → R4 → **R5a → R5** → R6 → R7（R2 与 R3 可并行）。
 
 ## 3. 新建模块清单
 
@@ -36,8 +37,9 @@ ai_service/
   contracts/                 Request / Understanding / ExecutionPlan / Evidence / Claim / Outcome / Event
   understanding/             prompt、schema、校验、重试、降级
   policy/                    Understanding → ExecutionPlan
-  execution/                 按 plan 调工具、聚合证据、构建 draft
+  execution/                 按 plan 调工具、聚合证据、EXISTENCE 短路（不调回答模型）
   tools/                     catalog.py / rag.py（SOP 走 rag 受控查询）
+  generation/                回答模型 → AnswerDraft、repair ≤1 次
   verification/              claims×evidence 判定
   render/                    确定性文案
   runtime/                   三态状态机、预算、取消、租约、事件、attempt 防重
@@ -50,8 +52,10 @@ ai_service/
 - `ai_service/runtime/driver.py`（2205 行旧编排、规则/LLM 分流、五类快路径、shadow 旁路）
 - `ai_service/runtime/policy.py` 的 `intent=` 分支与 `workflow_id` 产物
 - `ai_service/runtime/tools.py` 的 `DisabledQueryFeatureAdapter` / `StaticSearchKnowledgeAdapter` / `PlaceholderRetrieval`
-- `ai_service/catalog.py` 的 `PlaceholderCatalog`
+- `ai_service/runtime/model_builder.py`（旧结构化生成，被 `generation/` 取代）
+- `ai_service/retrieval.py`、`ai_service/catalog.py`（旧工具实现，被 `tools/` 取代）
 - `ai_service/runtime/sop.py`（渲染逻辑并入 `render/`）
+- `ai_service/contracts/agent.py`、`ai_service/contracts/claims.py`（旧契约，被新契约模块取代）
 - 开关：`AGENT_UNDERSTAND_SHADOW_ENABLED`、`AGENT_UNDERSTAND_ROUTING_ENABLED`、`_routing_fixes_enabled`
 - 规则意图相关评测脚本与测试（见 §6）
 
@@ -99,8 +103,10 @@ ai_service/
 2. 理解失败不落半可信答案（重试后 DEGRADED，无未捕获异常）。
 3. `resolved_query` 只影响检索 query，不覆盖原始 question 与输入快照。
 4. 策略层产物可解释：`filtered_aspects` / `deny_reason` / `handoff_reason` 可追溯。
-5. 规则意图层与旧编排**完全移除**，无死代码、无残留开关。
-6. 全量 `ruff` + `pytest` 绿；文档与代码一致。
+5. 生成层不产出未提供 `evidence_id` 的 claim；`short_circuit=True` 时零模型调用。
+6. 校验层正确区分工具状态语义：`FAILED` 不当空结果、`COVERAGE_NOT_REPORTED` 不当完整覆盖、`DENIED` 不当无数据。
+7. 规则意图层与旧编排**完全移除**，无死代码、无残留开关。
+8. 全量 `ruff` + `pytest` 绿；文档与代码一致。
 
 ## 10. 现状锚点（要废弃的东西，2026-12-10 实测）
 
