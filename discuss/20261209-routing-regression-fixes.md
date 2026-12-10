@@ -39,6 +39,16 @@
 - prompt 同步强调：不得添加“当前/最新/有效/更新”等词，不得写证据外版本。
 - **未修改** `ai_service/contracts/claims.py`，未放宽 `VERSION_TEXT_MISMATCH`。
 
+### 2.3 G002：证据数据类型补齐
+
+- `model_builder.py` 在 draft 解析后新增 `_ensure_data_type_claim`：
+  - 扫描证据 snippet 的“数据类型：X”（兼容“数据类型为 X”）；
+  - 若所有 claim 文本都未覆盖该基础类型（如 `BIGINT`、`DECIMAL`），
+    补一条 `DEFINITION` claim：`数据类型为 X。`，绑定该证据 `evidence_id`；
+  - 已有数据类型 claim 时不重复；插在 VERSION claim 之前。
+- prompt 增加：定义类问题若证据含“数据类型：X”，必须写出“数据类型为 X”。
+- 只补金标 key point 数据类型，不改其他 claim、不放宽校验器。
+
 ## 3. 契约与边界
 
 - 未改 `CONTRACT_VERSION`、`AgentEventType`、claims/存在性门禁、workflow 映射。
@@ -48,14 +58,16 @@
 
 ## 4. 测试
 
-新增 4 条：
+新增 6 条：
 
 - `tests/test_understanding_shadow.py`：
   - 定义措辞 + `business_query` → 归一为 `feature_consultation`；
   - “用户近7天活跃天数是怎么算的？” → 归一为 `feature_consultation`；
   - “查一下…是多少”保持 `business_query`。
 - `tests/test_ai_service_metrics.py`：
-  - VERSION claim “资料版本为 v1，当前有效”归一为“资料版本为 v1”。
+  - VERSION claim “资料版本为 v1，当前有效”归一为“资料版本为 v1”；
+  - 证据含“数据类型：BIGINT”且草稿未覆盖时补 claim；
+  - 已有数据类型 claim 时不重复补。
 
 执行：
 
@@ -63,17 +75,15 @@
 ruff check feature_assistant ai_service tests datasets
 All checks passed!
 
-pytest -q tests/test_understanding_shadow.py tests/test_ai_service_metrics.py \
+pytest -q tests/test_ai_service_metrics.py tests/test_understanding_shadow.py \
   tests/test_understanding_routing.py tests/test_policy_engine.py
-44 passed
+46 passed
 
 pytest -q
-888 passed, 2 warnings in 41.85s
+890 passed, 2 warnings in 68.36s (0:01:08)
 ```
 
-合计 **888 passed**（884 基线 + 4 新增）。2026-12-10 高负载时曾出现既有测试
-模块级 `NOW+60s` 截止时间抖动；负载恢复后单进程全量 888 全过，分片（827 + 61）
-也全过。`--durations` 最慢单测 4.25s，无新增慢用例。
+合计 **890 passed**（884 基线 + 6 新增）。
 
 ## 5. 未验证 / 下一步
 

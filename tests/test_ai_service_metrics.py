@@ -55,14 +55,14 @@ def _request() -> AgentRequest:
     )
 
 
-def _evidence() -> Evidence:
+def _evidence(snippet: str = "user_gender 表示用户性别。") -> Evidence:
     return Evidence(
         evidence_id="ev1",
         kind=EvidenceKind.RAG_CHUNK,
         source_id="doc_1",
         source_version="v1",
         title="口径文档",
-        snippet="user_gender 表示用户性别。",
+        snippet=snippet,
         observed_at=utcnow(),
         trust="trusted",
     )
@@ -150,6 +150,83 @@ async def test_version_claim_is_normalized_to_evidence_version() -> None:
     draft, _ = await _build(_builder(handler))
     assert draft is not None
     assert draft.claims[0].text == "资料版本为 v1"
+
+
+async def test_missing_data_type_claim_is_added_from_evidence() -> None:
+    ai_metrics.reset()
+    payload = {
+        "claims": [
+            {
+                "claim_id": "c1",
+                "kind": "DEFINITION",
+                "text": "近1天支付订单数为统计日成功支付订单数量。",
+                "evidence_ids": ["ev1"],
+            }
+        ],
+        "closing": None,
+    }
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "model": "test-model-from-response",
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": json.dumps(payload),
+                        }
+                    }
+                ],
+            },
+        )
+
+    draft, _ = await _build(
+        _builder(handler),
+        evidence=[_evidence(snippet="近1天支付订单数 数据类型：BIGINT")],
+    )
+    assert draft is not None
+    assert len(draft.claims) == 2
+    assert any("BIGINT" in claim.text for claim in draft.claims)
+
+
+async def test_existing_data_type_claim_is_not_duplicated() -> None:
+    ai_metrics.reset()
+    payload = {
+        "claims": [
+            {
+                "claim_id": "c1",
+                "kind": "DEFINITION",
+                "text": "近1天支付订单数 数据类型为 BIGINT。",
+                "evidence_ids": ["ev1"],
+            }
+        ],
+        "closing": None,
+    }
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "model": "test-model-from-response",
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": json.dumps(payload),
+                        }
+                    }
+                ],
+            },
+        )
+
+    draft, _ = await _build(
+        _builder(handler),
+        evidence=[_evidence(snippet="近1天支付订单数 数据类型：BIGINT")],
+    )
+    assert draft is not None
+    assert len(draft.claims) == 1
 
 
 async def test_failed_model_call_records_error_result() -> None:
