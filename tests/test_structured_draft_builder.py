@@ -163,6 +163,28 @@ async def test_invalid_output_raises_stable_error(content: str) -> None:
     assert caught.value.retryable is False
 
 
+async def test_invalid_output_logs_safe_reason(caplog) -> None:
+    """解析失败只记录异常类型，不记录模型正文或校验输入值。"""
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=_completion("not-json"))
+
+    with caplog.at_level(logging.WARNING, logger="ai_service.runtime.model_builder"):
+        with pytest.raises(DraftBuildError):
+            await _builder(handler).build(
+                request=_request(),
+                intent=RuleBasedIntentClassifier().classify("定义"),
+                evidence=[_evidence()],
+            )
+    reasons = [
+        record.getMessage()
+        for record in caplog.records
+        if "draft_parse_failed" in record.getMessage()
+    ]
+    assert reasons and "JSONDecodeError" in reasons[0]
+    assert "not-json" not in reasons[0]
+
+
 @pytest.mark.parametrize(
     ("usage", "expected"),
     [

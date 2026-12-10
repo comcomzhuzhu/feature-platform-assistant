@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import time
 from datetime import datetime
@@ -32,6 +33,8 @@ from ai_service.telemetry import (
     current_trace_context,
 )
 from ai_service.utils import utcnow
+
+logger = logging.getLogger(__name__)
 
 _ALLOWED_KINDS = {
     ClaimKind.DEFINITION,
@@ -326,6 +329,19 @@ class OpenAICompatibleStructuredDraftBuilder(DraftBuilder):
         except DraftBuildError:
             raise
         except (json.JSONDecodeError, TypeError, ValueError, ValidationError) as exc:
+            # 只记录异常类型与自有校验文案，不记录模型正文；
+            # pydantic 校验消息可能携带输入值，统一只记类型。
+            reason = (
+                type(exc).__name__
+                if isinstance(exc, ValidationError)
+                else f"{type(exc).__name__}:{str(exc)[:120]}"
+            )
+            logger.warning(
+                "draft_parse_failed run=%s reason=%s evidence=%d",
+                request.run_id,
+                reason,
+                len(evidence),
+            )
             raise DraftBuildError(
                 "MODEL_INVALID_OUTPUT", metadata=metadata
             ) from exc

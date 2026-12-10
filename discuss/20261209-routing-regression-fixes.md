@@ -60,6 +60,19 @@
   收紧部署后第三轮 ON 为 10/10 ANSWER、0 DEGRADED、0 存在性违规，
   9 条用例由模型自行写出数据类型，G002 仅保留 BIGINT，跨特征 DECIMAL 已消除。
 
+### 2.4 G009 间歇降级诊断（MODEL_INVALID_OUTPUT）
+
+- 2026-12-10 同代码 ON 对比中 G009 降级；DB 查询 `diagnostics->>'error_code'`
+  为 `MODEL_INVALID_OUTPUT`：模型首次输出与唯一一次修复输出都无法通过
+  `AnswerDraft` 严格解析（`_parse_draft`），不是 `NO_EVIDENCE`，也不是 claim 校验失败。
+- 原有解析失败不区分原因（JSON 错误、claims 为空、多余顶层键、非法 kind 等）。
+  新增 `model_builder` 安全日志：
+  `draft_parse_failed run=<id> reason=<异常类型+自有文案> evidence=<n>`；
+  - `ValidationError` 只记异常类型，避免 pydantic 消息携带输入值入日志；
+  - 不记录模型正文，不改变 `MODEL_INVALID_OUTPUT` 错误码与一次修复语义。
+- 限制：本次只加可观测性，未放宽 `_parse_draft`/校验器；根因修复待复现后
+  按具体失败类别决定。
+
 ## 3. 契约与边界
 
 - 未改 `CONTRACT_VERSION`、`AgentEventType`、claims/存在性门禁、workflow 映射。
@@ -69,7 +82,7 @@
 
 ## 4. 测试
 
-新增 7 条：
+新增 8 条：
 
 - `tests/test_understanding_shadow.py`：
   - 定义措辞 + `business_query` → 归一为 `feature_consultation`；
@@ -80,6 +93,8 @@
   - 证据含“数据类型：BIGINT”且草稿未覆盖时补 claim（带特征名）；
   - 已有数据类型 claim 时不重复补；
   - 同批检索含其他特征 DECIMAL 时不得注入当前回答（G002 回归）。
+- `tests/test_structured_draft_builder.py`：
+  - 解析失败日志只含异常类型，不含模型正文。
 
 执行：
 
@@ -91,18 +106,17 @@ pytest -q tests/test_ai_service_metrics.py -k "data_type or version"
 4 passed, 4 deselected
 
 pytest -q
-891 passed, 2 warnings
+892 passed, 2 warnings
 ```
 
-合计 **891 passed**（884 基线 + 7 新增）。
+合计 **892 passed**（884 基线 + 8 新增）。
 
 ## 5. 未验证 / 下一步
 
 1. 2026-12-10 已部署 `57ef275` 并复跑 ON：10/10 ANSWER、0 DEGRADED、
    0 存在性违规；G002 只保留 BIGINT、不再出现 DECIMAL；G003/G009 均恢复 ANSWER。
-   G003 在 `e656ee4` 两轮中均 DEGRADED、收紧后恢复，时间上与首版兜底注入相关，
-   但当时未取到 error_code，**不作完全归因**；后续若再出现，用报告中的
-   `error_code` 定位是 `NO_EVIDENCE` 还是 claim 校验失败。
+   G009 在同代码对比中偶发 DEGRADED，已定位 `error_code=MODEL_INVALID_OUTPUT`
+   （初始与修复两次解析失败），本次已加安全解析失败日志，待复现后按类别处理。
 2. 同代码 OFF 基线已补跑（`off_20261210060103` vs `on_20261210060256`）：
    6 条文本差异可解释、0 存在性违规；G009 ON 间歇 DEGRADED，
    详见 [20261209-deployment-verification.md](20261209-deployment-verification.md)

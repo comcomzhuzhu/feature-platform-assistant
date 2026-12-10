@@ -118,12 +118,17 @@ VERSION claim 不得剩任何字符。两条都是**版本 claim 多写了内容
 - 7 条差异：G002/G003/G004/G005/G006/G008 为措辞或 claim 拆分差异，
   key point 均覆盖；G006 ON 少一条“资料版本”claim（非金标 key point）；
   G001/G007/G010 完全一致。
-- **G009 ON 再次 DEGRADED**：`last_error=null`、无 claim/citation、38.6s；
+- **G009 ON 再次 DEGRADED**：经 DB 查询 `run_bfd25e89265042f983fbfb35c881083a`
+  的 `diagnostics->>'error_code'` 为 **`MODEL_INVALID_OUTPUT`**（初始生成与一次修复
+  均未通过 `AnswerDraft` 严格解析），不是检索无证据或 claim 校验失败；
   同代码早前 ON（`on_20261210055426`）该用例回答完整（含 BIGINT）。
   2026-12-10 共 6 次 ON 中 G009 降级 2 次，属间歇性降级。
-- 本次 ON 报告仍无 `error_code` 字段，说明服务器上的
+- 本次 ON 报告无 `error_code` 字段，说明服务器上的
   `datasets/scripts/verify_deployment.py` 尚未更新到含 `db_enrich`
-  `diagnostics->>'error_code'` 的版本；需先同步脚本，才能定位 G009 的降级原因。
+  `diagnostics->>'error_code'` 的版本；本次经 SQL 直查得到上述错误码。
+- 已为 `model_builder` 增加安全解析失败日志
+  `draft_parse_failed run=<id> reason=<异常类型+自有文案> evidence=<n>`，
+  不记录模型正文，待复现后定位具体失败类别（JSON/空 claims/多余键/非法 kind）。
 - 结论：同代码对比下 9 条可解释、0 存在性违规；T1 受 G009 间歇降级阻塞，
   仍未闭环，S1 保持 `false`。
 
