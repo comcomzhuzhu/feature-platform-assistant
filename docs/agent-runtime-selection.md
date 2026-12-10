@@ -35,7 +35,7 @@ POST /v1/agent/execute
 └──────────────┬────────────────────────────────────────────┘
                ▼
 ┌─ execution（确定性）──────────────────────────────────────┐
-│ 按 plan 调只读工具：catalog / rag / sop                     │
+│ 按 plan 调只读工具：catalog / rag（SOP 走 rag 受控查询）        │
 │   权限与范围过滤前置；coverage 三态；聚合证据                │
 └──────────────┬────────────────────────────────────────────┘
                ▼
@@ -58,7 +58,7 @@ POST /v1/agent/execute
 | `understanding/` | LLM 结构化理解：prompt、schema、校验、重试、降级 | 选工具、产结论、写用户文本 |
 | `policy/` | 确定性策略：Understanding → ExecutionPlan | 调模型、做检索 |
 | `execution/` | 按 plan 调工具、聚合证据、构建 draft | 自行改变计划 |
-| `tools/` | 只读适配器：`catalog` / `rag` / `sop` | 写副作用、产任意 URL/SQL |
+| `tools/` | 只读适配器：`catalog` / `rag`（SOP 为 rag 的受控查询，非独立工具） | 写副作用、产任意 URL/SQL |
 | `verification/` | claims×evidence 判定 | 生成文案 |
 | `render/` | 确定性文案 | 引入新事实 |
 | `runtime/` | 预算、取消、租约、attempt 防重、事件 | 业务分支 |
