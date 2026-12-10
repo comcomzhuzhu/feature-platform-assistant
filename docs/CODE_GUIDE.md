@@ -52,6 +52,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261210-deployment-verification-acceptance-review.md](../discuss/20261210-deployment-verification-acceptance-review.md) | 卡 H 验收复核：独立复跑门禁（890 passed、ruff 全绿）与四项不可改哈希；确认 T3/T6 结论正确且诚实；**必须整改两项**——`model_builder.py` 的 draft 后处理无条件生效会改变现网 OFF 路径（违反卡 E 等价性不变量）且执行记录「未改生产代码」与事实矛盾；卡 F 预算重设在部署侧未生效（仍为 90/8/60/3）；T1 待 G002 复跑、T2/T3/T4 需授权或真实流量；不放量 |
 | [20261209-vendor-kb-retrieval.md](../discuss/20261209-vendor-kb-retrieval.md) | knowledge_base 检索子集 vendored 到 `deploy/knowledge_base/kb_src`（17 个文件，字节一致）；启动器/打包默认改用仓库内路径，`--kb-root` 变为可选兜底；ruff 排除 vendored 目录；BGE 模型与 Milvus 仍为外部资源 |
 | [20261209-deploy-env-key-sync.md](../discuss/20261209-deploy-env-key-sync.md) | 部署脚本补齐新配置项：`deploy.sh` / `deploy/start.sh` 仅追加缺失 key（理解 shadow/routing、timeout、max_tokens、预算、目录开关），不覆盖现网值；预算差异只提示；`bash -n` 通过 |
 | [20261209-routing-regression-fixes.md](../discuss/20261209-routing-regression-fixes.md) | 卡 H 后续修复：G003 `business_query` 误判（定义措辞确定性纠偏 + prompt 规则）、G005/G007 VERSION claim 归一为绑定证据 `source_version`、G008 计算类措辞、G002 证据数据类型补齐（收紧为按 intent 特征匹配、仅限草稿已引用证据）；G009/G008 `MODEL_INVALID_OUTPUT` 日志定位为 `Extra data`，改为只取首个完整 JSON 对象并丢弃尾部，部署后恢复；`claims.py` 未改；新增 10 条测试，合计 894 passed |
