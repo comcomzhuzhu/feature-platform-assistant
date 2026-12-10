@@ -71,7 +71,7 @@ AI-Service → Session : http://app:8000/internal/v1/agent/...
 | `telemetry.py` | `X-Trace-ID/X-Run-ID/X-Turn-ID/X-Attempt-No` ContextVar 与传播 |
 | `metrics.py` | 有界标签的进程内计数器/耗时汇总，`/metrics` 导出 |
 
-目标态重写（R3，未接线）：
+目标态重写（R4，未接线）：
 
 - `contracts/request.py`、`understanding.py`、`plan.py`、`evidence.py`、`claim.py`、
   `outcome.py`、`event.py` 定义 Request / Understanding / ExecutionPlan / Evidence /
@@ -81,8 +81,10 @@ AI-Service → Session : http://app:8000/internal/v1/agent/...
 - `policy/` 已实现确定性 `Understanding → ExecutionPlan`：principal 知识范围
   （空范围 fail-closed）、风险分层、aspects 白名单与 `filtered_aspects`、固定澄清、
   域外专用通道、前置门控与四类 handoff、模板/步骤白名单；
-- `execution/`、`tools/`、`verification/`、`render/`、`observability/`
-  仍为 R4–R6 空骨架；
+- `tools/` 已实现只读 `catalog`（目录记录/覆盖证据、not_found 与 insufficient_coverage
+  分离、快照必填、范围前置）与 `rag`（coverage 三态、空结果≠失败、SOP 占位集合）；
+- `execution/` 已实现按计划顺序执行、EXISTENCE 短路、deadline 检查与证据聚合；
+- `verification/`、`render/`、`observability/` 仍为 R5/R6 空骨架；
 - 上表旧模块仍在服务当前链路，R7 收口时删除。
 
 HTTP 连接复用与网关探针：

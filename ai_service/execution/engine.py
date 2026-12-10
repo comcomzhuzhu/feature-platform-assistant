@@ -1,0 +1,202 @@
+"""执行层（R4）：按 ExecutionPlan 顺序调用只读工具并聚合证据。
+
+设计依据：``docs/agent-runtime-selection.md`` §7 / §9。
+
+- 只执行计划，不重新决策、不注入 PolicySignals；
+- EXISTENCE 模板只跑 catalog，返回后立即短路，不过 RAG、不过模型；
+- CLARIFY / DECLINE / HANDOFF / SMALLTALK 无步骤，不调工具；
+- 范围为空 fail-closed；工具缺失、超时、上游失败与空结果分别保留可区分状态。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from ai_service.contracts.evidence import Evidence
+from ai_service.contracts.plan import ExecutionPlan, PlanTemplate
+from ai_service.contracts.request import Request
+from ai_service.policy.scope import resolve_knowledge_scope
+from ai_service.tools.base import CatalogCoverage, CoverageState, ToolResult, ToolStatus
+from ai_service.tools.catalog import CatalogTool
+from ai_service.tools.rag import RagTool
+from ai_service.utils import utcnow
+
+
+@dataclass(frozen=True)
+class ExecutionResult:
+    """一次计划执行的聚合结果；R5 校验与 R6 结算的输入。"""
+
+    plan: ExecutionPlan
+    status: ToolStatus
+    evidence: tuple[Evidence, ...] = ()
+    coverage: CoverageState = CoverageState.NOT_REPORTED
+    error_code: str | None = None
+    catalog_coverage: CatalogCoverage | None = None
+    not_found: bool = False
+    short_circuit: bool = False
+    tool_results: tuple[ToolResult, ...] = ()
+    diagnostics: dict[str, Any] = field(default_factory=dict)
+
+
+class ExecutionEngine:
+    """按计划执行工具；不改变计划、不做业务判断。"""
+
+    def __init__(
+        self,
+        *,
+        catalog: CatalogTool | None = None,
+        rag: RagTool | None = None,
+    ) -> None:
+        self._catalog = catalog
+        self._rag = rag
+
+    async def execute(
+        self,
+        plan: ExecutionPlan,
+        request: Request,
+    ) -> ExecutionResult:
+        if not plan.steps:
+            return ExecutionResult(
+                plan=plan,
+                status=ToolStatus.OK,
+                diagnostics={"tool_calls": 0, "template": plan.template.value},
+            )
+
+        scope = resolve_knowledge_scope(request.principal)
+        if scope.is_empty:
+            return ExecutionResult(
+                plan=plan,
+                status=ToolStatus.DENIED,
+                error_code="SCOPE_EMPTY",
+                diagnostics={"reason": "SCOPE_EMPTY"},
+            )
+
+        results: list[ToolResult] = []
+        evidence: list[Evidence] = []
+        step_diagnostics: list[dict[str, Any]] = []
+        final: ToolResult | None = None
+
+        for step in plan.steps:
+            if utcnow() >= request.deadline_at:
+                final = ToolResult(
+                    tool=step.tool,
+                    status=ToolStatus.TIMEOUT,
+                    error_code="DEADLINE_EXCEEDED",
+                )
+                step_diagnostics.append(
+                    {
+                        "tool": step.tool,
+                        "status": final.status.value,
+                        "error_code": final.error_code,
+                    }
+                )
+                results.append(final)
+                break
+
+            if step.tool == "catalog":
+                if self._catalog is None:
+                    if plan.template is PlanTemplate.EXISTENCE:
+                        final = ToolResult(
+                            tool="catalog",
+                            status=ToolStatus.NOT_CONFIGURED,
+                            error_code="TOOL_NOT_CONFIGURED",
+                        )
+                        results.append(final)
+                        break
+                    step_diagnostics.append(
+                        {
+                            "tool": "catalog",
+                            "status": ToolStatus.NOT_CONFIGURED.value,
+                            "error_code": "TOOL_NOT_CONFIGURED",
+                        }
+                    )
+                    continue
+                result = await self._catalog.resolve(
+                    step.inputs.feature_ref,
+                    scope,
+                    deadline_at=request.deadline_at,
+                )
+            else:
+                if self._rag is None:
+                    final = ToolResult(
+                        tool="rag",
+                        status=ToolStatus.NOT_CONFIGURED,
+                        error_code="TOOL_NOT_CONFIGURED",
+                    )
+                    results.append(final)
+                    step_diagnostics.append(
+                        {
+                            "tool": "rag",
+                            "status": final.status.value,
+                            "error_code": final.error_code,
+                        }
+                    )
+                    break
+                result = await self._rag.retrieve(
+                    step.inputs.query,
+                    step.inputs.source_types,
+                    scope,
+                    top_k=step.inputs.top_k,
+                    deadline_at=request.deadline_at,
+                )
+
+            results.append(result)
+            evidence.extend(result.evidence)
+            step_diagnostics.append(
+                {
+                    "tool": result.tool,
+                    "status": result.status.value,
+                    "error_code": result.error_code,
+                    "evidence": len(result.evidence),
+                    "coverage": result.coverage.value,
+                }
+            )
+
+            if plan.template is PlanTemplate.EXISTENCE:
+                final = result
+                break
+            if step.tool == "catalog":
+                # 咨询模板中的 catalog 是可选前缀；失败不阻断 RAG。
+                continue
+            final = result
+            if result.status is not ToolStatus.OK:
+                break
+
+        if final is None:
+            final = results[-1] if results else None
+        if final is None:
+            return ExecutionResult(
+                plan=plan,
+                status=ToolStatus.EMPTY,
+                evidence=tuple(_dedupe(evidence)),
+                diagnostics={"steps": step_diagnostics},
+            )
+
+        return ExecutionResult(
+            plan=plan,
+            status=final.status,
+            evidence=tuple(_dedupe(evidence)),
+            coverage=final.coverage,
+            error_code=final.error_code,
+            catalog_coverage=final.catalog_coverage,
+            not_found=final.not_found,
+            short_circuit=plan.template is PlanTemplate.EXISTENCE,
+            tool_results=tuple(results),
+            diagnostics={
+                "template": plan.template.value,
+                "steps": step_diagnostics,
+                "tool_calls": len(results),
+            },
+        )
+
+
+def _dedupe(evidence: list[Evidence]) -> list[Evidence]:
+    seen: set[str] = set()
+    ordered: list[Evidence] = []
+    for item in evidence:
+        if item.evidence_id in seen:
+            continue
+        seen.add(item.evidence_id)
+        ordered.append(item)
+    return ordered
