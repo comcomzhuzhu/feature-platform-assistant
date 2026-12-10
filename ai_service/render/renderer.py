@@ -1,0 +1,333 @@
+"""渲染层（R5）：只把已验证 Outcome 渲染为用户可见文本与引用。
+
+设计依据：``docs/agent-runtime-selection.md`` §8。
+
+- ANSWER 只拼接已验证 claims；``[S#]`` 由本模块生成；
+- 引用上限默认 5 条，超出按首次引用顺序截断并记录被截断数；
+- DEGRADED / DECLINE / HANDOFF / CLARIFY / SMALLTALK 使用固定模板；
+- 存在性模板包含查询对象、快照版本、结论范围与下一步；
+- SOP 模板只使用 SOP 证据，无命中明确「暂无流程记录」，不拼接其他来源。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from ai_service.contracts.evidence import Evidence, EvidenceKind
+from ai_service.contracts.outcome import Outcome, OutcomeType
+from ai_service.contracts.plan import DenyReason, PlanTemplate
+from ai_service.execution.engine import ExecutionResult
+from ai_service.render.templates import (
+    MAX_CITATIONS,
+    SMALLTALK_TEXT,
+    degraded_text,
+    deny_text,
+    handoff_text,
+)
+
+
+@dataclass(frozen=True)
+class RenderedCitation:
+    marker: str
+    evidence_id: str
+    source_type: str
+    source_id: str
+    source_version: str
+
+
+@dataclass(frozen=True)
+class RenderedAnswer:
+    text: str
+    outcome_type: OutcomeType
+    citations: tuple[RenderedCitation, ...] = ()
+    truncated_citations: int = 0
+    dropped_claims: int = 0
+    diagnostics: dict = field(default_factory=dict)
+
+
+class AnswerRenderer:
+    """确定性渲染器；不调用模型、不引入证据之外的事实。"""
+
+    def __init__(self, max_citations: int = MAX_CITATIONS) -> None:
+        if max_citations < 1:
+            raise ValueError("max_citations 必须 >= 1")
+        self._max_citations = max_citations
+
+    def render(self, outcome: Outcome, execution: ExecutionResult) -> RenderedAnswer:
+        template = execution.plan.template
+        if outcome.outcome_type is OutcomeType.CLARIFY:
+            return self._clarify(outcome, execution)
+        if outcome.outcome_type is OutcomeType.DECLINE:
+            return self._decline(outcome, execution)
+        if outcome.outcome_type is OutcomeType.HANDOFF:
+            return self._handoff(outcome, execution)
+        if outcome.outcome_type is OutcomeType.DEGRADED:
+            return self._degraded(outcome)
+        if template is PlanTemplate.SMALLTALK:
+            return RenderedAnswer(
+                text=SMALLTALK_TEXT,
+                outcome_type=OutcomeType.ANSWER,
+                diagnostics={"template": PlanTemplate.SMALLTALK.value},
+            )
+        if template is PlanTemplate.EXISTENCE:
+            return self._existence(outcome, execution)
+        if template is PlanTemplate.SOP:
+            return self._sop(outcome)
+        return self._claims(outcome)
+
+    # ---------------------------------------------------------------- templates
+
+    @staticmethod
+    def _clarify(outcome: Outcome, execution: ExecutionResult) -> RenderedAnswer:
+        question = outcome.diagnostics.get("clarification_question")
+        if not isinstance(question, str) or not question.strip():
+            planned = execution.plan.clarification_question
+            question = planned.value if planned is not None else None
+        text = question or "请补充更完整的特征名或问题描述。"
+        return RenderedAnswer(
+            text=text,
+            outcome_type=OutcomeType.CLARIFY,
+            diagnostics={"template": PlanTemplate.CLARIFY.value},
+        )
+
+    @staticmethod
+    def _decline(outcome: Outcome, execution: ExecutionResult) -> RenderedAnswer:
+        raw = outcome.diagnostics.get("deny_reason")
+        reason = None
+        if isinstance(raw, str):
+            try:
+                reason = DenyReason(raw)
+            except ValueError:
+                reason = execution.plan.deny_reason
+        else:
+            reason = execution.plan.deny_reason
+        return RenderedAnswer(
+            text=deny_text(reason),
+            outcome_type=OutcomeType.DECLINE,
+            diagnostics={
+                "template": PlanTemplate.DECLINE.value,
+                "deny_reason": reason.value if reason else None,
+            },
+        )
+
+    @staticmethod
+    def _handoff(outcome: Outcome, execution: ExecutionResult) -> RenderedAnswer:
+        reason = outcome.handoff_reason or execution.plan.handoff_reason
+        return RenderedAnswer(
+            text=handoff_text(reason),
+            outcome_type=OutcomeType.HANDOFF,
+            diagnostics={
+                "template": PlanTemplate.HANDOFF.value,
+                "handoff_reason": reason.value if reason else None,
+            },
+        )
+
+    @staticmethod
+    def _degraded(outcome: Outcome) -> RenderedAnswer:
+        raw = outcome.diagnostics.get("error_code")
+        error_code = raw if isinstance(raw, str) else None
+        return RenderedAnswer(
+            text=degraded_text(error_code),
+            outcome_type=OutcomeType.DEGRADED,
+            diagnostics={"error_code": error_code},
+        )
+
+    # ---------------------------------------------------------------- answer
+
+    def _existence(
+        self,
+        outcome: Outcome,
+        execution: ExecutionResult,
+    ) -> RenderedAnswer:
+        feature_ref = _feature_ref(execution)
+        not_found = bool(execution.not_found)
+        evidence = list(outcome.evidence)
+        citation = _first_citation(
+            evidence,
+            EvidenceKind.CATALOG_COVERAGE if not_found else EvidenceKind.CATALOG_RECORD,
+        )
+        snapshot = (
+            execution.catalog_coverage.snapshot_version
+            if execution.catalog_coverage is not None
+            else None
+        )
+        if outcome.draft is not None and outcome.draft.claims:
+            conclusion = outcome.draft.claims[0].text
+        else:
+            conclusion = (
+                f"特征 {feature_ref} 不在权威特征目录的本次完整查询范围内。"
+                if not_found
+                else f"特征 {feature_ref} 在权威特征目录中存在。"
+            )
+        lines = [
+            f"【存在性核验】{feature_ref}",
+            f"结论：{conclusion}",
+            f"查询对象：{feature_ref}",
+            f"快照版本：{snapshot or '未提供'}",
+            (
+                "结论范围：仅代表本次权威目录查询的完整覆盖范围，不代表其他系统。"
+                if not_found
+                else "结论范围：仅限本次权威目录查询覆盖范围。"
+            ),
+            (
+                "下一步：请确认字段名拼写，或转人工确认。"
+                if not_found
+                else "下一步：如需查看口径、来源或使用方式，请继续提问。"
+            ),
+        ]
+        if not not_found:
+            record = _first_evidence(evidence, EvidenceKind.CATALOG_RECORD)
+            if record is not None:
+                lines.insert(3, "目录记录：")
+                lines.insert(4, record.snippet)
+        if citation is not None:
+            lines.append(f"依据：{citation.marker}")
+        citations = (citation,) if citation is not None else ()
+        return RenderedAnswer(
+            text="\n".join(lines),
+            outcome_type=OutcomeType.ANSWER,
+            citations=citations,
+            diagnostics={
+                "template": PlanTemplate.EXISTENCE.value,
+                "not_found": not_found,
+                "snapshot_version": snapshot,
+            },
+        )
+
+    def _sop(self, outcome: Outcome) -> RenderedAnswer:
+        sop = [
+            item for item in outcome.evidence if item.kind is EvidenceKind.SOP_RECORD
+        ]
+        if not sop:
+            return RenderedAnswer(
+                text=degraded_text("SOP_NOT_FOUND"),
+                outcome_type=outcome.outcome_type,
+                diagnostics={"template": PlanTemplate.SOP.value, "sop_found": False},
+            )
+        record = sop[0]
+        citation = _make_citation("[S1]", record)
+        steps = [line.strip() for line in record.snippet.splitlines() if line.strip()]
+        if steps:
+            numbered = [
+                f"{index}. {line}"
+                for index, line in enumerate(steps[:30], start=1)
+            ]
+            if len(steps) > 30:
+                numbered.append("……")
+            body = "\n".join(numbered)
+        else:
+            body = record.snippet
+        text = (
+            "【流程说明】\n"
+            f"来源：{record.source_id}（版本 {record.source_version}）\n"
+            "步骤/要点：\n"
+            f"{body}\n"
+            "以上内容来自受控 SOP 记录，如需进一步确认请联系值班同学。\n"
+            f"依据：{citation.marker}"
+        )
+        return RenderedAnswer(
+            text=text,
+            outcome_type=outcome.outcome_type,
+            citations=(citation,),
+            diagnostics={
+                "template": PlanTemplate.SOP.value,
+                "sop_found": True,
+                "step_count": min(len(steps), 30),
+            },
+        )
+
+    def _claims(self, outcome: Outcome) -> RenderedAnswer:
+        if outcome.draft is None:
+            return RenderedAnswer(
+                text=degraded_text("NO_EVIDENCE"),
+                outcome_type=OutcomeType.DEGRADED,
+                diagnostics={"error_code": "NO_EVIDENCE"},
+            )
+        evidence_map = {item.evidence_id: item for item in outcome.evidence}
+        ordered_ids: list[str] = []
+        for claim in outcome.draft.claims:
+            for evidence_id in claim.evidence_ids:
+                if evidence_id in evidence_map and evidence_id not in ordered_ids:
+                    ordered_ids.append(evidence_id)
+        retained = ordered_ids[: self._max_citations]
+        truncated = max(0, len(ordered_ids) - len(retained))
+        markers = {
+            evidence_id: f"[S{index}]"
+            for index, evidence_id in enumerate(retained, start=1)
+        }
+
+        lines: list[str] = []
+        dropped_claims = 0
+        for claim in outcome.draft.claims:
+            claim_markers: list[str] = []
+            for evidence_id in claim.evidence_ids:
+                marker = markers.get(evidence_id)
+                if marker is not None and marker not in claim_markers:
+                    claim_markers.append(marker)
+            if not claim_markers:
+                dropped_claims += 1
+                continue
+            lines.append(claim.text + " " + "".join(claim_markers))
+
+        if not lines:
+            return RenderedAnswer(
+                text=degraded_text("NO_EVIDENCE"),
+                outcome_type=OutcomeType.DEGRADED,
+                citations=(),
+                truncated_citations=truncated,
+                dropped_claims=dropped_claims,
+                diagnostics={"error_code": "NO_EVIDENCE"},
+            )
+
+        citations = tuple(
+            _make_citation(markers[evidence_id], evidence_map[evidence_id])
+            for evidence_id in retained
+        )
+        return RenderedAnswer(
+            text="\n".join(lines),
+            outcome_type=OutcomeType.ANSWER,
+            citations=citations,
+            truncated_citations=truncated,
+            dropped_claims=dropped_claims,
+            diagnostics={
+                "template": PlanTemplate.CONSULTATION.value,
+                "citation_count": len(citations),
+            },
+        )
+
+
+def _feature_ref(execution: ExecutionResult) -> str:
+    for step in execution.plan.steps:
+        if step.tool == "catalog":
+            return step.inputs.feature_ref
+    return "该特征"
+
+
+def _first_evidence(
+    evidence: list[Evidence],
+    kind: EvidenceKind,
+) -> Evidence | None:
+    for item in evidence:
+        if item.kind is kind:
+            return item
+    return None
+
+
+def _first_citation(
+    evidence: list[Evidence],
+    kind: EvidenceKind,
+) -> RenderedCitation | None:
+    item = _first_evidence(evidence, kind)
+    if item is None:
+        return None
+    return _make_citation("[S1]", item)
+
+
+def _make_citation(marker: str, evidence: Evidence) -> RenderedCitation:
+    return RenderedCitation(
+        marker=marker,
+        evidence_id=evidence.evidence_id,
+        source_type=evidence.source_type.value,
+        source_id=evidence.source_id,
+        source_version=evidence.source_version,
+    )

@@ -71,7 +71,7 @@ AI-Service → Session : http://app:8000/internal/v1/agent/...
 | `telemetry.py` | `X-Trace-ID/X-Run-ID/X-Turn-ID/X-Attempt-No` ContextVar 与传播 |
 | `metrics.py` | 有界标签的进程内计数器/耗时汇总，`/metrics` 导出 |
 
-目标态重写（R5a，未接线）：
+目标态重写（R5，未接线）：
 
 - `contracts/request.py`、`understanding.py`、`plan.py`、`evidence.py`、`claim.py`、
   `outcome.py`、`event.py` 定义 Request / Understanding / ExecutionPlan / Evidence /
@@ -86,7 +86,11 @@ AI-Service → Session : http://app:8000/internal/v1/agent/...
 - `execution/` 已实现按计划顺序执行、EXISTENCE 短路、deadline 检查与证据聚合；
   `execution/generation.py` 已实现结构化 claims 生成（EXISTENCE/SOP/无证据跳过、
   evidence_id 与禁止内容校验、非法输出最多 repair 1 次、独立超时/token）；
-- `verification/`、`render/`、`observability/` 仍为 R5b/R6 空骨架；
+- `verification/` 已实现 EXISTENCE 目录绑定、存在断言门禁、证据子集/版本/可见性/
+  trust/approved sources 校验，校验失败直接 DEGRADED；
+- `render/` 已实现 ANSWER claims 拼接与引用上限 5、存在性/SOP/CLARIFY/DECLINE/
+  HANDOFF/DEGRADED/SMALLTALK 固定模板与错误码文案；
+- `observability/` 仍为 R6 空骨架；
 - 上表旧模块仍在服务当前链路，R7 收口时删除。
 
 HTTP 连接复用与网关探针：
