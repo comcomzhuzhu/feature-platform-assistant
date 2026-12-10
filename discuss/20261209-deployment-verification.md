@@ -119,8 +119,10 @@ VERSION claim 不得剩任何字符。两条都是**版本 claim 多写了内容
   key point 均覆盖；G006 ON 少一条“资料版本”claim（非金标 key point）；
   G001/G007/G010 完全一致。
 - **G009 ON 再次 DEGRADED**：经 DB 查询 `run_bfd25e89265042f983fbfb35c881083a`
-  的 `diagnostics->>'error_code'` 为 **`MODEL_INVALID_OUTPUT`**（初始生成与一次修复
-  均未通过 `AnswerDraft` 严格解析），不是检索无证据或 claim 校验失败；
+  的 `diagnostics->>'error_code'` 为 **`MODEL_INVALID_OUTPUT`**；随后日志取证为
+  `JSONDecodeError: Extra data`（模型在完整 JSON 对象后追加重复对象/说明，
+  char 831/967，首答与修复各一次）。**已修复**：只解析首个完整 JSON 对象、
+  丢弃尾部（`draft_trailing_data_ignored chars=<n>`），其余校验不变，待部署复跑。
   同代码早前 ON（`on_20261210055426`）该用例回答完整（含 BIGINT）。
   2026-12-10 共 6 次 ON 中 G009 降级 2 次，属间歇性降级。
 - 本次 ON 报告无 `error_code` 字段，说明服务器上的

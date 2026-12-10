@@ -186,6 +186,32 @@ async def test_invalid_output_logs_safe_reason(caplog) -> None:
 
 
 @pytest.mark.parametrize(
+    "content",
+    [
+        # 重复对象（生产 G009 的 Extra data 形态）
+        '{"claims":[{"claim_id":"c1","kind":"DEFINITION","text":"x","evidence_ids":["ev1"]}],'
+        '"closing":null}{"claims":[]}',
+        # 完整对象后追加自然语言说明
+        '{"claims":[{"claim_id":"c1","kind":"DEFINITION","text":"x","evidence_ids":["ev1"]}],'
+        '"closing":null}\n以上是结构化结果。',
+    ],
+)
+async def test_trailing_data_after_json_object_is_ignored(content: str) -> None:
+    """只保留首个完整对象；尾部多余内容不得导致整轮降级。"""
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=_completion(content))
+
+    result = await _builder(handler).build(
+        request=_request(),
+        intent=RuleBasedIntentClassifier().classify("定义"),
+        evidence=[_evidence()],
+    )
+    assert result is not None
+    assert result.claims[0].claim_id == "c1"
+
+
+@pytest.mark.parametrize(
     ("usage", "expected"),
     [
         (

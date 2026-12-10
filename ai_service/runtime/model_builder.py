@@ -53,6 +53,17 @@ _FENCE_PATTERN = re.compile(
 _DATA_TYPE_PATTERN = re.compile(
     r"数据类型\s*(?:[:：]|为)\s*([A-Za-z][A-Za-z0-9_]*(?:\s*\([0-9,\s]+\))?)"
 )
+_JSON_DECODER = json.JSONDecoder()
+
+
+def _decode_first_json(text: str) -> tuple[Any, str]:
+    """解析首个完整 JSON 值，并返回其后的尾部文本。
+
+    模型偶发在一个完整对象后追加重复对象或说明，``json.loads`` 会报
+    ``Extra data``。这里只取第一个对象继续严格校验，尾部内容丢弃。
+    """
+    value, end = _JSON_DECODER.raw_decode(text)
+    return value, text[end:].strip()
 
 
 def _ensure_data_type_claim(
@@ -484,7 +495,9 @@ class OpenAICompatibleStructuredDraftBuilder(DraftBuilder):
         fence = _FENCE_PATTERN.match(text)
         if fence:
             text = fence.group(1).strip()
-        payload = json.loads(text)
+        payload, trailing = _decode_first_json(text)
+        if trailing:
+            logger.warning("draft_trailing_data_ignored chars=%d", len(trailing))
         if not isinstance(payload, dict) or "claims" not in payload:
             raise ValueError("顶层必须包含 claims")
         if set(payload) - {"claims", "closing"}:

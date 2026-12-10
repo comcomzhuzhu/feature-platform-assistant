@@ -70,8 +70,14 @@
   `draft_parse_failed run=<id> reason=<异常类型+自有文案> evidence=<n>`；
   - `ValidationError` 只记异常类型，避免 pydantic 消息携带输入值入日志；
   - 不记录模型正文，不改变 `MODEL_INVALID_OUTPUT` 错误码与一次修复语义。
-- 限制：本次只加可观测性，未放宽 `_parse_draft`/校验器；根因修复待复现后
-  按具体失败类别决定。
+- 根因（2026-12-10 日志取证）：`draft_parse_failed ... reason=JSONDecodeError:
+  Extra data: line 1 column 832/967`，模型在一个完整 JSON 对象后追加了重复对象
+  或说明文本；首答与修复各一次，故整轮 `MODEL_INVALID_OUTPUT`。
+- 修复：`_decode_first_json` 使用 `JSONDecoder.raw_decode` 解析首个完整对象，
+  尾部内容仅告警 `draft_trailing_data_ignored chars=<n>` 并丢弃；
+  `claims` 非空、kind、evidence_ids、VERSION/数据类型等校验全部不变。
+- 限制：只容忍“对象后有多余内容”，不改变截断 JSON、空 claims、非法 kind 等
+  既有拒绝语义。
 
 ## 3. 契约与边界
 
@@ -82,7 +88,7 @@
 
 ## 4. 测试
 
-新增 8 条：
+新增 10 条：
 
 - `tests/test_understanding_shadow.py`：
   - 定义措辞 + `business_query` → 归一为 `feature_consultation`；
@@ -94,7 +100,9 @@
   - 已有数据类型 claim 时不重复补；
   - 同批检索含其他特征 DECIMAL 时不得注入当前回答（G002 回归）。
 - `tests/test_structured_draft_builder.py`：
-  - 解析失败日志只含异常类型，不含模型正文。
+  - 解析失败日志只含异常类型，不含模型正文；
+  - 完整对象后追加重复对象 → 取首个对象；
+  - 完整对象后追加说明文本 → 取首个对象。
 
 执行：
 
@@ -102,21 +110,22 @@
 ruff check feature_assistant ai_service tests datasets
 All checks passed!
 
-pytest -q tests/test_ai_service_metrics.py -k "data_type or version"
-4 passed, 4 deselected
+pytest -q tests/test_structured_draft_builder.py
+31 passed
 
 pytest -q
-892 passed, 2 warnings
+894 passed, 2 warnings
 ```
 
-合计 **892 passed**（884 基线 + 8 新增）。
+合计 **894 passed**（884 基线 + 10 新增）。
 
 ## 5. 未验证 / 下一步
 
 1. 2026-12-10 已部署 `57ef275` 并复跑 ON：10/10 ANSWER、0 DEGRADED、
    0 存在性违规；G002 只保留 BIGINT、不再出现 DECIMAL；G003/G009 均恢复 ANSWER。
-   G009 在同代码对比中偶发 DEGRADED，已定位 `error_code=MODEL_INVALID_OUTPUT`
-   （初始与修复两次解析失败），本次已加安全解析失败日志，待复现后按类别处理。
+   G009 在同代码对比中偶发 DEGRADED，已定位 `error_code=MODEL_INVALID_OUTPUT`，
+   日志显示为 `JSONDecodeError: Extra data`（对象后追加内容）；已改为取首个
+   完整 JSON 对象并丢弃尾部，待部署复跑确认。
 2. 同代码 OFF 基线已补跑（`off_20261210060103` vs `on_20261210060256`）：
    6 条文本差异可解释、0 存在性违规；G009 ON 间歇 DEGRADED，
    详见 [20261209-deployment-verification.md](20261209-deployment-verification.md)
