@@ -97,6 +97,19 @@ VERSION claim 不得剩任何字符。两条都是**版本 claim 多写了内容
   `db_enrich`，下次 ON 报告可直接定位降级原因。
 - 结论：G002 内容缺口已修复；新增 G003 降级未闭环，T1 仍未最终闭环，S1 仍为 `false`。
 
+### 2026-12-10 第三轮复跑（`57ef275` 部署后）
+
+- ON `on_20261210034146`（START 03:41:46 UTC）：**10/10 ANSWER、0 DEGRADED、
+  0 存在性违规**；claims 65、citations 10，`same_citations=9/10`（仅 G004 引用减少）。
+- G002：仅“近1天支付订单数的数据类型为 BIGINT”，**不再出现跨特征 DECIMAL**。
+- G003/G009 均恢复 ANSWER，分别补齐 `DECIMAL(18,2)`、`BIGINT`。
+- 10 条用例数据类型 claim 均与金标 key point 一致：
+  G001/G004/G007 DECIMAL(18,2)、G002/G009/G010 BIGINT、G005/G006 STRING、G008 INT；
+  定义类 key point（口径/范围/取整规则）逐条覆盖，引用均指向预期特征 chunk。
+- 10 条字段差异仍为措辞、claim 拆分/合并与补充信息差异；
+  因 OFF 基线是 `02:11` 旧代码报告，尚未做“同代码 OFF vs ON”逐字段对比，
+  T1 形式上仍未闭环，S1 仍为 `false`。
+
 ## 3. T2 HANDOFF 真实链路（未验证）
 
 - eval 入口触发“请帮我转人工”：`outcome_type=HANDOFF`，

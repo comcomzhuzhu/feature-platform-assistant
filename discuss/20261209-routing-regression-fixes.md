@@ -56,8 +56,9 @@
     `feature_ref`）的证据；拿不到特征名时不补；
   - claim 文本带特征名：`<feature_ref> 的数据类型为 X。`；
   - prompt 同步要求“只写当前问题特征的数据类型，不得写入其他特征的数据类型”。
-- 实测（2026-12-10 两次 ON 复跑）：9 条 ANSWER 用例均由模型自行写出数据类型，
-  G002 出现 BIGINT；收紧前的跨特征 DECIMAL 由本次修正消除，待部署复跑确认。
+- 实测（2026-12-10）：`e656ee4` 部署后 ON 出现 G003/G009 降级；`57ef275`
+  收紧部署后第三轮 ON 为 10/10 ANSWER、0 DEGRADED、0 存在性违规，
+  9 条用例由模型自行写出数据类型，G002 仅保留 BIGINT，跨特征 DECIMAL 已消除。
 
 ## 3. 契约与边界
 
@@ -97,14 +98,12 @@ pytest -q
 
 ## 5. 未验证 / 下一步
 
-1. 部署本次收紧后的镜像，只重跑 ON（复用现有 OFF 报告），确认：
-   - G002 只保留 BIGINT、不再出现 DECIMAL；
-   - G003 是否仍 DEGRADED。2026-12-10 两次 ON 复跑 G003 均为 DEGRADED
-     （`last_error=null`，无 claim/citation，耗时正常 36～51s），
-     G009 一次 DEGRADED、一次 ANSWER；已完成与未完成用例的 error_code
-     尚不可见，`verify_deployment.py` 的 `db_enrich` 已增加
-     `r.diagnostics->>'error_code'`，下次报告可直接定位是 `NO_EVIDENCE`
-     还是 claim 校验失败。
-2. 若 G003 变成 CLARIFY（LLM 未给 feature mention），补 mention 抽取或规则回退。
+1. 2026-12-10 已部署 `57ef275` 并复跑 ON：10/10 ANSWER、0 DEGRADED、
+   0 存在性违规；G002 只保留 BIGINT、不再出现 DECIMAL；G003/G009 均恢复 ANSWER。
+   G003 在 `e656ee4` 两轮中均 DEGRADED、收紧后恢复，时间上与首版兜底注入相关，
+   但当时未取到 error_code，**不作完全归因**；后续若再出现，用报告中的
+   `error_code` 定位是 `NO_EVIDENCE` 还是 claim 校验失败。
+2. 同代码 OFF 基线：当前 OFF 报告为 `02:11` 旧代码生成，T1 的形式闭环需在
+   `57ef275` 上补跑 OFF 后与 ON 逐字段对比；本次内容层面已无缺项。
 3. T2 outbox（`AGENT_HANDOFF_ENABLED=false`）、T3 生产样本、T4 histogram 样本
    仍按卡 H 记录处理，本次未改变。
