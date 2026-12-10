@@ -196,7 +196,7 @@ handoff / handoff_reason
 | 编排 | 八阶段 Phase FSM，driver 2205 行 | 薄状态机 + 显式 `ExecutionPlan` |
 | 策略产物 | `workflow_id` | 类型化 `ExecutionPlan`（模板 + ≤2 步） |
 | 检索 query | 本轮 `question` + `feature_ref` | `resolved_query`（+ `feature_ref`） |
-| 流程类问题 | 无通道 | `sop` 工具 + SOP 证据 |
+| 流程类问题 | 无通道 | `rag` 受控查询（`source_types=[SOP]`）+ SOP 证据 |
 | 模式开关 | shadow / routing / 后处理三层 | 无 shadow；后处理恒生效 |
 | 失败兜底 | LLM 失败回退规则 | 重试 1 次 → 明确降级码 |
 | 回滚 | 关开关 | 回退部署版本 |
