@@ -71,6 +71,10 @@ class AIServiceSettings(BaseSettings):
     agent_understand_timeout_seconds: float = 3.0
     agent_understand_max_tokens: int = 512
 
+    # 回答生成（结构化 claims）：独立超时/token，不与理解层共享预算。
+    agent_generation_timeout_seconds: float = 12.0
+    agent_generation_max_tokens: int = 1024
+
 
 @lru_cache
 def get_ai_settings() -> AIServiceSettings:

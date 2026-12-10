@@ -71,7 +71,7 @@ AI-Service → Session : http://app:8000/internal/v1/agent/...
 | `telemetry.py` | `X-Trace-ID/X-Run-ID/X-Turn-ID/X-Attempt-No` ContextVar 与传播 |
 | `metrics.py` | 有界标签的进程内计数器/耗时汇总，`/metrics` 导出 |
 
-目标态重写（R4，未接线）：
+目标态重写（R5a，未接线）：
 
 - `contracts/request.py`、`understanding.py`、`plan.py`、`evidence.py`、`claim.py`、
   `outcome.py`、`event.py` 定义 Request / Understanding / ExecutionPlan / Evidence /
@@ -84,7 +84,9 @@ AI-Service → Session : http://app:8000/internal/v1/agent/...
 - `tools/` 已实现只读 `catalog`（目录记录/覆盖证据、not_found 与 insufficient_coverage
   分离、快照必填、范围前置）与 `rag`（coverage 三态、空结果≠失败、SOP 占位集合）；
 - `execution/` 已实现按计划顺序执行、EXISTENCE 短路、deadline 检查与证据聚合；
-- `verification/`、`render/`、`observability/` 仍为 R5/R6 空骨架；
+  `execution/generation.py` 已实现结构化 claims 生成（EXISTENCE/SOP/无证据跳过、
+  evidence_id 与禁止内容校验、非法输出最多 repair 1 次、独立超时/token）；
+- `verification/`、`render/`、`observability/` 仍为 R5b/R6 空骨架；
 - 上表旧模块仍在服务当前链路，R7 收口时删除。
 
 HTTP 连接复用与网关探针：
@@ -468,6 +470,8 @@ Authorization: Bearer <INTERNAL_SERVICE_TOKEN>
 | `AGENT_UNDERSTAND_ROUTING_ENABLED` | false；理解层接线开关，开启后规则快路径优先、其余走 LLM，失败回退规则 |
 | `AGENT_UNDERSTAND_TIMEOUT_SECONDS` | 3；shadow 独立超时，不占 Agent 预算 |
 | `AGENT_UNDERSTAND_MAX_TOKENS` | 512；shadow 单次输出上限 |
+| `AGENT_GENERATION_TIMEOUT_SECONDS` | 12；目标态生成层独立超时（R5a，未接线） |
+| `AGENT_GENERATION_MAX_TOKENS` | 1024；目标态结构化 claims 输出上限 |
 | `LOG_LEVEL` | INFO；app 与 AI-Service 共用 |
 
 Session 侧还配置 `AI_SERVICE_URL`、AI HTTP 超时、默认 permission codes 和
