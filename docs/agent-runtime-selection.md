@@ -242,9 +242,9 @@ deadline 检查先于工具调用；`EXISTENCE` 模板只跑 catalog 并短路�
 - 存在断言门禁从旧实现迁入，**未用新金标重新评估误杀率**；
 - 尚未做「理解 → 策略 → 执行 → 生成 → 校验 → 渲染」的端到端联调（R6 承担）。
 
-## 9. Runtime
+## 9. Runtime（R6 已实现：`runtime/agent_runtime.py`）
 
-- **薄状态机**：只有「进行中 / 已结算 / 已取消」三态；阶段语义由 `ExecutionPlan` 表达，
+- **薄状态机**：`RUNNING` / `SETTLED` / `CANCELLED` 三态；阶段语义由 `ExecutionPlan` 表达，
   新增能力不必改编排骨架。
 - **预算（每轮两次模型调用）**：整轮 deadline + 模型调用上限 + 工具调用上限 + repair 上限；耗尽即降级。
   - 模型调用 = **理解 1 次 + 生成 1 次**，各自独立超时（理解 `AGENT_UNDERSTAND_TIMEOUT_SECONDS=3`、
@@ -252,30 +252,50 @@ deadline 检查先于工具调用；`EXISTENCE` 模板只跑 catalog 并短路�
   - **repair 上限 1 次且只归属生成层**；校验层不得再触发生成；
   - 工具调用上限 ≥ 2（`catalog` + `rag`）；**不保留 `gather_rounds` 之类的死字段**。
 - 取消与租约：每个检查点（**理解前、工具前、生成前、结算前**）复查；**租约不可确认即停止**。
-- 事件：NDJSON + durable ack，失败即终止执行；事件只用于轨迹与诊断，**不是第二套状态机**；
-  事件需覆盖六段（理解 / 策略 / 执行 / 生成 / 校验 / 渲染）。
+- 事件（R6 已实现）：`UNDERSTANDING_FINISHED` → `PLAN_CREATED` → `TOOL_STARTED` / `TOOL_FINISHED`
+  → `MODEL_CALL_FINISHED` → `VERIFICATION_FINISHED` → `RENDER_FINISHED` → `RUN_SETTLED`；
+  NDJSON + durable ack，**ack 失败即终止执行**；事件只用于轨迹与诊断，**不是第二套状态机**。
 - attempt 防重：进程内 + Session 侧 dispatch marker。
+- **R6 未验证项**：`precondition_gate` 只有注入点（`Request` 尚无渠道/人群字段，默认未配置门控）；
+  未做真实 Session Service 联调（NDJSON/ack 端点与结算响应按既有协议假设）；
+  Session 侧 dispatch marker 与新 app 的配合未实测；
+  未在真实模型/RAG/目录网关下实测时延与预算余量。
 
 ## 10. 可观测与评测
 
-- 事件：理解、策略、工具、检索、模型、校验、结算。
-- 指标：有界维度（model / prompt_version / result / direction / provenance 等），
+- 事件（R6 已实现）：见 §9 的六段事件序列。
+- 指标（R6 已实现）：`agent_stage_seconds`（histogram）、`agent_verification{error_code}`、
+  `agent_dropped_claims_total`、`agent_truncated_citations_total`；
+  维度有界（model / prompt_version / result / direction / provenance 等），
   耗时带 histogram bucket；**桶上界 ≠ 精确 P95**，取数必须写明桶配置与「进程内、重启清零」。
+  **未接 Prometheus / 告警**（R6 未验证项）。
 - 评测分层：L1 检索、L2 目录、L3 端到端回放、L4 SOP；
   指标按 task / aspects / feature_ref / 澄清 / 域外 / 存在性高危**分别**统计，不合并成单一准确率。
 
-## 11. 与当前实现的差异
+## 11. 实施状态（R1–R6 已交付，R7 收口）
 
-| 维度 | 当前实现 | 目标态 |
-| --- | --- | --- |
-| 意图来源 | 规则分类器（831 行）+ 默认关闭的 LLM 理解 | **LLM 唯一来源**，规则整体移除 |
-| 编排 | 八阶段 Phase FSM，driver 2205 行 | 薄状态机 + 显式 `ExecutionPlan` |
-| 策略产物 | `workflow_id` | 类型化 `ExecutionPlan`（模板 + ≤2 步） |
-| 检索 query | 本轮 `question` + `feature_ref` | `resolved_query`（+ `feature_ref`） |
-| 流程类问题 | 无通道 | `rag` 受控查询（`source_types=[SOP]`）+ SOP 证据 |
-| 模式开关 | shadow / routing / 后处理三层 | 无 shadow；后处理恒生效 |
-| 失败兜底 | LLM 失败回退规则 | 重试 1 次 → 明确降级码 |
-| 回滚 | 关开关 | 回退部署版本 |
+| 维度 | 旧实现（待 R7 删除） | 目标态 | 状态 |
+| --- | --- | --- | --- |
+| 意图来源 | 规则分类器（831 行）+ 默认关闭的 LLM 理解 | **LLM 唯一来源**，规则整体移除 | ✅ R2/R3 |
+| 编排 | 八阶段 Phase FSM，driver 2205 行 | 薄状态机 + 显式 `ExecutionPlan` | ✅ R6 |
+| 策略产物 | `workflow_id` | 类型化 `ExecutionPlan`（模板 + ≤2 步） | ✅ R3 |
+| 检索 query | 本轮 `question` + `feature_ref` | `resolved_query`（+ `feature_ref`） | ✅ R3/R4 |
+| 流程类问题 | 无通道 | `rag` 受控查询（`source_types=[SOP]`）+ SOP 证据 | ✅ R4 |
+| 模式开关 | shadow / routing / 后处理三层 | 无 shadow；后处理恒生效 | ✅ R2/R5a |
+| 失败兜底 | LLM 失败回退规则 | 重试 1 次 → 明确降级码 | ✅ R2 |
+| 回滚 | 关开关 | 回退部署版本 | ✅ R6 |
+
+**R7 收口时的删除边界（必须先核实引用）**：
+
+- **可直接删除**（新链路未引用）：`ai_service/runtime/{driver,intent,model_builder,phases,policy,sop,tools,understanding,workflows}.py`、
+  `ai_service/contracts/{agent,claims}.py`、`ai_service/{event_sink,metrics,telemetry,retrieval,catalog}.py`、
+  `tests/support/legacy_app.py`（R6 复制的旧 app 副本）。
+- **仍被新链路引用，必须先迁移或保留**：`ai_service/cancellation.py`
+  （`LeaseSnapshot` ← `runtime/agent_runtime.py`、`HttpLeaseChecker` ← `app.py`）、
+  `ai_service/attempt_registry.py`（`app.py`）、`ai_service/http_clients.py`（`app.py`）、
+  `ai_service/utils.py`（`utcnow` / `new_id`，被 execution / tools / verification / observability 引用）。
+- `ai_service/gateway_probe.py`（阶段 0 探针 CLI）与 `ai_service/feature_identity.py`：
+  与新链路无耦合，是否保留由 R7 决定（保留需在文档注明用途）。
 
 ## 12. 风险与缓解
 
