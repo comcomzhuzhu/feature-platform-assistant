@@ -36,7 +36,11 @@ POST /v1/agent/execute
                ▼
 ┌─ execution（确定性）──────────────────────────────────────┐
 │ 按 plan 调只读工具：catalog / rag（SOP 走 rag 受控查询）        │
-│   权限与范围过滤前置；coverage 三态；聚合证据                │
+│   权限与范围过滤前置；coverage 三态；聚合证据；EXISTENCE 短路   │
+└──────────────┬────────────────────────────────────────────┘
+               ▼
+┌─ generation（确定性编排 + 一次模型调用）───────────────────────┐
+│ 回答模型 → AnswerDraft（claims + evidence_ids）；repair ≤1 次   │
 └──────────────┬────────────────────────────────────────────┘
                ▼
 ┌─ verification（只判定）→ render（只渲染）───────────────────┐
@@ -57,7 +61,8 @@ POST /v1/agent/execute
 | `contracts/` | 唯一契约真源：Request / Understanding / Plan / Evidence / Claim / Outcome / Event | 业务逻辑 |
 | `understanding/` | LLM 结构化理解：prompt、schema、校验、重试、降级 | 选工具、产结论、写用户文本 |
 | `policy/` | 确定性策略：Understanding → ExecutionPlan | 调模型、做检索 |
-| `execution/` | 按 plan 调工具、聚合证据、构建 draft | 自行改变计划 |
+| `execution/` | 按 plan 调工具、聚合证据、**短路判定** | 自行改变计划、调用回答模型 |
+| `generation/` | 回答模型 → `AnswerDraft`（结构化 claims + evidence_ids）、repair 1 次 | 写用户可见文本、选证据、决定业务结论 |
 | `tools/` | 只读适配器：`catalog` / `rag`（SOP 为 rag 的受控查询，非独立工具） | 写副作用、产任意 URL/SQL |
 | `verification/` | claims×evidence 判定 | 生成文案 |
 | `render/` | 确定性文案 | 引入新事实 |
@@ -169,28 +174,43 @@ handoff / handoff_reason
 
 | 工具 | 用途 | 关键语义 |
 | --- | --- | --- |
-| `catalog` | 权威目录 | 返回 `CATALOG_RECORD` / `CATALOG_COVERAGE`；必须带**快照版本**与 coverage 完整性；`not_found` 与 `insufficient_coverage` 严格区分；权限/范围过滤**前置** |
-| `rag` | 证据检索（口径 + SOP） | coverage 三态（COMPLETE / INCOMPLETE / NOT_REPORTED）；**空结果不等于不存在**；401/403/超时 ≠ 空结果；目录证据不混入 RAG 候选聚合；检索内部采用**混合检索 + RRF + rerank**（参考 FastGPT）；**来源由计划限定**：咨询只检索 `FEISHU_DOC` / `TICKET` / `CODE` / `SQL` / `MANUAL`（契约上限 5），**SOP 只经 SOP 模板以 `[SOP]` 召回、不在咨询中混入**；执行层不得自行增删 `source_types` |
-| `sop`（**不是独立检索系统**） | 流程/权限 | **SOP 同样从 RAG 召回**：由 `sop_scenario` 生成模板查询词（如「注册特征SOP」）去召回 SOP 文档（如「注册特征sop手册」），并限定 `source_type=SOP`；无命中时明确「暂无流程记录」而非泛答。**集合名与文档先用占位字符串**（如 `kb_sop_chunks_placeholder` / `sop:register_feature:placeholder`），真实 KB 接入后替换 |
+| `catalog` | 权威目录 | 返回 `CATALOG_RECORD` / `CATALOG_COVERAGE`；必须带**快照版本**与 coverage 完整性；权限/范围过滤**前置**。**`not_found` 的判定极严格**（R4 已实现）：只有「HTTP 200 + `resolved` 为空 + coverage `complete` + 无缺失分区 + 有快照版本」才算不存在；覆盖不足返回 `FAILED(INSUFFICIENT_COVERAGE)`；快照缺失返回 `CATALOG_MISSING_SNAPSHOT`；**404 / 401 / 403 / 超时一律不解释为不存在**；范围被拒返回 `DENIED(CATALOG_SCOPE_DENIED)` / `DENIED(CATALOG_DENIED)`；多资源/业务域当前 fail-closed 拒绝（真实接口支持度未验证） |
+| `rag` | 证据检索（口径 + SOP） | coverage 三态（COMPLETE / INCOMPLETE / NOT_REPORTED）；**空结果不等于不存在**；401/403/超时 ≠ 空结果；目录证据不混入 RAG 候选聚合；**来源由计划限定**：咨询只检索 `FEISHU_DOC` / `TICKET` / `CODE` / `SQL` / `MANUAL`（契约上限 5），**SOP 只经 SOP 模板以 `[SOP]` 召回、不在咨询中混入**；执行层不得自行增删 `source_types`。**状态映射**（R4 已实现）：空结果 + COMPLETE → `EMPTY`；空结果 + INCOMPLETE → `FAILED(INSUFFICIENT_COVERAGE)`；coverage 缺失 → `EMPTY(COVERAGE_NOT_REPORTED)`；范围被拒 → `DENIED(RAG_SCOPE_DENIED)` / `DENIED(RAG_DENIED)`。**检索融合（混合检索 + RRF + rerank）假定在知识服务内部，ai-service 不实现**；目录来源、未请求来源、RESTRICTED 命中在聚合前过滤 |
+| `sop`（**不是独立检索系统**） | 流程/权限 | **SOP 同样从 RAG 召回**：由 `sop_scenario` 生成模板查询词（`SOP_QUERY_BY_SCENARIO`，如「注册特征SOP」）去召回 SOP 文档，并限定 `source_type=SOP`；请求携带 `collection=kb_sop_chunks_placeholder`，诊断记录 `sop:register_feature:placeholder`；**无命中返回 `EMPTY`，不伪造 SOP 内容**。真实 KB 接入后替换占位 |
 
 **approved sources（参考 Zendesk）**：只有被允许的 `source_type` 与来源可作为回答证据；
 与 `visibility` / `trust` 叠加判断，不允许的来源即使召回也不得进入 claim。
 
+**执行层语义**（R4 已实现）：无步骤计划不调工具；空范围返回 `DENIED(SCOPE_EMPTY)` 且**零调用**；
+deadline 检查先于工具调用；`EXISTENCE` 模板只跑 catalog 并短路，**RAG 零调用**；
+`ExecutionResult` 是校验（R5）与结算（R6）的输入。
+
 三者均**只读**；工具白名单固定；每步超时与响应大小有上限。
 
-## 8. 校验与渲染
+## 8. 生成、校验与渲染
+
+- **generation（回答模型 → `AnswerDraft`）**
+  - 只产出结构化 `claims`（`kind` + `text` + `evidence_ids`），**不写用户可见文本**；
+  - prompt 约束：不得断言未核实存在性、不得输出 URL/SQL/工具名、不得引用未提供的证据；
+  - 解析与 schema 校验；非法输出最多 **repair 1 次**；仍失败 → 交由校验层降级；
+  - 独立超时与 token 上限；不占用理解层预算。
 
 - **verification（只判定）**
   - `EXISTENCE` claim 只能绑 `CATALOG_RECORD` / `CATALOG_COVERAGE`；
   - 非 `EXISTENCE` claim 有**存在断言文本门禁**（归一化后检查谓词，含引用标记与 URL 剥离）；
   - 证据子集、版本、可见性（RESTRICTED 不进回答）、trust、approved sources、字段级类型与长度校验；
+  - **必须区分 R4 的状态语义**：`FAILED`（含 `INSUFFICIENT_COVERAGE` / `CATALOG_MISSING_SNAPSHOT`）
+    **不得当作空结果**；`COVERAGE_NOT_REPORTED` **不得当作完整覆盖**；`DENIED`（`SCOPE_EMPTY` /
+    `*_SCOPE_DENIED` / `*_DENIED`）**不得当作无权限即无数据**；
   - 校验失败 → 最多 repair 1 次 → 仍失败则 `DEGRADED`，**不保存半可信答案**。
 - **render（只渲染）**
   - ANSWER 只拼接已验证 claims；引用标记 `[S#]` 由 renderer 生成；
   - **引用上限**（参考 FastGPT）：每条回答最多 N 条引用（默认 5），超出按相关性截断并记录被截断数；
   - DEGRADED / DECLINE / HANDOFF 用服务端固定模板，**忽略模型自由文案**；
+  - **每个错误码都要有固定模板**（至少覆盖 `INSUFFICIENT_COVERAGE`、`CATALOG_MISSING_SNAPSHOT`、
+    `COVERAGE_NOT_REPORTED`、`SCOPE_EMPTY`、`*_SCOPE_DENIED`、`*_DENIED`、上游超时/不可用）；
   - 存在性用固定模板（含查询对象、快照版本、结论范围、下一步）；
-  - SOP 命中时按 SOP 固定模板渲染（步骤化），无命中则明确「暂无流程记录」。
+  - SOP 命中时按 SOP 固定模板渲染（步骤化），无命中则明确「暂无流程记录」，**不得从其他来源拼凑 SOP 内容**。
 
 ## 9. Runtime
 
