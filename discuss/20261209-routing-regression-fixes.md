@@ -103,7 +103,9 @@ pytest -q
    G003 在 `e656ee4` 两轮中均 DEGRADED、收紧后恢复，时间上与首版兜底注入相关，
    但当时未取到 error_code，**不作完全归因**；后续若再出现，用报告中的
    `error_code` 定位是 `NO_EVIDENCE` 还是 claim 校验失败。
-2. 同代码 OFF 基线：当前 OFF 报告为 `02:11` 旧代码生成，T1 的形式闭环需在
-   `57ef275` 上补跑 OFF 后与 ON 逐字段对比；本次内容层面已无缺项。
+2. 同代码 OFF 基线已补跑（`off_20261210060103` vs `on_20261210060256`）：
+   6 条文本差异可解释、0 存在性违规；G009 ON 间歇 DEGRADED，
+   详见 [20261209-deployment-verification.md](20261209-deployment-verification.md)
+   第四轮，T1 仍未闭环。
 3. T2 outbox（`AGENT_HANDOFF_ENABLED=false`）、T3 生产样本、T4 histogram 样本
    仍按卡 H 记录处理，本次未改变。

@@ -110,6 +110,23 @@ VERSION claim 不得剩任何字符。两条都是**版本 claim 多写了内容
   因 OFF 基线是 `02:11` 旧代码报告，尚未做“同代码 OFF vs ON”逐字段对比，
   T1 形式上仍未闭环，S1 仍为 `false`。
 
+### 2026-12-10 同代码 OFF/ON 对比（`57ef275`，第四轮）
+
+- 同代码对：OFF `off_20261210060103`（10/10 ANSWER，63 claims，10 cites） vs
+  ON `on_20261210060256`（9 ANSWER + 1 DEGRADED，57 claims，9 cites）；
+  两轮均 0 存在性违规。
+- 7 条差异：G002/G003/G004/G005/G006/G008 为措辞或 claim 拆分差异，
+  key point 均覆盖；G006 ON 少一条“资料版本”claim（非金标 key point）；
+  G001/G007/G010 完全一致。
+- **G009 ON 再次 DEGRADED**：`last_error=null`、无 claim/citation、38.6s；
+  同代码早前 ON（`on_20261210055426`）该用例回答完整（含 BIGINT）。
+  2026-12-10 共 6 次 ON 中 G009 降级 2 次，属间歇性降级。
+- 本次 ON 报告仍无 `error_code` 字段，说明服务器上的
+  `datasets/scripts/verify_deployment.py` 尚未更新到含 `db_enrich`
+  `diagnostics->>'error_code'` 的版本；需先同步脚本，才能定位 G009 的降级原因。
+- 结论：同代码对比下 9 条可解释、0 存在性违规；T1 受 G009 间歇降级阻塞，
+  仍未闭环，S1 保持 `false`。
+
 ## 3. T2 HANDOFF 真实链路（未验证）
 
 - eval 入口触发“请帮我转人工”：`outcome_type=HANDOFF`，

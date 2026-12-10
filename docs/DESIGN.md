@@ -1052,9 +1052,11 @@ pass^k 口径：固定评测集重复 k=3 次，要求 3 次均满足判定；�
    2026-12-10 复跑（`29c6a2d` + `737681c`）：off/on 均 10 ANSWER，0 DEGRADED、
    0 存在性违规；8 条文本差异中 7 条可解释，G002 缺金标 key point
    “数据类型 BIGINT”。部署 `e656ee4` 后曾出现 G003/G009 降级；部署 `57ef275`
-   后第三轮 ON 恢复 10/10 ANSWER、0 DEGRADED，10 条数据类型与定义类 key point
-   均覆盖；因 OFF 基线仍为旧代码报告，尚未做同代码 OFF/ON 逐字段对比，
-   T1 形式上未闭环；HANDOFF outbox 因 `AGENT_HANDOFF_ENABLED=false` 未验证。
+   后第三轮 ON 恢复 10/10 ANSWER，10 条数据类型与定义类 key point 均覆盖；
+   同代码 OFF/ON 对比（`off_20261210060103` vs `on_20261210060256`）中
+   9 条差异可解释、0 存在性违规，但 G009 间歇 DEGRADED（当日 6 次 ON 中 2 次），
+   `error_code` 尚未取得（服务器验证脚本待更新），T1 未闭环；
+   HANDOFF outbox 因 `AGENT_HANDOFF_ENABLED=false` 未验证。
 2. 卡 E T4②：配置级「目录不可用」已接线（任务卡 G T1）；运行时目录硬失败按裁定 A 另评估，未闭环。
 3. 任务卡 F/G T2：error_code 残余已补（G）；2026-12-09 部署后窗口（排除 eval）生产 run 为 0，
    失败层 UNKNOWN 占比未复算。
