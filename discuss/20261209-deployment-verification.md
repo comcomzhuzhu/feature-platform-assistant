@@ -134,6 +134,22 @@ VERSION claim 不得剩任何字符。两条都是**版本 claim 多写了内容
 - 结论：同代码对比下 9 条可解释、0 存在性违规；T1 受 G009 间歇降级阻塞，
   仍未闭环，S1 保持 `false`。
 
+### 2026-12-10 第五轮：`Extra data` 修复后同代码对比（T1 闭环）
+
+- 修复前带日志的 ON（`on_20261210061856`）复现 G008、G009 两条
+  `MODEL_INVALID_OUTPUT`，日志均为 `JSONDecodeError: Extra data`
+  （完整对象后追加内容）。
+- 部署 `fde9930`（只取首个完整 JSON 对象、丢弃尾部）后，
+  ON `on_20261210063026`：**10/10 ANSWER、0 DEGRADED**，claims 64、
+  citations 10；`draft_parse_failed` 日志消失。
+- 同代码对比（OFF `off_20261210060103` vs ON `on_20261210063026`）：
+  - outcome 10/10 一致，citations 10/10 一致，0 存在性违规；
+  - 6 条文本差异（G002/G003/G004/G007/G008/G009）均为措辞、claim 顺序或拆分差异；
+  - 数据类型与定义类 key point 全部覆盖（BIGINT/DECIMAL(18,2)/STRING/INT）。
+- **T1 结论：同代码 OFF/ON 内容与引用一致、无降级，T1 闭环。**
+- S1 剩余阻塞：T2 outbox（`handoff_enabled=false`）、T3 生产样本 0、
+  T4 histogram 无样本；S1 仍为 `false`。
+
 ## 3. T2 HANDOFF 真实链路（未验证）
 
 - eval 入口触发“请帮我转人工”：`outcome_type=HANDOFF`，
@@ -162,13 +178,15 @@ VERSION claim 不得剩任何字符。两条都是**版本 claim 多写了内容
 
 - `AGENT_UNDERSTAND_ROUTING_ENABLED` 已执行 false → true → false，
   最终 `restored=true`，当前开关为 `false`。
-- 行为一致性未闭环：ON 模式仍有 G003/G009 降级（见 T1 第二轮复跑）。
+- 行为一致性已闭环：`fde9930` 后同代码 OFF/ON 均 10/10 ANSWER，
+  6 条文本差异可解释、引用一致（见 T1 第五轮）。
 
 ## 7. T6 灰度前置判定
 
 五项阻塞项均未全部闭环，**不具备进入 S1（A/B 5%）条件**：
 
-1. T1/T2：T1 ON 仍有 G003/G009 降级（G002 金标 key point 已覆盖）；T2 outbox/delivery 未验证。
+1. T1/T2：T1 已闭环（同代码 OFF/ON 10/10 ANSWER、引用一致）；
+   T2 outbox/delivery 未验证。
 2. T4②：配置级已接线；运行时目录硬失败未接入（裁定 A 另评估）。
 3. T3：生产新窗口样本 0，失败层 UNKNOWN 占比未复算。
 4. 预算：部署仍为 90/8/60/3，24/5/12/3 未实测。

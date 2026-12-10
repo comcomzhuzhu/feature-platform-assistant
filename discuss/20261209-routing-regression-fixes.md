@@ -125,7 +125,8 @@ pytest -q
    0 存在性违规；G002 只保留 BIGINT、不再出现 DECIMAL；G003/G009 均恢复 ANSWER。
    G009 在同代码对比中偶发 DEGRADED，已定位 `error_code=MODEL_INVALID_OUTPUT`，
    日志显示为 `JSONDecodeError: Extra data`（对象后追加内容）；已改为取首个
-   完整 JSON 对象并丢弃尾部，待部署复跑确认。
+   完整 JSON 对象并丢弃尾部，部署 `fde9930` 后 G008/G009 恢复，
+   同代码 OFF/ON 均 10/10 ANSWER，T1 闭环。
 2. 同代码 OFF 基线已补跑（`off_20261210060103` vs `on_20261210060256`）：
    6 条文本差异可解释、0 存在性违规；G009 ON 间歇 DEGRADED，
    详见 [20261209-deployment-verification.md](20261209-deployment-verification.md)
