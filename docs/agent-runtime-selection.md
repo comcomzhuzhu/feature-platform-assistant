@@ -201,8 +201,11 @@ deadline 检查先于工具调用；`EXISTENCE` 模板只跑 catalog 并短路�
   - 输入侧证据截断按条数（10）与字符数（2000），**不做 token 级裁剪**（已知限制）。
   - **`skipped` 不是失败**：校验与渲染层必须按模板路径处理，不得降级。
 
-- **verification（只判定）**
-  - `EXISTENCE` claim 只能绑 `CATALOG_RECORD` / `CATALOG_COVERAGE`；
+- **verification（只判定）**（R5 已实现：`verification/verifier.py`、`verification/existence_gate.py`）
+  - **不持有模型客户端**：校验失败直接 `DEGRADED(CLAIM_VERIFICATION_FAILED)`，
+    **不存在第二次生成路径**；
+  - `EXISTENCE` 正向绑定 `CATALOG_RECORD`，**完整未命中**绑定 `CATALOG_COVERAGE`；
+    `FAILED` / `DENIED` / `TIMEOUT` **全部降级，不当作不存在**；
   - 非 `EXISTENCE` claim 有**存在断言文本门禁**（归一化后检查谓词，含引用标记与 URL 剥离）；
   - 证据子集、版本、可见性（RESTRICTED 不进回答）、trust、approved sources、字段级类型与长度校验；
   - **必须区分 R4 的状态语义**：`FAILED`（含 `INSUFFICIENT_COVERAGE` / `CATALOG_MISSING_SNAPSHOT`）
@@ -216,22 +219,41 @@ deadline 检查先于工具调用；`EXISTENCE` 模板只跑 catalog 并短路�
     **不重复实现**，但语义校验仍必须做：`EXISTENCE` claim 只绑目录证据（该路径不经生成层，
     claim 来自固定模板）、非 `EXISTENCE` claim 的存在断言文本门禁（repair 后仍可能漏）、
     证据子集、`source_version`、可见性、trust、approved sources、字段级。
-- **render（只渲染）**
+- **render（只渲染）**（R5 已实现：`render/renderer.py`、`render/templates.py`）
   - ANSWER 只拼接已验证 claims；引用标记 `[S#]` 由 renderer 生成；
-  - **引用上限**（参考 FastGPT）：每条回答最多 N 条引用（默认 5），超出按相关性截断并记录被截断数；
+  - **引用上限**默认 5 条，**按 claim 首次引用顺序截断**；引用全被截断的 claim **丢弃**并记录
+    `dropped_claims`（Evidence 目前没有相关性 score，截断顺序是已知限制）；
   - DEGRADED / DECLINE / HANDOFF 用服务端固定模板，**忽略模型自由文案**；
-  - **每个错误码都要有固定模板**（至少覆盖 `INSUFFICIENT_COVERAGE`、`CATALOG_MISSING_SNAPSHOT`、
-    `COVERAGE_NOT_REPORTED`、`SCOPE_EMPTY`、`*_SCOPE_DENIED`、`*_DENIED`、上游超时/不可用）；
+  - **每个错误码都要有固定模板**，并对未知 `*_TIMEOUT` / `*_DENIED` / `*_UNAVAILABLE` 等后缀给出
+    **固定兜底**；已覆盖 `INSUFFICIENT_COVERAGE`、`CATALOG_MISSING_SNAPSHOT`、
+    `COVERAGE_NOT_REPORTED`、`SCOPE_EMPTY`、`*_SCOPE_DENIED`、`*_DENIED`、
+    `CLAIM_VERIFICATION_FAILED`、`SOP_NOT_FOUND`；
   - 存在性用固定模板（含查询对象、快照版本、结论范围、下一步）；
-  - SOP 命中时按 SOP 固定模板渲染（步骤化），无命中则明确「暂无流程记录」，**不得从其他来源拼凑 SOP 内容**。
+  - SOP 命中时按 SOP 固定模板渲染（步骤化）；**无命中为 `DEGRADED(SOP_NOT_FOUND)`**，
+    输出「暂无流程记录」，**不得从其他来源拼凑 SOP 内容**；
+  - **skipped 路径不得因生成跳过而降级**：`CLARIFY` / `DECLINE` / `HANDOFF` 直接产出非事实 Outcome；
+    `SMALLTALK` 用 `USER_INPUT` 证据 + 固定问候模板；`EXISTENCE` / `SOP` 用确定性 claim。
+
+**R5 遗留的已知限制**（需在后续卡或产品侧解决）：
+
+- `SMALLTALK` 的 `USER_INPUT` 证据用 `MANUAL` 作通用来源占位，真实来源维度待产品确认；
+- SOP 证据只有文本 snippet，**结构化 SOP 字段（责任角色 / 入口 / 必填项）尚未进入 Evidence 契约**；
+- 引用截断按首次引用顺序，Evidence 无相关性 score；
+- 存在断言门禁从旧实现迁入，**未用新金标重新评估误杀率**；
+- 尚未做「理解 → 策略 → 执行 → 生成 → 校验 → 渲染」的端到端联调（R6 承担）。
 
 ## 9. Runtime
 
 - **薄状态机**：只有「进行中 / 已结算 / 已取消」三态；阶段语义由 `ExecutionPlan` 表达，
   新增能力不必改编排骨架。
-- 预算：整轮 deadline + 模型调用上限 + 工具调用上限 + repair 上限；耗尽即降级。
-- 取消与租约：每个检查点（工具前、模型前、结算前）复查；**租约不可确认即停止**。
-- 事件：NDJSON + durable ack，失败即终止执行；事件只用于轨迹与诊断，**不是第二套状态机**。
+- **预算（每轮两次模型调用）**：整轮 deadline + 模型调用上限 + 工具调用上限 + repair 上限；耗尽即降级。
+  - 模型调用 = **理解 1 次 + 生成 1 次**，各自独立超时（理解 `AGENT_UNDERSTAND_TIMEOUT_SECONDS=3`、
+    生成 `AGENT_GENERATION_TIMEOUT_SECONDS=12`）；
+  - **repair 上限 1 次且只归属生成层**；校验层不得再触发生成；
+  - 工具调用上限 ≥ 2（`catalog` + `rag`）；**不保留 `gather_rounds` 之类的死字段**。
+- 取消与租约：每个检查点（**理解前、工具前、生成前、结算前**）复查；**租约不可确认即停止**。
+- 事件：NDJSON + durable ack，失败即终止执行；事件只用于轨迹与诊断，**不是第二套状态机**；
+  事件需覆盖六段（理解 / 策略 / 执行 / 生成 / 校验 / 渲染）。
 - attempt 防重：进程内 + Session 侧 dispatch marker。
 
 ## 10. 可观测与评测
