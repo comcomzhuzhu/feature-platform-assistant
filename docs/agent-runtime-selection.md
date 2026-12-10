@@ -90,7 +90,7 @@ provenance         "llm"
 
 ```text
 template           枚举：EXISTENCE / CONSULTATION / SOP / CLARIFY / DECLINE / HANDOFF / SMALLTALK
-steps[]            ≤ 2 步，每步 {tool ∈ {catalog, rag, sop}, inputs（按工具类型化）}
+steps[]            ≤ 2 步，每步 {tool ∈ {catalog, rag}, inputs（按工具类型化）}
 risk_tier          high / medium / low
 aspects            过滤后的方面
 filtered_aspects[] {aspect, reason}        # 可解释
@@ -100,6 +100,9 @@ handoff / handoff_reason
 ```
 
 **关键安全属性：步骤由策略层按模板生成，模型不能决定步骤、顺序或工具。**
+
+**工具枚举只有 `catalog` 与 `rag`**（R1 已按此冻结契约）：SOP 不是独立检索系统，
+用 `rag` 步骤 + `source_types=[SOP]` 表达（见 §7）；传入 `tool="sop"` 必须校验失败。
 
 ### 4.3 `Evidence` / `Claim` / `Outcome`
 
