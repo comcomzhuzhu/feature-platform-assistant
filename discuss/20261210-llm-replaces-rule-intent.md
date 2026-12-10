@@ -24,7 +24,7 @@
 | **R5a**（已交付） | `execution/generation.py` | 回答模型 → `AnswerDraft`：只在 `CONSULTATION` + 执行 OK + 有证据时调用；其余（EXISTENCE 短路 / SOP / CLARIFY / DECLINE / HANDOFF / SMALLTALK / 未就绪 / 无证据）返回 `skipped` 且零调用；本地拒绝 `kind=existence`、URL、SQL、工具名、存在性结论与未知 `evidence_id`；repair 1 次；失败码 `MODEL_INVALID_OUTPUT` / `MODEL_UNAVAILABLE`；配置 `AGENT_GENERATION_TIMEOUT_SECONDS=12` / `AGENT_GENERATION_MAX_TOKENS=1024` | 成功 / 非法 JSON / schema 失败 / repair 后仍失败 四类单测；不得产出未提供 evidence_id 的 claim |
 | **R5** | `verification/` + `render/` | claims×evidence 判定（含 EXISTENCE 只绑目录证据、存在断言文本门禁、approved sources、visibility/trust、字段级、**必须区分 R4 状态语义**、**必须区分生成层 `skipped` 与失败**、**不得再触发第二次生成**）；renderer 固定模板、**引用上限**、SOP 模板、存在性模板、**每个错误码的固定模板** | 伪造 outcome 必须被拒；renderer 不引入新事实；skipped 路径不得降级 |
 | **R6** | `runtime/` + `observability/` + `app.py` | 三态状态机、预算/取消/租约、事件 NDJSON + durable ack、attempt 防重、有界指标 + histogram、`/v1/agent/execute` `/healthz` `/metrics` 装配；**必须注入 `PolicySignals` 真实可用性** | 预算耗尽降级；租约不可确认即停；事件失败即终止 |
-| **R7** | 收口 | 删除旧实现（`intent.py`、`driver.py` 旧编排、`model_builder.py`、`retrieval.py`、`catalog.py`、shadow/routing 开关、placeholder 适配器）；评测资产重建；文档同步；部署配置 | 全量 `ruff` + `pytest` 绿；无死代码；文档与代码一致 |
+| **R7** | 收口 | ① 按删除边界清理旧实现（**必须先核实引用**，见 §4）；② 评测资产重建（A2/A2' 改评 LLM 理解 + **重评存在断言门禁误杀率**）；③ 文档同步（`docs/AI_SERVICE.md` 重写、`ARCHITECTURE.md` §5、`FEATURES.md`、`HANDOFF.md`、CODE_GUIDE）；④ 部署配置与打包白名单；⑤ 删除后本地全链路冒烟 | 全量 `ruff` + `pytest` 绿；无死代码、无残留开关；删除后新链路仍能跑通；文档与代码一致 |
 
 **卡间依赖**：R1 → R2/R3 → R4 → **R5a → R5** → R6 → R7（R2 与 R3 可并行）。
 
@@ -47,16 +47,25 @@ ai_service/
 
 ## 4. 废弃清单（R7 执行）
 
-- `ai_service/runtime/intent.py`（831 行规则分类器 + `validate_compatibility`）
-- `ai_service/runtime/driver.py`（2205 行旧编排、规则/LLM 分流、五类快路径、shadow 旁路）
-- `ai_service/runtime/policy.py` 的 `intent=` 分支与 `workflow_id` 产物
-- `ai_service/runtime/tools.py` 的 `DisabledQueryFeatureAdapter` / `StaticSearchKnowledgeAdapter` / `PlaceholderRetrieval`
-- `ai_service/runtime/model_builder.py`（旧结构化生成，被 `execution/generation.py` 取代）
-- `ai_service/retrieval.py`、`ai_service/catalog.py`（旧工具实现，被 `tools/` 取代）
-- `ai_service/runtime/sop.py`（渲染逻辑并入 `render/`）
-- `ai_service/contracts/agent.py`、`ai_service/contracts/claims.py`（旧契约，被新契约模块取代）
+**可直接删除**（新链路未引用，已核实）：
+
+- `ai_service/runtime/{driver,intent,model_builder,phases,policy,sop,tools,understanding,workflows}.py`
+  （旧编排；`runtime/` 下只保留 `agent_runtime.py`）
+- `ai_service/contracts/{agent,claims}.py`（旧契约）
+- `ai_service/{event_sink,metrics,telemetry,retrieval,catalog}.py`（被 `observability/` 与 `tools/` 取代）
+- `tests/support/legacy_app.py`（R6 复制的旧 app 副本）
 - 开关：`AGENT_UNDERSTAND_SHADOW_ENABLED`、`AGENT_UNDERSTAND_ROUTING_ENABLED`、`_routing_fixes_enabled`
 - 规则意图相关评测脚本与测试（见 §6）
+
+**仍被新链路引用，必须先迁移或保留**（不可盲删）：
+
+- `ai_service/cancellation.py`：`LeaseSnapshot` ← `runtime/agent_runtime.py`；`HttpLeaseChecker` ← `app.py`
+- `ai_service/attempt_registry.py`：`AttemptRegistry` / `AttemptAlreadyExecuting` ← `app.py`
+- `ai_service/http_clients.py`：`SharedHttpClients` ← `app.py`
+- `ai_service/utils.py`：`utcnow` / `new_id` ← execution / tools / verification / observability / runtime
+
+**由 R7 决定去留**（与新链路无耦合）：`ai_service/gateway_probe.py`（阶段 0 探针 CLI）、
+`ai_service/feature_identity.py`；保留需在文档注明用途。
 
 ## 5. 必须先裁定的设计问题
 
