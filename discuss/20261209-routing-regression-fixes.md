@@ -44,10 +44,20 @@
 - `model_builder.py` 在 draft 解析后新增 `_ensure_data_type_claim`：
   - 扫描证据 snippet 的“数据类型：X”（兼容“数据类型为 X”）；
   - 若所有 claim 文本都未覆盖该基础类型（如 `BIGINT`、`DECIMAL`），
-    补一条 `DEFINITION` claim：`数据类型为 X。`，绑定该证据 `evidence_id`；
+    补一条 `DEFINITION` claim，绑定该证据 `evidence_id`；
   - 已有数据类型 claim 时不重复；插在 VERSION claim 之前。
 - prompt 增加：定义类问题若证据含“数据类型：X”，必须写出“数据类型为 X”。
 - 只补金标 key point 数据类型，不改其他 claim、不放宽校验器。
+- **2026-12-10 复跑修正**：首版按“第一条含数据类型的证据”补齐，
+  G002 同批检索到 `order_pay_amount_1d` 时多写了 `数据类型为 DECIMAL(18,2)。`，
+  与所问 `order_cnt_1d`（BIGINT）不一致。收紧为：
+  - 只处理草稿已引用的证据；
+  - 只处理 `source_id` 或 snippet 含 intent 特征名（`normalized_feature_ref`/
+    `feature_ref`）的证据；拿不到特征名时不补；
+  - claim 文本带特征名：`<feature_ref> 的数据类型为 X。`；
+  - prompt 同步要求“只写当前问题特征的数据类型，不得写入其他特征的数据类型”。
+- 实测（2026-12-10 两次 ON 复跑）：9 条 ANSWER 用例均由模型自行写出数据类型，
+  G002 出现 BIGINT；收紧前的跨特征 DECIMAL 由本次修正消除，待部署复跑确认。
 
 ## 3. 契约与边界
 
@@ -58,7 +68,7 @@
 
 ## 4. 测试
 
-新增 6 条：
+新增 7 条：
 
 - `tests/test_understanding_shadow.py`：
   - 定义措辞 + `business_query` → 归一为 `feature_consultation`；
@@ -66,8 +76,9 @@
   - “查一下…是多少”保持 `business_query`。
 - `tests/test_ai_service_metrics.py`：
   - VERSION claim “资料版本为 v1，当前有效”归一为“资料版本为 v1”；
-  - 证据含“数据类型：BIGINT”且草稿未覆盖时补 claim；
-  - 已有数据类型 claim 时不重复补。
+  - 证据含“数据类型：BIGINT”且草稿未覆盖时补 claim（带特征名）；
+  - 已有数据类型 claim 时不重复补；
+  - 同批检索含其他特征 DECIMAL 时不得注入当前回答（G002 回归）。
 
 执行：
 
@@ -75,20 +86,25 @@
 ruff check feature_assistant ai_service tests datasets
 All checks passed!
 
-pytest -q tests/test_ai_service_metrics.py tests/test_understanding_shadow.py \
-  tests/test_understanding_routing.py tests/test_policy_engine.py
-46 passed
+pytest -q tests/test_ai_service_metrics.py -k "data_type or version"
+4 passed, 4 deselected
 
 pytest -q
-890 passed, 2 warnings in 68.36s (0:01:08)
+891 passed, 2 warnings
 ```
 
-合计 **890 passed**（884 基线 + 6 新增）。
+合计 **891 passed**（884 基线 + 7 新增）。
 
 ## 5. 未验证 / 下一步
 
-1. 部署新镜像后只重跑 ON（复用现有 OFF 报告），确认 G003 恢复 ANSWER、
-   G005/G007 不再 `VERSION_TEXT_MISMATCH`；再跑 `post` 更新门禁。
+1. 部署本次收紧后的镜像，只重跑 ON（复用现有 OFF 报告），确认：
+   - G002 只保留 BIGINT、不再出现 DECIMAL；
+   - G003 是否仍 DEGRADED。2026-12-10 两次 ON 复跑 G003 均为 DEGRADED
+     （`last_error=null`，无 claim/citation，耗时正常 36～51s），
+     G009 一次 DEGRADED、一次 ANSWER；已完成与未完成用例的 error_code
+     尚不可见，`verify_deployment.py` 的 `db_enrich` 已增加
+     `r.diagnostics->>'error_code'`，下次报告可直接定位是 `NO_EVIDENCE`
+     还是 claim 校验失败。
 2. 若 G003 变成 CLARIFY（LLM 未给 feature mention），补 mention 抽取或规则回退。
 3. T2 outbox（`AGENT_HANDOFF_ENABLED=false`）、T3 生产样本、T4 histogram 样本
    仍按卡 H 记录处理，本次未改变。

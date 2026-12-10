@@ -38,7 +38,7 @@ _DRAFT = {
 }
 
 
-def _request() -> AgentRequest:
+def _request(question: str = "user_gender 的定义？") -> AgentRequest:
     return AgentRequest(
         request_id="run_1",
         trace_id="trace_1",
@@ -46,7 +46,7 @@ def _request() -> AgentRequest:
         run_id="run_1",
         attempt_no=1,
         conversation_id="conv_1",
-        question="user_gender 的定义？",
+        question=question,
         history=[HistoryMessage(role="user", content="上一轮问题")],
         inputs=[],
         principal=PrincipalContext(principal_id="u1", principal_type="user"),
@@ -55,11 +55,16 @@ def _request() -> AgentRequest:
     )
 
 
-def _evidence(snippet: str = "user_gender 表示用户性别。") -> Evidence:
+def _evidence(
+    snippet: str = "user_gender 表示用户性别。",
+    *,
+    source_id: str = "doc_1",
+    evidence_id: str = "ev1",
+) -> Evidence:
     return Evidence(
-        evidence_id="ev1",
+        evidence_id=evidence_id,
         kind=EvidenceKind.RAG_CHUNK,
-        source_id="doc_1",
+        source_id=source_id,
         source_version="v1",
         title="口径文档",
         snippet=snippet,
@@ -77,8 +82,12 @@ def _builder(handler) -> OpenAICompatibleStructuredDraftBuilder:
     )
 
 
-async def _build(builder: OpenAICompatibleStructuredDraftBuilder, evidence=None):
-    request = _request()
+async def _build(
+    builder: OpenAICompatibleStructuredDraftBuilder,
+    evidence=None,
+    question: str = "user_gender 的定义？",
+):
+    request = _request(question)
     return await builder.build_with_metadata(
         request=request,
         intent=RuleBasedIntentClassifier().classify(request.question),
@@ -159,7 +168,7 @@ async def test_missing_data_type_claim_is_added_from_evidence() -> None:
             {
                 "claim_id": "c1",
                 "kind": "DEFINITION",
-                "text": "近1天支付订单数为统计日成功支付订单数量。",
+                "text": "order_cnt_1d 为统计日成功支付的订单数量。",
                 "evidence_ids": ["ev1"],
             }
         ],
@@ -184,11 +193,17 @@ async def test_missing_data_type_claim_is_added_from_evidence() -> None:
 
     draft, _ = await _build(
         _builder(handler),
-        evidence=[_evidence(snippet="近1天支付订单数 数据类型：BIGINT")],
+        evidence=[
+            _evidence(
+                snippet="order_cnt_1d 数据类型：BIGINT",
+                source_id="TABLE:01_trade_order.csv:order_cnt_1d",
+            )
+        ],
+        question="order_cnt_1d 的口径是什么？",
     )
     assert draft is not None
     assert len(draft.claims) == 2
-    assert any("BIGINT" in claim.text for claim in draft.claims)
+    assert any("order_cnt_1d 的数据类型为 BIGINT。" == claim.text for claim in draft.claims)
 
 
 async def test_existing_data_type_claim_is_not_duplicated() -> None:
@@ -198,7 +213,7 @@ async def test_existing_data_type_claim_is_not_duplicated() -> None:
             {
                 "claim_id": "c1",
                 "kind": "DEFINITION",
-                "text": "近1天支付订单数 数据类型为 BIGINT。",
+                "text": "order_cnt_1d 的数据类型为 BIGINT。",
                 "evidence_ids": ["ev1"],
             }
         ],
@@ -223,10 +238,69 @@ async def test_existing_data_type_claim_is_not_duplicated() -> None:
 
     draft, _ = await _build(
         _builder(handler),
-        evidence=[_evidence(snippet="近1天支付订单数 数据类型：BIGINT")],
+        evidence=[
+            _evidence(
+                snippet="order_cnt_1d 数据类型：BIGINT",
+                source_id="TABLE:01_trade_order.csv:order_cnt_1d",
+            )
+        ],
+        question="order_cnt_1d 的口径是什么？",
     )
     assert draft is not None
     assert len(draft.claims) == 1
+
+
+async def test_other_feature_data_type_is_not_injected() -> None:
+    """同批检索含其他特征时，不得把别的特征数据类型写进当前回答（G002 回归）。"""
+    ai_metrics.reset()
+    payload = {
+        "claims": [
+            {
+                "claim_id": "c1",
+                "kind": "DEFINITION",
+                "text": "order_cnt_1d 为统计日成功支付的订单数量。",
+                "evidence_ids": ["ev2"],
+            }
+        ],
+        "closing": None,
+    }
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "model": "test-model-from-response",
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": json.dumps(payload),
+                        }
+                    }
+                ],
+            },
+        )
+
+    draft, _ = await _build(
+        _builder(handler),
+        evidence=[
+            _evidence(
+                snippet="order_pay_amount_1d 数据类型：DECIMAL(18,2)",
+                source_id="TABLE:01_trade_order.csv:order_pay_amount_1d",
+                evidence_id="ev1",
+            ),
+            _evidence(
+                snippet="order_cnt_1d 数据类型：BIGINT",
+                source_id="TABLE:01_trade_order.csv:order_cnt_1d",
+                evidence_id="ev2",
+            ),
+        ],
+        question="order_cnt_1d 的口径是什么？",
+    )
+    assert draft is not None
+    texts = [claim.text for claim in draft.claims]
+    assert "order_cnt_1d 的数据类型为 BIGINT。" in texts
+    assert not any("DECIMAL" in text for text in texts)
 
 
 async def test_failed_model_call_records_error_result() -> None:

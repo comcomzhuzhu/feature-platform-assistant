@@ -355,6 +355,7 @@ def db_enrich(run_ids):
     sql = (
         "SELECT COALESCE(json_agg(row_to_json(q)), '[]'::json) FROM ("
         "SELECT r.id AS run_id, r.outcome_type, r.handoff_reason, "
+        "r.diagnostics->>'error_code' AS error_code, "
         "m.content AS answer, "
         "(SELECT json_agg(ac.text ORDER BY ac.position) FROM answer_claims ac "
         "WHERE ac.run_id = r.id) AS claim_texts, "

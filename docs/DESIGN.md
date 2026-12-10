@@ -1051,7 +1051,9 @@ pass^k 口径：固定评测集重复 k=3 次，要求 3 次均满足判定；�
    （G003 `BUSINESS_QUERY_DISABLED`；G005/G007 `VERSION_TEXT_MISMATCH`）；
    2026-12-10 复跑（`29c6a2d` + `737681c`）：off/on 均 10 ANSWER，0 DEGRADED、
    0 存在性违规；8 条文本差异中 7 条可解释，G002 缺金标 key point
-   “数据类型 BIGINT”（已有代码补齐，待部署复跑），T1 未最终闭环；
+   “数据类型 BIGINT”。部署 `e656ee4` 后两轮 ON：G002 已含“数据类型 BIGINT”，
+   但 G003 两次 DEGRADED、G009 一次 DEGRADED（`last_error=null`，
+   error_code 未暴露；验证报告已补该字段），T1 未最终闭环；
    HANDOFF outbox 因 `AGENT_HANDOFF_ENABLED=false` 未验证。
 2. 卡 E T4②：配置级「目录不可用」已接线（任务卡 G T1）；运行时目录硬失败按裁定 A 另评估，未闭环。
 3. 任务卡 F/G T2：error_code 残余已补（G）；2026-12-09 部署后窗口（排除 eval）生产 run 为 0，
@@ -1062,7 +1064,7 @@ pass^k 口径：固定评测集重复 k=3 次，要求 3 次均满足判定；�
    单调关系 `12s < 24s < HTTP 30s < 租约 60s`。当前部署实际仍为 `90/8/60/3`，
    24/5/12/3 未实测（部署脚本只补缺失 key，不覆盖已有值）。
 5. 回滚演练：2026-12-09 已执行 `false → true → false` 并恢复 `false`；
-   ON 行为一致性受 T1 的 3 条 ANSWER→DEGRADED 回归阻塞。
+   ON 行为一致性受 T1 的 G003/G009 降级阻塞。
 
 #### 13.7.5 口径警告
 

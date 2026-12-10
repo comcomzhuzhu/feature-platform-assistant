@@ -79,6 +79,24 @@ VERSION claim 不得剩任何字符。两条都是**版本 claim 多写了内容
 - 结论：**7/8 可解释，G002 缺数据类型 BIGINT（金标 key point），T1 未最终闭环**；
   S1 仍为 `false`。
 
+### 2026-12-10 第二轮复跑（`e656ee4` 部署后）
+
+- 两次 ON：`on_20261210031434`（START 03:14:34 UTC）与
+  `on_20261210032835`（START 03:28:35 UTC）；OFF 复用 `off_20261210021146`。
+- run1：ANSWER 8 + DEGRADED 2（G003、G009）；run2：ANSWER 9 + DEGRADED 1（G003）。
+  两次均 0 存在性违规，`same_answer=0`（ON 措辞/拆分与 OFF 不同）。
+- **G002 已覆盖金标 key point**：两次 ON 回答均含“近1天支付订单数的数据类型为 BIGINT”。
+  但首版确定性补齐按“第一条含数据类型的证据”注入，额外写了
+  `数据类型为 DECIMAL(18,2)`（来自同批 `order_pay_amount_1d` 证据）；
+  已收紧为“仅草稿已引用 + source_id/snippet 匹配 intent 特征名”，
+  并补回归测试，待部署复跑确认。
+- **G003 两次均 DEGRADED**：`last_error=null`，无 claim/citation，
+  latency 36～51s（正常区间），answer 为固定降级文案；原因尚不能区分
+  `NO_EVIDENCE` 与 claim 校验失败。**G009 一次 DEGRADED、一次 ANSWER**，属不稳定。
+- 已将 `r.diagnostics->>'error_code'` 加入 `verify_deployment.py` 的
+  `db_enrich`，下次 ON 报告可直接定位降级原因。
+- 结论：G002 内容缺口已修复；新增 G003 降级未闭环，T1 仍未最终闭环，S1 仍为 `false`。
+
 ## 3. T2 HANDOFF 真实链路（未验证）
 
 - eval 入口触发“请帮我转人工”：`outcome_type=HANDOFF`，
@@ -107,13 +125,13 @@ VERSION claim 不得剩任何字符。两条都是**版本 claim 多写了内容
 
 - `AGENT_UNDERSTAND_ROUTING_ENABLED` 已执行 false → true → false，
   最终 `restored=true`，当前开关为 `false`。
-- 行为一致性未闭环：ON 模式仍有 3 条 ANSWER→DEGRADED 回归（见 T1）。
+- 行为一致性未闭环：ON 模式仍有 G003/G009 降级（见 T1 第二轮复跑）。
 
 ## 7. T6 灰度前置判定
 
 五项阻塞项均未全部闭环，**不具备进入 S1（A/B 5%）条件**：
 
-1. T1/T2：T1 有 3 条 ANSWER→DEGRADED；T2 outbox/delivery 未验证。
+1. T1/T2：T1 ON 仍有 G003/G009 降级（G002 金标 key point 已覆盖）；T2 outbox/delivery 未验证。
 2. T4②：配置级已接线；运行时目录硬失败未接入（裁定 A 另评估）。
 3. T3：生产新窗口样本 0，失败层 UNKNOWN 占比未复算。
 4. 预算：部署仍为 90/8/60/3，24/5/12/3 未实测。
