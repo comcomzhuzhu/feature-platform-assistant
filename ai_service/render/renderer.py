@@ -75,6 +75,15 @@ class AnswerRenderer:
             return self._sop(outcome)
         return self._claims(outcome)
 
+    def render_degraded(self, error_code: str | None) -> RenderedAnswer:
+        """理解/预算/租约等没有计划时的固定降级文案。"""
+
+        return RenderedAnswer(
+            text=degraded_text(error_code),
+            outcome_type=OutcomeType.DEGRADED,
+            diagnostics={"error_code": error_code},
+        )
+
     # ---------------------------------------------------------------- templates
 
     @staticmethod

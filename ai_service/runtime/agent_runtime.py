@@ -1,0 +1,404 @@
+"""目标态运行时（R6）：薄状态机 + 预算 + 租约检查点 + 六段事件。
+
+设计依据：``docs/agent-runtime-selection.md`` §9 / §10。
+
+- 只有「进行中 / 已结算 / 已取消」三态；阶段语义由 ExecutionPlan 表达；
+- 理解 1 次 + 生成 1 次模型调用，各自独立超时；repair 只在生成层；
+- 租约检查点：理解前、工具前、生成前、结算前；不可确认即停止；
+- 事件 durable ack 失败即终止；事件不是第二套状态机；
+- PolicySignals 必须由调用方注入真实值，不使用 fail-safe 默认。
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import Any, Callable, Protocol, Sequence
+
+from ai_service.cancellation import LeaseSnapshot
+from ai_service.contracts.event import EventType
+from ai_service.contracts.outcome import Outcome, OutcomeType
+from ai_service.contracts.plan import ClarificationQuestion, PlanTemplate
+from ai_service.contracts.request import HistoryMessage, Request
+from ai_service.execution import ClaimGenerator, ExecutionEngine, ExecutionResult
+from ai_service.observability import EventEmitter, EventSinkFailure, metrics
+from ai_service.policy import PolicyEngine, PolicySignals
+from ai_service.render import AnswerRenderer, RenderedAnswer
+from ai_service.tools.base import ToolStatus
+from ai_service.understanding import UnderstandingService
+from ai_service.utils import utcnow
+from ai_service.verification import ClaimVerifier
+
+logger = logging.getLogger(__name__)
+
+
+class RunState(StrEnum):
+    RUNNING = "RUNNING"
+    SETTLED = "SETTLED"
+    CANCELLED = "CANCELLED"
+
+
+@dataclass(frozen=True)
+class RuntimeBudget:
+    """工具调用硬上限；模型调用固定为理解 1 次 + 生成 1 次。"""
+
+    max_tool_calls: int = 2
+
+    def __post_init__(self) -> None:
+        if self.max_tool_calls < 2:
+            raise ValueError("max_tool_calls 必须 >= 2")
+
+
+@dataclass(frozen=True)
+class RuntimeResult:
+    state: RunState
+    outcome: Outcome | None = None
+    rendered: RenderedAnswer | None = None
+    failure_code: str | None = None
+    diagnostics: dict[str, Any] = field(default_factory=dict)
+
+
+class SignalProvider(Protocol):
+    def for_request(self, request: Request) -> PolicySignals: ...
+
+
+class LeaseChecker(Protocol):
+    async def get_lease(self, run_id: str) -> LeaseSnapshot: ...
+
+
+@dataclass(frozen=True)
+class StaticSignalProvider:
+    """真实可用性信号；布尔值必须由装配方显式提供，不设 fail-safe 默认。"""
+
+    catalog_available: bool
+    retrieval_available: bool
+    precondition_gate: Callable[[Request], bool] | None = None
+
+    def for_request(self, request: Request) -> PolicySignals:
+        return PolicySignals(
+            catalog_available=self.catalog_available,
+            retrieval_available=self.retrieval_available,
+            clarification_failures=count_clarification_failures(request.history),
+            precondition_blocked=(
+                bool(self.precondition_gate(request))
+                if self.precondition_gate is not None
+                else False
+            ),
+        )
+
+
+class AgentRuntime:
+    """一次 attempt 的确定性编排；不读数据库、不写业务副作用。"""
+
+    def __init__(
+        self,
+        *,
+        understanding: UnderstandingService,
+        policy: PolicyEngine,
+        execution: ExecutionEngine,
+        generator: ClaimGenerator,
+        verifier: ClaimVerifier,
+        renderer: AnswerRenderer,
+        signals: SignalProvider,
+        budget: RuntimeBudget | None = None,
+    ) -> None:
+        self._understanding = understanding
+        self._policy = policy
+        self._execution = execution
+        self._generator = generator
+        self._verifier = verifier
+        self._renderer = renderer
+        self._signals = signals
+        self._budget = budget or RuntimeBudget()
+
+    async def run(
+        self,
+        request: Request,
+        *,
+        events: EventEmitter,
+        lease_checker: LeaseChecker,
+    ) -> RuntimeResult:
+        stop = await self._checkpoint(request, lease_checker)
+        if stop is not None:
+            return await self._stopped(stop, events)
+
+        started = time.perf_counter()
+        understanding_result = await self._understanding.understand(
+            request.question,
+            request.history,
+            run_id=request.run_id,
+            turn_id=request.turn_id,
+        )
+        _observe("understanding", started, "ok" if understanding_result.ok else "error")
+        await events.emit(
+            EventType.UNDERSTANDING_FINISHED,
+            {
+                "status": "ok" if understanding_result.ok else "degraded",
+                "error_code": understanding_result.error_code,
+                "task_intent": (
+                    understanding_result.understanding.task_intent.value
+                    if understanding_result.understanding is not None
+                    else None
+                ),
+                "aspects": (
+                    len(understanding_result.understanding.aspects)
+                    if understanding_result.understanding is not None
+                    else 0
+                ),
+                "mentions": (
+                    len(understanding_result.understanding.feature_mentions)
+                    if understanding_result.understanding is not None
+                    else 0
+                ),
+                "latency_ms": understanding_result.latency_ms,
+            },
+        )
+        if not understanding_result.ok or understanding_result.understanding is None:
+            return await self._degraded(
+                "UNDERSTANDING_UNAVAILABLE", events, template=None
+            )
+
+        signals = self._signals.for_request(request)
+        started = time.perf_counter()
+        plan = self._policy.decide(
+            understanding_result.understanding,
+            request,
+            signals=signals,
+        )
+        _observe("policy", started, "ok")
+        await events.emit(
+            EventType.PLAN_CREATED,
+            {
+                "template": plan.template.value,
+                "risk_tier": plan.risk_tier.value,
+                "steps": len(plan.steps),
+                "step_tools": [step.tool for step in plan.steps],
+                "filtered_aspects": len(plan.filtered_aspects),
+            },
+        )
+
+        stop = await self._checkpoint(request, lease_checker)
+        if stop is not None:
+            return await self._stopped(stop, events)
+        if len(plan.steps) > self._budget.max_tool_calls:
+            return await self._degraded(
+                "TOOL_BUDGET_EXHAUSTED", events, template=plan.template
+            )
+
+        if plan.steps:
+            await events.emit(
+                EventType.TOOL_STARTED,
+                {"steps": len(plan.steps), "template": plan.template.value},
+            )
+            started = time.perf_counter()
+            execution = await self._execution.execute(plan, request)
+            _observe(
+                "execution",
+                started,
+                "ok" if execution.status.value == "OK" else "error",
+            )
+            for result in execution.tool_results:
+                metrics.incr(
+                    "agent_tool_calls",
+                    tool=result.tool,
+                    status=result.status.value,
+                )
+            await events.emit(
+                EventType.TOOL_FINISHED,
+                {
+                    "status": execution.status.value,
+                    "coverage": execution.coverage.value,
+                    "evidence": len(execution.evidence),
+                    "tool_calls": len(execution.tool_results),
+                    "error_code": execution.error_code,
+                },
+            )
+        else:
+            execution = ExecutionResult(plan=plan, status=ToolStatus.OK)
+
+        stop = await self._checkpoint(request, lease_checker)
+        if stop is not None:
+            return await self._stopped(stop, events)
+
+        started = time.perf_counter()
+        generation = await self._generator.generate(
+            execution,
+            request,
+            run_id=request.run_id,
+            turn_id=request.turn_id,
+        )
+        _observe(
+            "generation",
+            started,
+            "skipped" if generation.skipped else ("ok" if generation.ok else "error"),
+        )
+        metrics.incr(
+            "agent_generation",
+            result="skipped" if generation.skipped else ("ok" if generation.ok else "error"),
+        )
+        await events.emit(
+            EventType.MODEL_CALL_FINISHED,
+            {
+                "status": (
+                    "skipped" if generation.skipped else ("ok" if generation.ok else "error")
+                ),
+                "attempts": generation.attempts,
+                "repairs": generation.repairs,
+                "error_code": generation.error_code,
+                "claims": len(generation.draft.claims) if generation.draft else 0,
+            },
+        )
+
+        stop = await self._checkpoint(request, lease_checker)
+        if stop is not None:
+            return await self._stopped(stop, events)
+
+        started = time.perf_counter()
+        outcome = self._verifier.verify(execution, generation, request)
+        error_code = outcome.diagnostics.get("error_code")
+        _observe(
+            "verification",
+            started,
+            "ok" if outcome.outcome_type is OutcomeType.ANSWER else "degraded",
+        )
+        verification_labels: dict[str, Any] = {
+            "result": "ok" if outcome.outcome_type is OutcomeType.ANSWER else "degraded",
+        }
+        if isinstance(error_code, str):
+            verification_labels["error_code"] = error_code
+        metrics.incr("agent_verification", **verification_labels)
+        await events.emit(
+            EventType.VERIFICATION_FINISHED,
+            {
+                "outcome_type": outcome.outcome_type.value,
+                "error_code": error_code,
+                "verified": outcome.diagnostics.get("verified"),
+            },
+        )
+
+        started = time.perf_counter()
+        rendered = self._renderer.render(outcome, execution)
+        _observe("render", started, "ok")
+        metrics.observe("agent_render_citations", len(rendered.citations))
+        metrics.incr("agent_dropped_claims", rendered.dropped_claims)
+        metrics.incr("agent_truncated_citations", rendered.truncated_citations)
+        await events.emit(
+            EventType.RENDER_FINISHED,
+            {
+                "outcome_type": rendered.outcome_type.value,
+                "citations": len(rendered.citations),
+                "truncated_citations": rendered.truncated_citations,
+                "dropped_claims": rendered.dropped_claims,
+            },
+        )
+
+        stop = await self._checkpoint(request, lease_checker)
+        if stop is not None:
+            return await self._stopped(stop, events)
+
+        metrics.incr("agent_outcome", outcome_type=outcome.outcome_type.value)
+        await events.emit(
+            EventType.RUN_SETTLED,
+            {
+                "state": RunState.SETTLED.value,
+                "outcome_type": outcome.outcome_type.value,
+                "error_code": error_code,
+            },
+        )
+        return RuntimeResult(
+            state=RunState.SETTLED,
+            outcome=outcome,
+            rendered=rendered,
+            diagnostics={"template": plan.template.value},
+        )
+
+    async def _checkpoint(
+        self,
+        request: Request,
+        lease_checker: LeaseChecker,
+    ) -> str | None:
+        if utcnow() >= request.deadline_at:
+            return "DEADLINE_EXCEEDED"
+        lease = await lease_checker.get_lease(request.run_id)
+        if not lease.available:
+            return "LEASE_CHECK_UNAVAILABLE"
+        if not lease.active:
+            return "LEASE_INVALID"
+        return None
+
+    async def _stopped(self, code: str, events: EventEmitter) -> RuntimeResult:
+        if code.startswith("LEASE_"):
+            # 取消事件是诊断性的；事件失败不得掩盖租约结论。
+            try:
+                await events.emit(
+                    EventType.RUN_SETTLED,
+                    {"state": RunState.CANCELLED.value, "reason": code},
+                )
+            except EventSinkFailure:
+                logger.warning("取消事件上报失败，按租约结论停止：reason=%s", code)
+            metrics.incr("agent_outcome", outcome_type="CANCELLED")
+            return RuntimeResult(
+                state=RunState.CANCELLED,
+                failure_code=code,
+                diagnostics={"reason": code},
+            )
+        return await self._degraded(code, events, template=None)
+
+    async def _degraded(
+        self,
+        error_code: str,
+        events: EventEmitter,
+        *,
+        template: PlanTemplate | None,
+    ) -> RuntimeResult:
+        outcome = Outcome(
+            outcome_type=OutcomeType.DEGRADED,
+            diagnostics={
+                "template": template.value if template is not None else "RUNTIME",
+                "error_code": error_code,
+                "verified": False,
+            },
+        )
+        rendered = self._renderer.render_degraded(error_code)
+        metrics.incr(
+            "agent_stage_errors",
+            error_code=error_code,
+            template=template.value if template is not None else "RUNTIME",
+        )
+        metrics.incr("agent_outcome", outcome_type=OutcomeType.DEGRADED.value)
+        await events.emit(
+            EventType.RUN_SETTLED,
+            {
+                "state": RunState.SETTLED.value,
+                "outcome_type": OutcomeType.DEGRADED.value,
+                "error_code": error_code,
+            },
+        )
+        return RuntimeResult(
+            state=RunState.SETTLED,
+            outcome=outcome,
+            rendered=rendered,
+            diagnostics={"error_code": error_code},
+        )
+
+
+def count_clarification_failures(history: Sequence[HistoryMessage]) -> int:
+    """统计历史上已经发出的服务端固定澄清问题次数。"""
+
+    questions = {item.value for item in ClarificationQuestion}
+    return sum(
+        1
+        for message in history
+        if message.role == "assistant" and message.content.strip() in questions
+    )
+
+
+def _observe(stage: str, started: float, result: str) -> None:
+    metrics.observe(
+        "agent_stage_seconds",
+        max(0.0, time.perf_counter() - started),
+        stage=stage,
+        result=result,
+    )

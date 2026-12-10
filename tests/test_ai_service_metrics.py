@@ -8,7 +8,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from ai_service import metrics as ai_metrics
-from ai_service.app import app as ai_app
+from tests.support.legacy_app import app as ai_app
 from ai_service.contracts.agent import (
     AgentRequest,
     Evidence,

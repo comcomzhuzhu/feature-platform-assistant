@@ -52,6 +52,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261210-r6-runtime-observability-app.md](../discuss/20261210-r6-runtime-observability-app.md) | R6 装配：新增目标态 `runtime/agent_runtime.py` 薄状态机（理解 1 次 + 生成 1 次、工具预算、四处租约检查点、六段事件、真实 PolicySignals）、`observability/`（NDJSON durable ack + 有界指标/histogram）、新 `app.py`（Bearer、attempt 防重、租约预检、身份四元组、结构化响应）；`EventType` 增加 `RENDER_FINISHED`；旧 app 临时移到 `tests/support/legacy_app.py` 保旧测试绿；19 条新增测试、全量 1087 passed |
 | [20261210-r5-verification-render.md](../discuss/20261210-r5-verification-render.md) | R5 校验与渲染：新增 `verification/`（EXISTENCE 只绑目录证据、存在断言门禁、证据子集/版本/可见性/trust/approved sources、R4 状态语义、校验失败直接 DEGRADED）与 `render/`（ANSWER 只拼接已验证 claims、引用上限 5、存在性/SOP/固定错误码模板、skipped 路径不降级）；50 条单测通过、ruff 通过；未接线 |
 | [20261210-r5a-generation.md](../discuss/20261210-r5a-generation.md) | R5a 生成层：新增 `execution/generation.py`，ExecutionResult + Request → 结构化 AnswerDraft；EXISTENCE 短路/SOP/非生成模板/非 OK 执行/无证据均不调模型；只允许引用 prompt 提供的 evidence_id，禁止 existence/URL/SQL/工具名；非法输出 repair 1 次；新增 `AGENT_GENERATION_TIMEOUT_SECONDS`/`AGENT_GENERATION_MAX_TOKENS`；19 条单测通过、ruff 通过；未接线 |
 | [20261210-r4-tools-and-execution.md](../discuss/20261210-r4-tools-and-execution.md) | R4 执行：新增只读 `tools/catalog.py`（目录记录/覆盖证据、not_found 与 insufficient_coverage 分离、快照必填、范围前置）与 `tools/rag.py`（coverage 三态、空结果≠失败、401/403/超时分离、SOP 占位集合）；新增 `execution/engine.py` 按计划顺序执行、EXISTENCE 短路、deadline 与证据聚合；36 条单测通过、ruff 通过；未接线 |

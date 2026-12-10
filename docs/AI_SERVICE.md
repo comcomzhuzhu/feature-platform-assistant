@@ -71,7 +71,7 @@ AI-Service → Session : http://app:8000/internal/v1/agent/...
 | `telemetry.py` | `X-Trace-ID/X-Run-ID/X-Turn-ID/X-Attempt-No` ContextVar 与传播 |
 | `metrics.py` | 有界标签的进程内计数器/耗时汇总，`/metrics` 导出 |
 
-目标态重写（R5，未接线）：
+目标态重写（R6，已装配新入口）：
 
 - `contracts/request.py`、`understanding.py`、`plan.py`、`evidence.py`、`claim.py`、
   `outcome.py`、`event.py` 定义 Request / Understanding / ExecutionPlan / Evidence /
@@ -90,8 +90,11 @@ AI-Service → Session : http://app:8000/internal/v1/agent/...
   trust/approved sources 校验，校验失败直接 DEGRADED；
 - `render/` 已实现 ANSWER claims 拼接与引用上限 5、存在性/SOP/CLARIFY/DECLINE/
   HANDOFF/DEGRADED/SMALLTALK 固定模板与错误码文案；
-- `observability/` 仍为 R6 空骨架；
-- 上表旧模块仍在服务当前链路，R7 收口时删除。
+- `runtime/` 已实现三态薄状态机、理解 1 次 + 生成 1 次预算、工具预算、四处租约检查点、
+  六段事件与指标；
+- `observability/` 已实现新 Event NDJSON durable ack、有界指标与 histogram；
+- `app.py` 已切换为新链路（Bearer、attempt 防重、租约预检、身份四元组、结构化响应）；
+  旧 `runtime/*` 与旧 app 仅保留给既有测试，R7 删除。
 
 HTTP 连接复用与网关探针：
 

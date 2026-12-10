@@ -61,6 +61,12 @@ DEGRADED_TEXTS: dict[str, str] = {
         "模型输出未通过校验，已停止生成；请稍后重试或转人工。"
     ),
     "MODEL_UNAVAILABLE": "答案生成服务暂不可用；请稍后重试或转人工。",
+    "UNDERSTANDING_UNAVAILABLE": (
+        "问题理解服务暂不可用，无法开始回答；请稍后重试或转人工。"
+    ),
+    "TOOL_BUDGET_EXHAUSTED": (
+        "本次问题需要的工具调用超出预算，已停止执行；请拆分问题或转人工。"
+    ),
     "CATALOG_TIMEOUT": "权威目录查询超时，无法核验；请稍后重试或转人工。",
     "RAG_TIMEOUT": "知识检索超时，无法取得证据；请稍后重试或转人工。",
     "UPSTREAM_TIMEOUT": "上游服务超时，无法完成本次回答；请稍后重试或转人工。",

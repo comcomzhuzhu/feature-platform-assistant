@@ -6,8 +6,8 @@ from datetime import timedelta
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from ai_service.app import app as ai_app
-from ai_service.app import build_driver, build_event_sink, build_lease_checker
+from tests.support.legacy_app import app as ai_app
+from tests.support.legacy_app import build_driver, build_event_sink, build_lease_checker
 from ai_service.cancellation import LeaseSnapshot
 from ai_service.runtime.driver import AgentCancelledError
 from ai_service.settings import AIServiceSettings, get_ai_settings

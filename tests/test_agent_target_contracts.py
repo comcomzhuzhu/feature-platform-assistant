@@ -238,6 +238,7 @@ def test_enums_are_closed() -> None:
         "RETRIEVAL_FINISHED",
         "MODEL_CALL_FINISHED",
         "VERIFICATION_FINISHED",
+        "RENDER_FINISHED",
         "RUN_SETTLED",
     }
     assert len(ClarificationQuestion) == 4

@@ -1,4 +1,12 @@
-"""独立 AI-Service FastAPI 入口。"""
+"""目标态 AI-Service FastAPI 入口（R6）。
+
+设计依据：``docs/agent-runtime-selection.md`` §2 / §9。
+
+- ``POST /v1/agent/execute``：Bearer 鉴权 → attempt 防重 → 租约预检与身份四元组 →
+  新链路（理解→策略→执行→生成→校验→渲染）→ 结构化响应；
+- ``/healthz``：存活；``/metrics``：Prometheus text exposition（内部 token）；
+- 事件通过新的 ``Event`` 契约 NDJSON 上报并等待 durable ack。
+"""
 
 from __future__ import annotations
 
@@ -6,40 +14,39 @@ import hmac
 import logging
 import os
 from contextlib import asynccontextmanager
+from typing import Any
 
-import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from pydantic import model_validator
 
-from ai_service import metrics as ai_metrics
 from ai_service.attempt_registry import AttemptAlreadyExecuting, AttemptRegistry
 from ai_service.cancellation import HttpLeaseChecker
-from ai_service.catalog import HttpCatalogClient
-from ai_service.contracts.agent import (
-    AgentEvent,
-    AgentEventType,
-    AgentExecutionResult,
-    AgentRequest,
-    ExecutionFailure,
-)
-from ai_service.event_sink import HttpEventSink
+from ai_service.contracts.common import ContractModel
+from ai_service.contracts.outcome import Outcome
+from ai_service.contracts.request import Request as AgentRequest
+from ai_service.execution import ClaimGenerator, ExecutionEngine
 from ai_service.http_clients import SharedHttpClients
-from ai_service.runtime.driver import (
-    AgentCancelledError,
-    AgentDriver,
-    AgentExecutionError,
-    DraftBuilder,
+from ai_service.observability import (
+    EventEmitter,
     EventSinkFailure,
+    HttpEventSink,
+    metrics,
 )
-from ai_service.runtime.model_builder import OpenAICompatibleStructuredDraftBuilder
-from ai_service.runtime.tools import build_default_tool_registry
-from ai_service.runtime.understanding import UnderstandingShadow
-from ai_service.retrieval import HttpRagRetrieval
+from ai_service.policy import PolicyEngine
+from ai_service.render import AnswerRenderer
+from ai_service.runtime.agent_runtime import (
+    AgentRuntime,
+    RuntimeBudget,
+    StaticSignalProvider,
+)
 from ai_service.settings import (
     AIServiceSettings,
     get_ai_settings,
     validate_production_settings,
 )
-from ai_service.utils import new_id, utcnow
+from ai_service.tools import CatalogTool, RagTool
+from ai_service.understanding import UnderstandingService
+from ai_service.verification import ClaimVerifier
 
 logger = logging.getLogger(__name__)
 
@@ -56,29 +63,50 @@ async def lifespan(_: FastAPI):
     shared_clients = SharedHttpClients(settings)
     app.state.http_clients = shared_clients
     logger.info(
-        "[启动] app_env=%s model=%s model_base_url=%s "
-        "search_enabled=%s rag_base_url=%s rag_token_configured=%s "
-        "catalog_enabled=%s run_budget_s=%s model_timeout_s=%s "
-        "understand_routing=%s",
+        "[启动] app_env=%s model=%s rag_enabled=%s catalog_enabled=%s "
+        "understand_timeout_s=%s generation_timeout_s=%s max_tool_calls=%s",
         settings.app_env,
         settings.model_name,
-        settings.model_base_url,
         settings.agent_search_knowledge_enabled,
-        settings.rag_base_url,
-        bool(settings.rag_retrieval_token),
         settings.agent_query_feature_enabled,
-        settings.agent_run_budget_seconds,
-        settings.ai_model_timeout_seconds,
-        settings.agent_understand_routing_enabled,
+        settings.agent_understand_timeout_seconds,
+        settings.agent_generation_timeout_seconds,
+        settings.agent_max_tool_calls,
     )
     yield
     await shared_clients.close()
 
 
-app = FastAPI(
-    title="dewu-agent-ai-service", version="0.1.0", lifespan=lifespan
-)
+app = FastAPI(title="dewu-agent-ai-service", version="0.2.0", lifespan=lifespan)
 _attempts = AttemptRegistry()
+
+
+class Citation(ContractModel):
+    marker: str
+    evidence_id: str
+    source_type: str
+    source_id: str
+    source_version: str
+
+
+class AgentFailure(ContractModel):
+    code: str
+    message: str
+    retryable: bool = True
+
+
+class AgentExecuteResponse(ContractModel):
+    outcome: Outcome | None = None
+    answer_text: str = ""
+    citations: list[Citation] = []
+    failure: AgentFailure | None = None
+    diagnostics: dict[str, Any] = {}
+
+    @model_validator(mode="after")
+    def check_exactly_one(self) -> "AgentExecuteResponse":
+        if (self.outcome is None) == (self.failure is None):
+            raise ValueError("outcome 与 failure 必须恰好一个非空")
+        return self
 
 
 def build_event_sink(
@@ -97,45 +125,48 @@ def build_lease_checker(
     return HttpLeaseChecker(settings, client=clients.internal if clients else None)
 
 
-def build_draft_builder(
-    settings: AIServiceSettings,
-    *,
-    client: httpx.AsyncClient | None = None,
-) -> DraftBuilder:
-    """创建唯一的 OpenAI 兼容结构化 DraftBuilder。"""
-    validate_production_settings(settings)
-    return OpenAICompatibleStructuredDraftBuilder.from_settings(settings, client=client)
-
-
-def build_driver(
+def build_runtime(
     settings: AIServiceSettings = Depends(get_ai_settings),
     request: Request = None,  # type: ignore[assignment]
-) -> AgentDriver:
+) -> AgentRuntime:
     validate_production_settings(settings)
     clients = getattr(request.app.state, "http_clients", None) if request else None
-    retrieval = None
-    catalog = None
-    if clients is not None and settings.agent_search_knowledge_enabled:
-        retrieval = HttpRagRetrieval.from_settings(settings, client=clients.rag)
-    if clients is not None and settings.agent_query_feature_enabled:
-        catalog = HttpCatalogClient.from_settings(settings, client=clients.catalog)
-    shadow = None
-    if (
-        settings.agent_understand_shadow_enabled
-        or settings.agent_understand_routing_enabled
-    ):
-        shadow = UnderstandingShadow.from_settings(
-            settings, client=clients.model if clients else None
+    catalog_available = bool(
+        settings.agent_query_feature_enabled and (settings.catalog_base_url or "").strip()
+    )
+    retrieval_available = bool(
+        settings.agent_search_knowledge_enabled and (settings.rag_base_url or "").strip()
+    )
+    catalog = (
+        CatalogTool.from_settings(
+            settings, client=clients.catalog if clients else None
         )
-    return AgentDriver(
-        settings,
-        tools=build_default_tool_registry(
-            settings, retrieval=retrieval, catalog=catalog
-        ),
-        draft_builder=build_draft_builder(
+        if catalog_available
+        else None
+    )
+    rag = (
+        RagTool.from_settings(settings, client=clients.rag if clients else None)
+        if retrieval_available
+        else None
+    )
+    return AgentRuntime(
+        understanding=UnderstandingService.from_settings(
             settings, client=clients.model if clients else None
         ),
-        understanding_shadow=shadow,
+        policy=PolicyEngine(),
+        execution=ExecutionEngine(catalog=catalog, rag=rag),
+        generator=ClaimGenerator.from_settings(
+            settings, client=clients.model if clients else None
+        ),
+        verifier=ClaimVerifier(),
+        renderer=AnswerRenderer(),
+        signals=StaticSignalProvider(
+            catalog_available=catalog_available,
+            retrieval_available=retrieval_available,
+        ),
+        budget=RuntimeBudget(
+            max_tool_calls=max(2, settings.agent_max_tool_calls)
+        ),
     )
 
 
@@ -151,127 +182,96 @@ def require_internal_token(
         raise HTTPException(status_code=401, detail={"error_code": "UNAUTHORIZED"})
 
 
-async def _emit_lease_failure(
-    request: AgentRequest, sink: HttpEventSink, code: str
-) -> None:
-    """事件通道可用时发非权威 EXECUTION_FAILED；失败不掩盖租约结论。"""
-    try:
-        await sink.emit(
-            AgentEvent(
-                event_id=new_id("evt"),
-                request_id=request.request_id,
-                trace_id=request.trace_id,
-                turn_id=request.turn_id,
-                run_id=request.run_id,
-                attempt_no=request.attempt_no,
-                client_seq=1,
-                event_type=AgentEventType.EXECUTION_FAILED,
-                occurred_at=utcnow(),
-                payload={"error_code": code, "retryable": True},
-            )
-        )
-    except Exception:  # noqa: BLE001 - 诊断事件失败不得改变租约收敛
-        logger.warning("租约预检诊断事件上报失败：run=%s", request.run_id)
-
-
 @app.get("/healthz")
 async def healthz() -> dict[str, str]:
-    return {"status": "ok"}
+    settings = get_ai_settings()
+    return {"status": "ok", "app_env": settings.app_env, "version": app.version}
 
 
 @app.get("/metrics", dependencies=[Depends(require_internal_token)])
 async def prometheus_metrics() -> Response:
-    """Prometheus text exposition 导出，供时序库抓取；需内部 token。"""
     return Response(
-        content=ai_metrics.render_prometheus(),
-        media_type=ai_metrics.PROMETHEUS_CONTENT_TYPE,
+        content=metrics.render_prometheus(),
+        media_type=metrics.PROMETHEUS_CONTENT_TYPE,
     )
 
 
 @app.post(
     "/v1/agent/execute",
-    response_model=AgentExecutionResult,
+    response_model=AgentExecuteResponse,
     dependencies=[Depends(require_internal_token)],
 )
 async def execute_agent(
-    request: AgentRequest,
+    agent_request: AgentRequest,
+    request: Request,
     sink: HttpEventSink = Depends(build_event_sink),
     checker: HttpLeaseChecker = Depends(build_lease_checker),
-    driver: AgentDriver = Depends(build_driver),
-) -> AgentExecutionResult:
+    runtime: AgentRuntime = Depends(build_runtime),
+) -> AgentExecuteResponse:
     try:
-        await _attempts.acquire(request.run_id)
+        await _attempts.acquire(agent_request.run_id)
     except AttemptAlreadyExecuting:
         raise HTTPException(
             status_code=409, detail={"error_code": "ATTEMPT_ALREADY_EXECUTING"}
         ) from None
 
     try:
-        lease = await checker.get_lease(request.run_id)
+        lease = await checker.get_lease(agent_request.run_id)
         if not lease.available:
-            await _emit_lease_failure(request, sink, "LEASE_CHECK_UNAVAILABLE")
-            return AgentExecutionResult(
-                failure=ExecutionFailure(
-                    code="LEASE_CHECK_UNAVAILABLE",
-                    message="租约端点不可用，无法确认 attempt 是否有效",
-                    retryable=True,
-                )
-            )
+            return _failure("LEASE_CHECK_UNAVAILABLE", "租约端点不可用，无法确认 attempt 是否有效")
         if not lease.active:
-            await _emit_lease_failure(request, sink, "LEASE_INVALID")
-            return AgentExecutionResult(
-                failure=ExecutionFailure(
-                    code="LEASE_INVALID",
-                    message="attempt 已取消或租约已过期",
-                    retryable=True,
-                )
-            )
+            return _failure("LEASE_INVALID", "attempt 已取消或租约已过期")
         if (
-            lease.run_id != request.run_id
-            or lease.turn_id != request.turn_id
-            or lease.conversation_id != request.conversation_id
-            or lease.attempt_no != request.attempt_no
+            lease.run_id != agent_request.run_id
+            or lease.turn_id != agent_request.turn_id
+            or lease.conversation_id != agent_request.conversation_id
+            or lease.attempt_no != agent_request.attempt_no
         ):
             raise HTTPException(
                 status_code=422,
                 detail={"error_code": "REQUEST_IDENTITY_MISMATCH"},
             )
 
-        try:
-            outcome = await driver.run(request, sink, cancellation=checker)
-        except AgentCancelledError:
-            return AgentExecutionResult(
-                failure=ExecutionFailure(
-                    code=checker.reason,
-                    message="attempt 已取消或租约无法确认",
-                    retryable=True,
+        emitter = EventEmitter(sink, agent_request)
+        result = await runtime.run(
+            agent_request,
+            events=emitter,
+            lease_checker=checker,
+        )
+        if result.failure_code is not None:
+            return _failure(result.failure_code, "attempt 已取消或租约无法确认")
+        if result.outcome is None or result.rendered is None:
+            return _failure("AGENT_INTERNAL_ERROR", "运行时未返回结算结果")
+        return AgentExecuteResponse(
+            outcome=result.outcome,
+            answer_text=result.rendered.text,
+            citations=[
+                Citation(
+                    marker=item.marker,
+                    evidence_id=item.evidence_id,
+                    source_type=item.source_type,
+                    source_id=item.source_id,
+                    source_version=item.source_version,
                 )
-            )
-        except EventSinkFailure as exc:
-            return AgentExecutionResult(
-                failure=ExecutionFailure(
-                    code="EVENT_SINK_UNAVAILABLE",
-                    message=str(exc)[:2000],
-                    retryable=True,
-                )
-            )
-        except AgentExecutionError as exc:
-            return AgentExecutionResult(
-                failure=ExecutionFailure(
-                    code=exc.code,
-                    message=exc.message[:2000],
-                    retryable=exc.retryable,
-                )
-            )
-        except Exception as exc:  # noqa: BLE001 - 执行故障必须结构化返回
-            logger.exception("Agent 执行未预期失败：run=%s", request.run_id)
-            return AgentExecutionResult(
-                failure=ExecutionFailure(
-                    code="AGENT_INTERNAL_ERROR",
-                    message=f"{type(exc).__name__}: {exc}"[:2000],
-                    retryable=True,
-                )
-            )
-        return AgentExecutionResult(outcome=outcome)
+                for item in result.rendered.citations
+            ],
+            diagnostics=result.diagnostics,
+        )
+    except EventSinkFailure:
+        return _failure("EVENT_SINK_UNAVAILABLE", "事件通道不可用，已终止执行")
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001 - 执行故障必须结构化返回
+        logger.exception("Agent 执行未预期失败：run=%s", agent_request.run_id)
+        return _failure(
+            "AGENT_INTERNAL_ERROR",
+            f"{type(exc).__name__}: {exc}"[:500],
+        )
     finally:
-        await _attempts.release(request.run_id)
+        await _attempts.release(agent_request.run_id)
+
+
+def _failure(code: str, message: str, *, retryable: bool = True) -> AgentExecuteResponse:
+    return AgentExecuteResponse(
+        failure=AgentFailure(code=code, message=message[:2000], retryable=retryable)
+    )

@@ -6,7 +6,7 @@ from datetime import timedelta
 
 import httpx
 
-from ai_service.app import build_driver
+from tests.support.legacy_app import build_driver
 from ai_service.contracts.agent import (
     AgentEvent,
     AgentRequest,

@@ -10,7 +10,7 @@ import pytest
 from sqlalchemy import select
 
 from ai_service import metrics
-from ai_service.app import build_driver
+from tests.support.legacy_app import build_driver
 from ai_service.contracts.agent import (
     AgentRequest,
     EventAck,

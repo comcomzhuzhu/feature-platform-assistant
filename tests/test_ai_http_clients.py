@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ai_service.app import build_driver, build_event_sink, build_lease_checker
+from tests.support.legacy_app import build_driver, build_event_sink, build_lease_checker
 from ai_service.http_clients import SharedHttpClients
 from ai_service.settings import AIServiceSettings
 
