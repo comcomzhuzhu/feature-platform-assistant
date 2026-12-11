@@ -1,7 +1,8 @@
 # dewu 特征平台助手
 
 > **当前状态**：骨架 + 数据模型 v2（6 表）+ 飞书工单群绑定（Phase 1–3）+ 回答投递 + 空闲单卡关单已完成；
-> Agent Runtime 已拆为独立 AI-Service（契约 / Phase Driver / 跨服务事件 / claims / outbox / `finish_attempt`），并补齐导入边界、授权/来源范围与证据版本/可见性门禁；
+> Agent Runtime 已拆为独立 AI-Service，主链路为「LLM 理解 → 确定性策略 → 执行（含生成）→ 校验 → 渲染 → 结算」；
+> 旧规则意图层、Phase Driver 与 shadow/routing 开关已删除，契约唯一真源为 `ai_service/contracts/`；
 > 真实 HTTP RAG + OpenAI 兼容模型 + Windows 外部 RAG + PostgreSQL 的部署链路已在真实环境跑通，用户反馈飞书联调评测初步体验正常（2026-12-07）；
 > 知识覆盖、召回/回答正确率与复杂多轮/跨线程语义仍需用真实失败样本持续评测。网页转人工/双向桥接与 CSAT 保留为 P2 旧链路，网页前端未开始。
 > **唯一入口**：[功能地图](docs/FEATURES.md) ｜ [AI-Service 设计](docs/AI_SERVICE.md) ｜ [总体设计](docs/DESIGN.md) ｜ [交接说明](docs/HANDOFF.md) ｜ [文档索引](docs/CODE_GUIDE.md) ｜ [协作规范](AGENTS.md) ｜ [历史变更](discuss/)
@@ -24,7 +25,7 @@
 | --- | --- |
 | 分层后端（routers / services / models / worker / infrastructure / channels） | 已完成 |
 | 数据模型 v2：conversations / messages / turns / runs / tickets / citations | 已完成（迁移 `52d84575eeb7`） |
-| Agent Runtime：独立 AI-Service + run_events / claims / outbox | 已实现（迁移 `e1a2b3c4d5f6`） |
+| AI-Service：理解 → 策略 → 执行 → 生成 → 校验 → 渲染 + run_events / claims / outbox | 已实现（迁移 `e1a2b3c4d5f6`） |
 | 会话-轮次-run attempt 状态机、租约、退避重试 | 已完成 |
 | web latest-wins（会话行锁串行）、群聊跨用户不作废、同会话串行 | 已完成 |
 | 飞书事件回调：落库后 ACK、`message_id` 幂等（落库失败返回 500 由飞书重试） | 已完成 |
@@ -44,9 +45,9 @@
 | 工单群空闲「是否解决」单卡（每工单一次，点击才关单） | 已完成 |
 | 工单群满意度 | 本阶段关闭（开关默认 false） |
 | 飞书交互卡片与 `card.action.trigger` 回调 | 已实现；真实租户联调已跑通基础问答，按钮全场景仍需覆盖 |
-| 模型生成：唯一 OpenAI 兼容结构化模型链路 | 已完成；真实模型配置为必需项，测试使用显式 fake，不再提供 placeholder/NullDraftBuilder 生成兜底 |
+| 回答生成：唯一 OpenAI 兼容结构化 claims 链路 | 已完成（`ai_service/execution/generation.py`）；真实模型配置为必需项，EXISTENCE/SOP/无证据等路径零模型调用，无 placeholder 兜底 |
 | Docker Compose + PostgreSQL 生产部署 | 已完成；真实 Linux + Windows 外部 RAG 部署链路已跑通 |
-| 特征规范化、真实候选消歧、Web/飞书稳定选择 | 已实现；基础飞书问答已联调，真实候选选择与复杂歧义样本继续评测 |
+| 特征提及理解、候选消歧、Web/飞书稳定选择 | 理解层产出 `feature_mentions`；候选 token 由 Session 签发/校验；复杂歧义样本继续评测 |
 | 失败轨迹导出脱敏待标注评测 JSONL | 已实现只读 CLI；真实数据导出与人工标注未做 |
 | 真实检索与知识源登记表 | RAG 已接入真实 Milvus 集合；知识覆盖、召回质量与知识源登记表待补 |
 | 引用强制策略（无引用时拒答/转工单） | 待拍板 |
@@ -54,11 +55,11 @@
 | 网页聊天窗口、SSO/JWT | JWT 已支持；完整 Web UI/SSO 对接未开始 |
 | 告警/Grafana、完整评测平台、审计 | 未建设；已有 Prometheus 导出、L1/L2/L3 评测、CI 工作流与诊断/候选导出 |
 
-质量门禁：`ruff` 全绿；2026-12-07 最新指标变更记录为沙箱外 `pytest` 473 passed。
+质量门禁：`ruff` 全绿；2026-12-11 沙箱外全量 `pytest` **524 passed**。
 CI 工作流已实跑通过：2026-12-08 Ruff/Pytest/L2 × Python 3.12/3.13 六个矩阵组合全绿，
 L1 检索评测在自托管 Milvus runner 上 success；L3 Agent 回放每日定时运行。
 真实环境已完成基础飞书问答联调；“有没有用户分享特征 / 分享视频的”降级案例仍待按
-`merged_question → RAG 命中/过滤 → 模型 → claim 校验` 取证，详见
+`merged_question → 理解 → 策略 → RAG 命中/过滤 → 生成 → claim 校验` 取证，详见
 [联调进展与待定位案例](discuss/20261207-feishu-e2e-retrieval-triage.md)。
 
 ## 3. 文档地图（按顺序阅读）
@@ -66,7 +67,7 @@ L1 检索评测在自托管 Milvus runner 上 success；L3 Agent 回放每日定
 | 顺序 | 文档 | 作用 |
 | --- | --- | --- |
 | 1 | [功能地图](docs/FEATURES.md) | 按渠道、会话、AI、RAG、部署分类的“功能 → 代码 → 设计记录 → 限制”总入口 |
-| 2 | [AI-Service 当前态设计](docs/AI_SERVICE.md) | 服务边界、HTTP 接口、Phase Driver、契约、工具、模型/claims、事件、配置与排障 |
+| 2 | [AI-Service 当前态设计](docs/AI_SERVICE.md) | 服务边界、HTTP 接口、契约、LLM 理解、确定性策略、工具执行、生成/校验/渲染、事件、配置与排障 |
 | 3 | [总体设计](docs/DESIGN.md) | 阶段范围、架构与硬约束、飞书协议、功能流程、数据表、状态机、可观测与评测 |
 | 4 | [交接说明](docs/HANDOFF.md) | 已定结论、待办优先级、后续替换点、已知坑、关键文件索引 |
 | 5 | [文档索引](docs/CODE_GUIDE.md) | 全部现行文档与历史变更记录清单 |
@@ -227,7 +228,29 @@ python -m alembic revision --autogenerate -m "描述"          # 模型改动后
 3. 在本项目 `.env`/生产环境配置 `AGENT_SEARCH_KNOWLEDGE_ENABLED=true`、`RAG_BASE_URL`、`RAG_RETRIEVAL_TOKEN`。候选选择 token 复用 `INTERNAL_SERVICE_TOKEN` 派生，默认 10 分钟有效，可用 `FEATURE_SELECTION_TTL_SECONDS` 调整。
 4. 配置 `MODEL_BASE_URL`、`MODEL_API_KEY`、`MODEL_NAME`，重启 AI-Service。模型只生成结构化 claims，最终引用由服务端校验和渲染；不再有 placeholder 生成兜底。
 
-完整资料格式、列映射、错误码与限制见 [RAG 接入记录](discuss/20261204-feature-knowledge-rag.md)。早期已用独立冒烟集合和脱敏样例验证真实 BGE-M3/Milvus 检索及 qwen-flash + AgentDriver 生成；2026-12-07 真实 Session/PostgreSQL/飞书基础问答已由用户确认跑通。真实内部资料覆盖、L1/L2 持续门禁、L3 回放与质量评测仍需补；无证据时安全降级，不会断言特征不存在。
+完整资料格式、列映射、错误码与限制见 [RAG 接入记录](discuss/20261204-feature-knowledge-rag.md)。早期已用独立冒烟集合和脱敏样例验证真实 BGE-M3/Milvus 检索及 qwen-flash 生成；2026-12-07 真实 Session/PostgreSQL/飞书基础问答已由用户确认跑通。真实内部资料覆盖、L1/L2 持续门禁、L3 回放与质量评测仍需补；无证据时安全降级，不会断言特征不存在。
+
+### 4.5 本地联调：mock 权威目录与 SOP 手册
+
+mock 权威目录（S1）从 `datasets/feature_csv/*.csv` 加载，按 token 匹配特征名/别名/ID；
+`feature_set` / `qps` 为确定性 SYNTHETIC 字段，**不得当作真实业务口径**：
+
+```powershell
+.\.venv\Scripts\python.exe -m datasets.mock_catalog
+# 默认 http://127.0.0.1:8010；MOCK_CATALOG_TOKEN 非空时要求 Bearer
+```
+
+SOP 手册来源为 `datasets/sop/feature_platform_sop.jsonl`（飞书手册：
+`https://my.feishu.cn/wiki/Xdl1wcIeQiPXYnksUI1c8BKZnzd`）。SOP 计划仍是
+`[rag] + source_types=[SOP]`，但执行层直接读本地手册，**不发起外部 RAG**；
+未命中返回 `EMPTY` → `DEGRADED(SOP_NOT_FOUND)`。真实 SOP KB 尚未接入。
+
+现役配置（不存在 `AGENT_UNDERSTAND_SHADOW_ENABLED` / `AGENT_UNDERSTAND_ROUTING_ENABLED`）：
+
+- `AGENT_UNDERSTAND_TIMEOUT_SECONDS` / `AGENT_UNDERSTAND_MAX_TOKENS`：理解层独立超时与 token；
+- `AGENT_GENERATION_TIMEOUT_SECONDS` / `AGENT_GENERATION_MAX_TOKENS`：生成层独立超时与 token；
+- `AGENT_ALLOWED_SOURCE_TYPES`：**必须包含 `SOP`**，否则 SOP 计划
+  `DECLINE(PERMISSION_DENIED)`；`.env.example` / `.env.production.example` 已包含。
 
 ## 5. 目录结构
 
@@ -245,13 +268,23 @@ dewu-feature-platform-assistant/
 ├── discuss/                       # 历史变更与调研（append-only）
 │   ├── 2026112x-*.md              # 变更记录
 │   └── reference/                 # 外部资料
-├── ai_service/                    # 独立 AI-Service（Agent 执行、事件上报、租约检查）
+├── ai_service/                    # 独立 AI-Service（单 attempt 执行与事件上报）
 │   ├── main.py                    # uvicorn 入口（8100）
-│   ├── app.py                     # /v1/agent/execute、/healthz
-│   ├── contracts/agent.py         # 双端唯一契约真源
-│   ├── runtime/                   # Phase Driver、工具、Claim 校验
-│   ├── event_sink.py              # NDJSON EventSink + durable ack
-│   └── cancellation.py            # 租约有效性检查
+│   ├── app.py                     # /v1/agent/execute、/healthz、/metrics
+│   ├── contracts/                 # 唯一契约真源：Request / Understanding / Plan / Evidence / Claim / Outcome / Event / Response
+│   ├── understanding/             # LLM 结构化理解（prompt、schema/禁止项校验、重试、降级）
+│   ├── policy/                    # 确定性策略：scope、precondition、SOP 映射、计划模板
+│   ├── execution/                 # 按计划执行、EXISTENCE 短路、本地 SOP 供给、claims 生成
+│   ├── tools/                     # 只读 catalog / rag
+│   ├── verification/              # claims × evidence 判定与存在断言门禁
+│   ├── render/                    # 确定性模板与引用
+│   ├── runtime/agent_runtime.py   # 三态薄状态机、预算、租约检查点、事件
+│   ├── observability/             # NDJSON 事件、有界指标、trace
+│   ├── cancellation.py            # 租约有效性检查
+│   ├── attempt_registry.py        # 进程内 attempt 防重
+│   ├── http_clients.py            # 共享 httpx 连接池
+│   ├── gateway_probe.py           # 模型网关能力探针（非运行链路）
+│   └── utils.py                   # naive UTC / ID 等基础设施
 ├── feature_assistant/
 │   ├── main.py                    # 启动入口
 │   ├── app.py                     # FastAPI 装配、CORS、lifespan、worker
@@ -263,9 +296,15 @@ dewu-feature-platform-assistant/
 │   ├── services/                  # auth / conversation / run / agent_client / ticket
 │   ├── channels/feishu/           # 事件解析、触发判定、客户端、投递
 │   ├── worker/                    # 轮询执行器（只调用 AI-Service）
-│   └── infrastructure/            # 数据库与模型 provider 装配
+│   └── infrastructure/            # 数据库与外部客户端装配
 ├── migrations/                    # Alembic revisions
 ├── tests/                         # 单元、集成与离线评测用例
+├── datasets/                      # 只读联调数据与评测资产
+│   ├── feature_csv/               # 特征样例 CSV（SYNTHETIC-非真实业务口径）
+│   ├── gold/                      # 金标问答与特征清单
+│   ├── sop/                       # SOP 手册 JSONL（本地供给）
+│   ├── mock_catalog/              # mock 权威目录 FastAPI（联调用）
+│   └── scripts/                   # 导入、评测与回放脚本（含 import_sop.py）
 ├── docker/entrypoint.sh           # 迁移 + 启动
 ├── Dockerfile
 ├── docker-compose.yml
@@ -284,6 +323,10 @@ Web 身份只接受一种方式：`Authorization: Bearer <JWT>`。服务使用 H
 `sub` 作为 user_id；仅传 `X-User-Id` 返回 401，没有 dev/disabled 分支。
 
 本地联调可先调用 `POST /api/v1/auth/token` 用 `user_id` 换 token（需 `JWT_ISSUE_ENABLED=true`）；生产应由 SSO 用同一 `JWT_SECRET` 签发，并保持签发端点关闭。
+
+AI-Service 在 `127.0.0.1:8100` 独立暴露：`POST /v1/agent/execute`（Bearer
+`INTERNAL_SERVICE_TOKEN`）、`GET /healthz`（无鉴权）、`GET /metrics`（Bearer）。
+Session 侧接口如下：
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
@@ -424,16 +467,16 @@ Message(出站): PENDING -> SENDING -> SENT / FAILED
 
 ```powershell
 python -m pip install -r requirements-dev.txt
-python -m ruff check feature_assistant ai_service tests
+python -m ruff check feature_assistant ai_service tests datasets
 python -m pytest
 ```
 
-测试使用临时 SQLite（仅测试，运行时统一 PostgreSQL）+ 真实 Alembic 迁移建表，不污染运行库。用例覆盖消息幂等、并发重复投递、COLLECTING 合并与原子封口、Turn 输入快照与回复摘要、折叠卡片、引用消息编号、发起人优先 reply、事件时间排序、撤回过滤、转人工暂停与恢复、图片桥接、回执/失败提示/反馈按钮、指标与 trace、会话串行、run attempt 重试、租约回收、有效租约覆盖 Agent 预算、租约耗尽自动转人工、web 作废与并发 latest-wins、结算条件抢占、引用校验、`[S#]` 来源筛选、工单状态机、资源归属、飞书触发与投递、投递 `SENDING` 抢占与崩溃回收、事件同步落库与失败 500、HTTP 加密事件验签解密、作废回答不投递、上下文继承、非文本消息提示、CLOSED 提示、会话生命周期、转人工与双向桥接、失败自动转人工、两段式超时、满意度与卡片权限、长连接事件还原与开关、Alembic 版本校验、项目临时目录固定、迁移一致性、Agent Runtime 契约/Phase/工具授权/Claim 矩阵/事件幂等/`finish_attempt`/HANDOFF outbox，以及权威目录存在性回答。
+测试使用临时 SQLite（仅测试，运行时统一 PostgreSQL）+ 真实 Alembic 迁移建表，不污染运行库。用例覆盖消息幂等、并发重复投递、COLLECTING 合并与原子封口、Turn 输入快照与回复摘要、折叠卡片、引用消息编号、发起人优先 reply、事件时间排序、撤回过滤、转人工暂停与恢复、图片桥接、回执/失败提示/反馈按钮、指标与 trace、会话串行、run attempt 重试、租约回收、有效租约覆盖 Agent 预算、租约耗尽自动转人工、web 作废与并发 latest-wins、结算条件抢占、引用校验、`[S#]` 来源筛选、工单状态机、资源归属、飞书触发与投递、投递 `SENDING` 抢占与崩溃回收、事件同步落库与失败 500、HTTP 加密事件验签解密、作废回答不投递、上下文继承、非文本消息提示、CLOSED 提示、会话生命周期、转人工与双向桥接、失败自动转人工、两段式超时、满意度与卡片权限、长连接事件还原与开关、Alembic 版本校验、项目临时目录固定、迁移一致性，以及目标态 AI-Service 的契约、LLM 理解、确定性策略、工具/执行、生成、校验/渲染、预算/租约/事件、渠道门控、SOP 手册、mock 权威目录与 JSON mode 可达性。
 
 ## 10. 后续替换点
 
-1. **知识检索**：由 AI-Service 的 RAG provider 接入飞书文档 / 历史工单 / 代码 / SQL 混合检索，每条命中必须带稳定版本与合法来源范围。
-2. **模型**：[model_builder.py](ai_service/runtime/model_builder.py) 是唯一结构化生成实现，必须配置真实 OpenAI 兼容模型。
+1. **知识检索**：`ai_service/tools/rag.py` 接入飞书文档 / 历史工单 / 代码 / SQL 混合检索；SOP 当前读本地 `datasets/sop/*.jsonl`，真实 SOP KB 待接入。
+2. **模型**：[generation.py](ai_service/execution/generation.py) 是唯一结构化 claims 生成实现，必须配置真实 OpenAI 兼容模型；JSON mode 未启用。
 3. **身份**：[auth.py](feature_assistant/services/auth.py) 仅提供 JWT（HS256）encode/decode；公司 SSO、角色与资源 ACL 待接入。
 4. **飞书**：流式更新与测试企业联调（HTTP 加密事件已支持，AI 回答已使用卡片）。
 5. **知识源与轨迹**：`knowledge_sources` / `knowledge_documents` / `run_steps` 按需迁移新增。
@@ -461,3 +504,17 @@ python -m pytest
 - 值班同学读取会话的权限未实现（当前 API 严格按 owner 校验）。
 - 指标为进程内聚合、单实例重启清零；长期趋势需叠加 Prometheus（见 §4.2），无告警与看板。
 - 评测覆盖 L1 检索、L2 权威目录与 L3 Agent 回放（录制夹具、每日定时）；L4 SOP 未建。无限流、审计。
+
+### 11.1 未接线 / 未验证（2026-12-11）
+
+以下能力**尚未生效或未验证**，不得按已实现功能宣传：
+
+| 项 | 实际状态 |
+| --- | --- |
+| 渠道/人群前置门控 | 装配已支持 `StaticSignalProvider.precondition_gate`，但 `ai_service/app.py` **未传规则函数**，默认不拦截；渠道白名单 / 停用人群 / 服务时段规则表待运营提供 |
+| JSON mode / structured outputs | **未启用**；仅做离线可达性验证（拒答/降级路径可达），未接真实模型网关 |
+| 结构化 SOP 证据字段 | 契约已加，但 `LocalSopSource` 仍只写 `snippet`，渲染仍消费固定标签；字段尚未被生产 |
+| 真实权威目录 | **未接入**；当前联调使用 `datasets/mock_catalog`（`feature_set` / `qps` 为 SYNTHETIC） |
+| SOP 真实 KB | **未接入**；当前为本地手册供给（`datasets/sop/*.jsonl`），占位集合 `kb_sop_chunks_placeholder` 仍在 |
+| 门控原因码可追溯 | **未写入** `ExecutionPlan` / 事件，仅用于门控函数诊断与测试 |
+| `deploy/.env.full.example` | 不含 `AGENT_ALLOWED_SOURCE_TYPES`；部署以 `.env.example` / `.env.production.example` 为准 |

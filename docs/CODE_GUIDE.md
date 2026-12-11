@@ -52,6 +52,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261210-s4-readme-sync.md](../discuss/20261210-s4-readme-sync.md) | S4 执行：README 架构/目录树/链路/接口/配置同步到目标态（理解→策略→执行→生成→校验→渲染→结算）；补 mock 目录启动、SOP 来源与现役配置；新增 §11.1 七项「未接线/未验证」；相对链接核对 52/52 存在；只改文档，pytest 仍 524 passed |
 | [20261210-s3-contract-gaps.md](../discuss/20261210-s3-contract-gaps.md) | S3 执行：`Request` 新增可选 `channel/audience/channel_context` 与确定性 `PreconditionRules`/`evaluate_precondition`/`build_precondition_gate`（门控优先于 out_of_scope 与 SOP，命中 HANDOFF 不返回手册）；`Evidence` 新增可选结构化 SOP 字段（仅 SOP_RECORD，entry_url http(s)，列表/长度有界）；JSON mode 裁定不启用并补 `agent_schema_failures` 指标与拒答可达性测试；`.env*` 的 `AGENT_ALLOWED_SOURCE_TYPES` 补 SOP；新增 26 条测试，全量 524 passed |
 | [20261210-s2-sop-handbook.md](../discuss/20261210-s2-sop-handbook.md) | S2 执行：SOP 数据补 `entry_url`/`ACTIVE`/`sop-20261210`/`trusted`；新增 `policy/sop.py` 显式映射（REGISTER_FEATURE→REGISTER_EXISTING 等）与 `execution/sop_source.py` 本地手册供给（SOP 步骤零外部 RAG、未命中 EMPTY→SOP_NOT_FOUND）；策略层 SOP 优先于 EXISTENCE、跳过高风险不可用；renderer 输出场景/前置/必填项/步骤/飞书链接；新增 `import_sop.py` 每 scenario 一 chunk；Session 默认 allowed_source_types 加 SOP；新增 11 条测试 + 调整 1 条既有 SOP 空命中用例，全量 498 passed |
 | [20261210-s1-catalog-contract-and-mock-backend.md](../discuss/20261210-s1-catalog-contract-and-mock-backend.md) | S1 执行：`CatalogRecord` 新增可选 `description/feature_set/qps/resource_id/granularity/window/data_type/unit/doc_url/trust/visibility`（缺失不影响旧契约）；新增 `datasets/mock_catalog/` mock 权威后端（token 模糊匹配、快照/coverage 场景可注入、401/延迟）；新增 15 条联调测试；`not_found`/coverage/失败码语义未改 |
