@@ -52,6 +52,10 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261210-task-card-s10-doc-sync.md](../discuss/20261210-task-card-s10-doc-sync.md) | 任务卡 S10（待执行）：文档同步——AI_SERVICE.md（SOP 口径/事件/指标/模块表）、README.md（LocalSopSource 已生产、目录树）、FEATURES.md（指向已删模块）、ARCHITECTURE.md §5、HANDOFF 标注；不改代码与设计文档 |
+| [20261210-task-card-s9-test-coverage.md](../discuss/20261210-task-card-s9-test-coverage.md) | 任务卡 S9（待执行）：测试补齐——HttpEventSink（NDJSON/ack/重试/部分 ack）、HttpLeaseChecker、SharedHttpClients 零测试；runtime 理解降级→DEGRADED；§13.3 resolved_query 不覆盖 question/输入快照；只补测试不改生产代码 |
+| [20261210-task-card-s8-dead-code-cleanup.md](../discuss/20261210-task-card-s8-dead-code-cleanup.md) | 任务卡 S8（待执行）：死代码与残留清理——tools/rag.py 的 sop_mode（含占位常量与连带测试/脚本）、从不 emit 的 RETRIEVAL_FINISHED、无调用方的 is_cancelled/log_fields、从不 observe 的两个 histogram、无消费者配置、残留测试文件名；删除前必须 grep 复核 |
+| [20261210-task-card-s7-hard-constraints-and-contract.md](../discuss/20261210-task-card-s7-hard-constraints-and-contract.md) | 任务卡 S7（待执行，最高优先）：硬约束缺口与契约一致性——生成层禁止项补引用标记 [S#] 与 Markdown + renderer 兜底剥离（当前模型可伪造引用，违反硬约束 2）、CONTRACT_VERSION 两处不一致、Evidence 补 title、sop_inconsistent 告警或拦截 |
 | [20261210-s5-integration-and-ops.md](../discuss/20261210-s5-integration-and-ops.md) | S5 执行：T4 打包 zip 实际构建（266 文件，SHA256 `e147e1…`，含新模块、无真实 env/密钥）；T3 静态核对 Prometheus 抓取配置（双 job、credentials_file）与本地 `/metrics` 401/200 冒烟，未接真实 Prometheus、告警阈值待甲方；T1/T2 因缺少 Session/准生产与飞书测试群权限停手；发现生产 `.env.production` 的 `AGENT_ALLOWED_SOURCE_TYPES` 不含 SOP（未改，需授权） |
 | [20261210-s6-sop-structured-evidence.md](../discuss/20261210-s6-sop-structured-evidence.md) | S6 执行：`LocalSopSource._evidence()` 填充 `sop_scenario/owner_role/entry_url/required_fields/steps/prerequisites/sop_status/sop_trust`（保留 snippet）；renderer 结构化优先、缺失回退 snippet，诊断 `sop_source`/`sop_inconsistent`；按用户裁定未接线门控；新增 5 条测试，全量 529 passed |
 | [20261210-task-card-s6-gate-wiring-and-sop-evidence.md](../discuss/20261210-task-card-s6-gate-wiring-and-sop-evidence.md) | 任务卡 S6（待执行，纯代码）：T1 门控接线（app 传 precondition_gate + 可配置规则表结构，规则内容留空待运营，不得编造）；T2 结构化 SOP 字段生产（LocalSopSource 填充 + 渲染结构化优先/snippet 回退，S2 渲染断言不得回归）；T3 门控原因码可追溯（可延后） |
