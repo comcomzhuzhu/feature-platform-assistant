@@ -17,7 +17,7 @@
   git status --porcelain     # 只记录，不要求为空
   git rev-parse HEAD         # 只记录，不作为停手判据
   .\.venv\Scripts\python.exe -m ruff check feature_assistant ai_service tests datasets
-  .\.venv\Scripts\python.exe -m pytest -q    # 无 failed，当前基线 472 passed
+  .\.venv\Scripts\python.exe -m pytest -q    # 无 failed，当前基线 529 passed
 
 本卡涉及真实环境：生产/准生产写操作、配置变更、重启、放量都必须先拿到甲方逐项授权并记录现值；
 缺访问权限时停手回报，不得用本机或测试结果冒充真实结论。
@@ -30,7 +30,7 @@
 1. `git status --porcelain` —— **只记录**；硬要求是本会话不得修改白名单以外的文件。
 2. `git rev-parse HEAD` —— **只记录，不作为停手判据**。
 3. 跑基线门禁：`ruff check feature_assistant ai_service tests datasets`（期望 All checks passed）；
-   `pytest -q`（期望**无 failed**，用例数不低于 472）。
+   `pytest -q`（期望**无 failed**，用例数不低于 529）。
 
 停手条件：
 
@@ -57,6 +57,14 @@
 - **env 口径**：`AGENT_ALLOWED_SOURCE_TYPES` 以 `.env.example` / `.env.production.example` 为准
   （已含 `SOP`）；`deploy/.env.full.example` **不含**该变量——T4 打包核对须写明这一差异，
   不得据此判定配置缺失。
+- **S6 遗留项（联调时必须记录为待办，不得自行修复）**：
+  1. `ai_service/tools/rag.py` 的 `sop_mode` 分支（构造 `collection=kb_sop_chunks_placeholder`
+     的外部请求）**已成死代码**——SOP 执行路径走 `LocalSopSource`，不再调用 RagTool；
+     但 `tools/**` 在本卡黑名单，**不得清理**，只记录；
+  2. `Evidence` 契约**无 `title` 字段**，SOP 标题仍从 `snippet` 解析；完全结构化需另行评估
+     契约扩展（属新卡）；
+  3. 结构化字段与 `snippet` 不一致**只有诊断、无告警或拦截**；若要纳入 T3 告警线，
+     需先确认对应指标存在，否则只记录为待办。
 
 ## 3. 任务
 
@@ -105,7 +113,7 @@
 | 失败码 | 不新增错误码；联调发现的不一致记录为待办，不得自行改协议 |
 | 验收断言 | 见 T1–T4 编号断言；全部可判定 |
 | 预期哈希 | **不变**：`ai_service/**` 全部模块（本卡不改 ai-service 代码）。**允许变**：`deploy/**`、`docs/PACKAGING.md`、Prometheus 配置、部署 env 模板——改后实测写入回报 |
-| 不做清单 | 不改 ai-service 代码；不改协议（发现不一致只记录）；**不放量**；不在生产跑测试数据；不擅自改生产配置或重启；报告不得含真实密钥/群/用户 ID；不把 mock/占位当真实后端；不打 `dist/`（T4 的构建产物按既有约定处理，不提交真实 env） |
+| 不做清单 | 不改 ai-service 代码（**含不清理 `tools/rag.py` 的 `sop_mode` 死代码**）；不改协议（发现不一致只记录）；**不放量**；不在生产跑测试数据；不擅自改生产配置或重启；报告不得含真实密钥/群/用户 ID；不把 mock/占位当真实后端；不打 `dist/`（T4 的构建产物按既有约定处理，不提交真实 env） |
 | 规格切片 | `docs/agent-runtime-selection.md` §9/§10；`ai_service/app.py`；`ai_service/observability/`；`deploy/build_deploy_zip.py`；`docs/PACKAGING.md`；R6/R7 执行记录 |
 | 回滚 HEAD | 开工时记录实际 HEAD（仅记录）；生产侧回滚 = 恢复配置现值 + 回退部署版本 |
 
@@ -143,7 +151,7 @@
 
 1. 只读四类输入：本卡、白名单内文件、卡内点名的规格切片、AGENTS.md。不通读仓库、不读其他卡。
 2. 开卡三步必须真实执行并写进回报；**不得**因工作树非空或 HEAD 不符而停手。
-3. 基线双保险：pytest 无 failed + 用例数不低于 472；ruff 全绿。
+3. 基线双保险：pytest 无 failed + 用例数不低于 529；ruff 全绿。
 4. 交付门禁：ruff → pytest → T1–T4 逐项有结论（含未验证标记）→ 新增 `discuss` 变更记录 →
    `docs/CODE_GUIDE.md` 登记一行 → 回报五项。
 5. 哈希口径：不可改文件用给定值复核；新产物实测后写入回报，**不许猜**。
