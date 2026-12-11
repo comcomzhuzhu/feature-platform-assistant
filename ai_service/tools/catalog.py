@@ -50,6 +50,8 @@ class CatalogLineage(BaseModel):
 
 
 class CatalogRecord(BaseModel):
+    """权威目录记录；新增字段全部可选，真实后端缺失时不影响既有判定。"""
+
     model_config = ConfigDict(extra="ignore")
 
     feature_id: str = Field(min_length=1, max_length=255)
@@ -62,6 +64,19 @@ class CatalogRecord(BaseModel):
     domain: str | None = Field(default=None, max_length=128)
     storage: CatalogStorage = Field(default_factory=CatalogStorage)
     lineage: CatalogLineage = Field(default_factory=CatalogLineage)
+    # S1 目录契约扩展：特征含义 / 统计属性 / 资源与文档。
+    description: str | None = Field(default=None, max_length=2000)
+    feature_set: str | None = Field(default=None, max_length=255)
+    qps: int | None = Field(default=None, ge=0)
+    resource_id: str | None = Field(default=None, max_length=255)
+    granularity: str | None = Field(default=None, max_length=64)
+    window: str | None = Field(default=None, max_length=64)
+    data_type: str | None = Field(default=None, max_length=64)
+    unit: str | None = Field(default=None, max_length=32)
+    doc_url: str | None = Field(default=None, max_length=512)
+    # 可信等级/可见范围来自目录；Evidence 仍按 R1 契约固定 authoritative/INTERNAL。
+    trust: str | None = Field(default=None, max_length=32)
+    visibility: str | None = Field(default=None, max_length=32)
 
 
 class _CatalogCoveragePayload(BaseModel):
@@ -419,12 +434,30 @@ def record_summary(record: CatalogRecord) -> str:
     ]
     if record.display_name:
         lines.append(f"中文名：{record.display_name}")
+    if record.description:
+        lines.append(f"特征含义：{record.description}")
     if record.version:
         lines.append(f"版本：{record.version}")
     if record.owner:
         lines.append(f"负责人：{record.owner}")
     if record.domain:
         lines.append(f"业务域：{record.domain}")
+    if record.data_type:
+        lines.append(f"数据类型：{record.data_type}")
+    if record.unit:
+        lines.append(f"单位：{record.unit}")
+    if record.granularity:
+        lines.append(f"统计粒度：{record.granularity}")
+    if record.window:
+        lines.append(f"统计窗口：{record.window}")
+    if record.resource_id:
+        lines.append(f"资源ID：{record.resource_id}")
+    if record.feature_set:
+        lines.append(f"特征集：{record.feature_set}（SYNTHETIC）")
+    if record.qps is not None:
+        lines.append(f"QPS：{record.qps}（SYNTHETIC）")
+    if record.doc_url:
+        lines.append(f"文档链接：{record.doc_url}")
     lines.append(f"存储类型：{record.storage.type}")
     if record.storage.offline_table:
         lines.append(f"离线表：{record.storage.offline_table}")

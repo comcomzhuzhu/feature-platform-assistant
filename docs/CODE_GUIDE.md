@@ -52,6 +52,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261210-s1-catalog-contract-and-mock-backend.md](../discuss/20261210-s1-catalog-contract-and-mock-backend.md) | S1 执行：`CatalogRecord` 新增可选 `description/feature_set/qps/resource_id/granularity/window/data_type/unit/doc_url/trust/visibility`（缺失不影响旧契约）；新增 `datasets/mock_catalog/` mock 权威后端（token 模糊匹配、快照/coverage 场景可注入、401/延迟）；新增 15 条联调测试；`not_found`/coverage/失败码语义未改 |
 | [20261210-task-card-s5-integration-and-ops.md](../discuss/20261210-task-card-s5-integration-and-ops.md) | 任务卡 S5（待执行，需真实环境）：Session↔AI-Service 联调、飞书入口验证、指标接 Prometheus 与告警线（桶上界≠精确 P95）、打包 zip 实际构建；生产只读优先，写操作/配置/重启/放量逐项授权；不放量 |
 | [20261210-task-card-s4-readme-sync.md](../discuss/20261210-task-card-s4-readme-sync.md) | 任务卡 S4（待执行）：README 目录树/链路/接口/配置同步到目标态架构（理解→策略→执行含生成→校验→渲染→结算），删除指向已删文件的引用；README 有他人未提交改动，冲突需停手 |
 | [20261210-task-card-s3-contract-gaps.md](../discuss/20261210-task-card-s3-contract-gaps.md) | 任务卡 S3（待执行）：Request 加渠道/人群字段并落地 precondition_gate（确定性门控函数）、Evidence 加结构化 SOP 字段、JSON mode 裁定（推荐不启用，约束解码可能阻断拒答路径） |
