@@ -187,11 +187,21 @@ class UnderstandingService:
                     if attempts < self._max_attempts:
                         continue
                     return self._degraded(
-                        UnderstandingFailure.HTTP_ERROR, attempts, started, run_id, turn_id
+                        UnderstandingFailure.HTTP_ERROR,
+                        attempts,
+                        started,
+                        run_id,
+                        turn_id,
+                        http_status=response.status_code,
                     )
                 if not 200 <= response.status_code < 300:
                     return self._degraded(
-                        UnderstandingFailure.HTTP_ERROR, attempts, started, run_id, turn_id
+                        UnderstandingFailure.HTTP_ERROR,
+                        attempts,
+                        started,
+                        run_id,
+                        turn_id,
+                        http_status=response.status_code,
                     )
 
                 prompt_tokens, completion_tokens = self._usage(response)
@@ -305,6 +315,8 @@ class UnderstandingService:
         turn_id: str,
         prompt_tokens: int | None = None,
         completion_tokens: int | None = None,
+        *,
+        http_status: int | None = None,
     ) -> UnderstandingResult:
         latency_ms = self._elapsed_ms(started)
         metrics.incr(
@@ -323,12 +335,13 @@ class UnderstandingService:
             )
         logger.warning(
             "understanding_finished run=%s turn=%s status=degraded attempts=%d "
-            "reason=%s error_code=%s latency_ms=%d",
+            "reason=%s error_code=%s http_status=%s latency_ms=%d",
             run_id,
             turn_id,
             attempts,
             failure.value,
             UNDERSTANDING_UNAVAILABLE,
+            http_status if http_status is not None else "-",
             latency_ms,
         )
         return UnderstandingResult(

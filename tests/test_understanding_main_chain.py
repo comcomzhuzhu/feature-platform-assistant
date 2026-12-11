@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 
 import httpx
 import pytest
@@ -115,3 +116,30 @@ async def test_failures_degrade_without_retry_or_raising(handler, failure, attem
     assert result.failure is failure
     assert result.attempts == attempts
     assert result.error_code == UNDERSTANDING_UNAVAILABLE
+
+
+@pytest.mark.parametrize("status_code", [400, 401, 402, 429])
+async def test_http_error_log_includes_http_status(status_code, caplog) -> None:
+    service, client = _service(lambda _: httpx.Response(status_code, json={}))
+    with caplog.at_level(logging.WARNING, logger="ai_service.understanding.service"):
+        try:
+            result = await service.understand("user_gender 的口径是什么？")
+        finally:
+            await client.aclose()
+
+    assert result.failure is UnderstandingFailure.HTTP_ERROR
+    assert result.attempts == 1
+    assert f"http_status={status_code}" in caplog.text
+
+
+async def test_server_error_log_includes_http_status(caplog) -> None:
+    service, client = _service(lambda _: httpx.Response(503, json={}))
+    with caplog.at_level(logging.WARNING, logger="ai_service.understanding.service"):
+        try:
+            result = await service.understand("user_gender 的口径是什么？")
+        finally:
+            await client.aclose()
+
+    assert result.failure is UnderstandingFailure.HTTP_ERROR
+    assert result.attempts == 2
+    assert "http_status=503" in caplog.text
