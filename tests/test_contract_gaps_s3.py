@@ -50,7 +50,6 @@ from ai_service.policy import (
     evaluate_precondition,
 )
 from ai_service.runtime.agent_runtime import StaticSignalProvider
-from ai_service.settings import AIServiceSettings
 from ai_service.tools.base import CoverageState, ToolStatus
 from ai_service.understanding import UnderstandingService
 from ai_service.understanding.service import UnderstandingFailure
@@ -427,7 +426,6 @@ async def test_generation_schema_failure_metric_and_no_json_mode() -> None:
         'agent_schema_failures_total{error_code="INVALID_JSON",stage="generation"} 1'
         in text
     )
-    assert AIServiceSettings().ai_model_json_mode_enabled is False
 
 
 async def test_refusal_and_degraded_paths_are_reachable() -> None:

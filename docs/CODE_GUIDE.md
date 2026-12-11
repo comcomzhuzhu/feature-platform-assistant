@@ -52,6 +52,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261210-s8-dead-code-cleanup.md](../discuss/20261210-s8-dead-code-cleanup.md) | S8 执行：删除 `tools/rag.py` 的 `sop_mode` 分支与两个占位常量（连带 `tools/__init__` 再导出、`test_tools_target` 占位用例、`import_sop.py` 改本地常量）、`EventType.RETRIEVAL_FINISHED`、`HttpLeaseChecker.is_cancelled`/`TraceContext.log_fields`、`agent_model_call_seconds`/`agent_tool_seconds` 两个 histogram、`settings.py` 六项无消费者配置（同步删 `AI_MODEL_*` 两个 env 条目）；`test_understanding_shadow.py` 重命名 `test_understanding_main_chain.py`；全量 547 passed（删除 1 条失效用例） |
 | [20261210-s7-hard-constraints-and-contract.md](../discuss/20261210-s7-hard-constraints-and-contract.md) | S7 执行：生成层禁止项补引用标记 `[S#]`/`[S\d+]` 与结构性 Markdown，renderer 兜底剥离（合法 `[S1]` 仍由 renderer 生成、不误伤 `[注]`）；`CONTRACT_VERSION` 收敛到 `contracts/common.py` 单一真源（`2026-12-10`）；`Evidence.title` 可选 ≤255（仅 SOP_RECORD，renderer 优先 title、回退 snippet）；`sop_inconsistent` 新增 `agent_sop_inconsistent_total` 指标（仅告警不拦截）；新增 13 个测试函数（19 例），全量 548 passed |
 | [20261210-task-card-s10-doc-sync.md](../discuss/20261210-task-card-s10-doc-sync.md) | 任务卡 S10（待执行）：文档同步——AI_SERVICE.md（SOP 口径/事件/指标/模块表）、README.md（LocalSopSource 已生产、目录树）、FEATURES.md（指向已删模块）、ARCHITECTURE.md §5、HANDOFF 标注；不改代码与设计文档 |
 | [20261210-task-card-s9-test-coverage.md](../discuss/20261210-task-card-s9-test-coverage.md) | 任务卡 S9（待执行）：测试补齐——HttpEventSink（NDJSON/ack/重试/部分 ack）、HttpLeaseChecker、SharedHttpClients 零测试；runtime 理解降级→DEGRADED；§13.3 resolved_query 不覆盖 question/输入快照；只补测试不改生产代码 |

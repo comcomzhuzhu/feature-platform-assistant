@@ -19,10 +19,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from ai_service.tools.rag import SOP_COLLECTION_PLACEHOLDER
-
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_INPUT = REPO_ROOT / "datasets" / "sop" / "feature_platform_sop.jsonl"
+DEFAULT_COLLECTION = "kb_sop_chunks_placeholder"
 
 
 class ImportSopError(RuntimeError):
@@ -98,7 +97,7 @@ def chunk_text(row: dict[str, Any]) -> str:
 def build_chunks(
     rows: list[dict[str, Any]],
     *,
-    collection: str = SOP_COLLECTION_PLACEHOLDER,
+    collection: str = DEFAULT_COLLECTION,
     include_non_active: bool = False,
 ) -> list[dict[str, Any]]:
     chunks: list[dict[str, Any]] = []
@@ -146,7 +145,7 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="输出 JSONL；缺省写 stdout",
     )
-    parser.add_argument("--collection", default=SOP_COLLECTION_PLACEHOLDER)
+    parser.add_argument("--collection", default=DEFAULT_COLLECTION)
     parser.add_argument(
         "--include-non-active",
         action="store_true",

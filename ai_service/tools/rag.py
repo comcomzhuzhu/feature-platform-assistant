@@ -6,7 +6,7 @@
 - 401/403/超时/5xx 与空结果严格区分；
 - 目录证据不混入 RAG：``PLATFORM_API`` 来源直接拒绝，未请求的来源与 RESTRICTED
   可见性命中在聚合前过滤；
-- SOP 走受控查询：``source_types=[SOP]``，集合名与目标文档先用占位字符串。
+- SOP 由 ``execution/sop_source.py`` 本地供给，本工具不再构造 SOP 专用请求。
 """
 
 from __future__ import annotations
@@ -38,10 +38,6 @@ from ai_service.utils import utcnow
 
 RAG_RETRIEVE_PATH = "/retrieve"
 INSUFFICIENT_COVERAGE = "INSUFFICIENT_COVERAGE"
-
-# SOP 真实知识库接入前使用占位集合与目标文档，避免伪造 SOP 内容。
-SOP_COLLECTION_PLACEHOLDER = "kb_sop_chunks_placeholder"
-SOP_DOCUMENT_PLACEHOLDER = "sop:register_feature:placeholder"
 
 
 class _RagHit(BaseModel):
@@ -225,14 +221,11 @@ class RagTool:
                 diagnostics={"reason": denial},
             )
 
-        sop_mode = sources == (SourceType.SOP,)
         payload: dict[str, Any] = {
             "query": query,
             "top_k": top_k,
             "source_types": [item.value for item in sources],
         }
-        if sop_mode:
-            payload["collection"] = SOP_COLLECTION_PLACEHOLDER
         if scope.resource_ids:
             payload["resource_ids"] = list(scope.resource_ids)
         if scope.feature_domains:
@@ -327,11 +320,7 @@ class RagTool:
                     restricted_filtered += 1
                     continue
                 evidence.append(
-                    _to_evidence(
-                        len(evidence) + 1,
-                        hit,
-                        sop_mode=sop_mode,
-                    )
+                    _to_evidence(len(evidence) + 1, hit)
                 )
 
             diagnostics: dict[str, Any] = {
@@ -343,9 +332,6 @@ class RagTool:
                 "coverage_reasons": list(coverage.reasons),
                 "missing_partitions": list(coverage.missing_partitions),
             }
-            if sop_mode:
-                diagnostics["collection"] = SOP_COLLECTION_PLACEHOLDER
-                diagnostics["target_document"] = SOP_DOCUMENT_PLACEHOLDER
 
             if evidence:
                 status = ToolStatus.OK
@@ -442,10 +428,10 @@ def _unique(source_types: Sequence[SourceType]) -> tuple[SourceType, ...]:
     return tuple(ordered)
 
 
-def _to_evidence(index: int, hit: _RagHit, *, sop_mode: bool) -> Evidence:
+def _to_evidence(index: int, hit: _RagHit) -> Evidence:
     return Evidence(
         evidence_id=f"ev_rag_{index}",
-        kind=EvidenceKind.SOP_RECORD if sop_mode else EvidenceKind.RAG_CHUNK,
+        kind=EvidenceKind.RAG_CHUNK,
         source_type=hit.source_type,
         source_id=hit.source_id,
         source_version=hit.doc_version,

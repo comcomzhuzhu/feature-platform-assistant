@@ -1,4 +1,4 @@
-"""R4 工具：目录证据、coverage 三态、范围 fail-closed 与 SOP 占位。"""
+"""R4 工具：目录证据、coverage 三态、范围 fail-closed 与来源校验。"""
 
 import json
 from datetime import datetime
@@ -9,8 +9,6 @@ import pytest
 from ai_service.contracts.evidence import EvidenceKind, SourceType
 from ai_service.policy.scope import KnowledgeScope
 from ai_service.tools import (
-    SOP_COLLECTION_PLACEHOLDER,
-    SOP_DOCUMENT_PLACEHOLDER,
     CatalogTool,
     CoverageState,
     RagTool,
@@ -506,48 +504,6 @@ async def test_rag_response_size_is_bounded() -> None:
 
     assert result.status is ToolStatus.RESPONSE_TOO_LARGE
     assert result.error_code == "RAG_RESPONSE_TOO_LARGE"
-
-
-async def test_sop_uses_placeholder_collection_and_sop_record() -> None:
-    captured: list[httpx.Request] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        captured.append(request)
-        return httpx.Response(
-            200,
-            json={
-                "hits": [
-                    {
-                        "source_type": "SOP",
-                        "source_id": "sop:register_feature:placeholder",
-                        "doc_version": "placeholder-v1",
-                        "title": "注册特征SOP",
-                        "snippet": "占位 SOP 文档。",
-                        "visibility": "INTERNAL",
-                        "trust": "unverified",
-                    }
-                ],
-                "coverage": {"complete": True},
-            },
-        )
-
-    tool, client = _rag(handler)
-    try:
-        result = await tool.retrieve(
-            "注册特征SOP", [SourceType.SOP], _scope()
-        )
-    finally:
-        await client.aclose()
-
-    assert result.status is ToolStatus.OK
-    assert result.evidence[0].kind is EvidenceKind.SOP_RECORD
-    assert result.evidence[0].source_type is SourceType.SOP
-    assert result.diagnostics["collection"] == SOP_COLLECTION_PLACEHOLDER
-    assert result.diagnostics["target_document"] == SOP_DOCUMENT_PLACEHOLDER
-
-    payload = json.loads(captured[0].content)
-    assert payload["collection"] == SOP_COLLECTION_PLACEHOLDER
-    assert payload["source_types"] == ["SOP"]
 
 
 async def test_rag_rejects_catalog_source_and_mixed_sop() -> None:

@@ -29,13 +29,6 @@ class TraceContext:
             "X-Attempt-No": str(self.attempt_no),
         }
 
-    def log_fields(self) -> str:
-        """生成统一 key=value 日志前缀，不包含问题或证据正文。"""
-        return (
-            f"trace_id={self.trace_id} run_id={self.run_id} "
-            f"turn_id={self.turn_id} attempt_no={self.attempt_no}"
-        )
-
 
 _CURRENT_TRACE: ContextVar[TraceContext | None] = ContextVar(
     "ai_service_trace_context", default=None

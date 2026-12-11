@@ -7,7 +7,6 @@ def test_default_budget_and_timeout_values() -> None:
     ai = AIServiceSettings()
     session = Settings()
 
-    assert ai.agent_run_budget_seconds == 24.0
     assert ai.rag_retrieval_timeout_seconds == 5.0
     assert ai.ai_model_timeout_seconds == 12.0
     assert ai.agent_understand_timeout_seconds == 3.0
@@ -24,8 +23,8 @@ def test_timeout_monotonic_relation() -> None:
         ai.agent_understand_timeout_seconds,
     )
 
-    assert single_max < ai.agent_run_budget_seconds
-    assert ai.agent_run_budget_seconds < session.ai_service_request_timeout_seconds
+    assert single_max < session.agent_run_budget_seconds
+    assert session.agent_run_budget_seconds < session.ai_service_request_timeout_seconds
     assert session.ai_service_request_timeout_seconds < (
         session.effective_run_lease_seconds
     )
@@ -33,7 +32,7 @@ def test_timeout_monotonic_relation() -> None:
 
 def test_budget_covers_understanding_generation_and_tools() -> None:
     ai = AIServiceSettings()
-    budget = ai.agent_run_budget_seconds
+    budget = Settings().agent_run_budget_seconds
     understanding = ai.agent_understand_timeout_seconds
     generation = ai.agent_generation_timeout_seconds
     tool = ai.rag_retrieval_timeout_seconds

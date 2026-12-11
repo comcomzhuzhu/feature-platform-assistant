@@ -17,11 +17,8 @@ class AIServiceSettings(BaseSettings):
     session_service_url: str = "http://app:8000"
     session_event_timeout_seconds: float = 10.0
     session_lease_timeout_seconds: float = 3.0
-    ai_service_request_timeout_seconds: float = 30.0
-    ai_service_connect_timeout_seconds: float = 3.0
 
-    # Agent Runtime 预算与工具开关（与 Session 侧 .env 同名变量共享）。
-    agent_run_budget_seconds: float = 24.0
+    # Agent Runtime 工具开关（与 Session 侧 .env 同名变量共享）。
     agent_max_tool_calls: int = 4
     agent_search_knowledge_enabled: bool = False
 
@@ -32,8 +29,6 @@ class AIServiceSettings(BaseSettings):
     rag_retrieval_connect_timeout_seconds: float = 3.0
     rag_max_response_bytes: int = 2_000_000
     rag_trust_env_proxy: bool = False
-    # 与 knowledge_base 保持一致：仅这些两段限定名左段按库/表前缀处理。
-    feature_qualifier_prefixes: str = ""
 
     # 权威特征目录（伪接口）：默认无地址且工具关闭，不发起网络请求。
     agent_query_feature_enabled: bool = False
@@ -45,21 +40,11 @@ class AIServiceSettings(BaseSettings):
     catalog_max_response_bytes: int = 1_048_576
     catalog_trust_env_proxy: bool = False
 
-    @property
-    def feature_qualifier_prefix_set(self) -> set[str]:
-        return {
-            item.strip().lower()
-            for item in self.feature_qualifier_prefixes.split(",")
-            if item.strip()
-        }
-
     # 唯一结构化生成链路：OpenAI 兼容 Chat Completions。
     model_base_url: str = "https://api.openai.com/v1"
     model_api_key: str = ""
     model_name: str = "gpt-4o-mini"
     ai_model_timeout_seconds: float = 12.0
-    ai_model_max_response_bytes: int = 200_000
-    ai_model_json_mode_enabled: bool = False
     ai_model_trust_env_proxy: bool = False
 
     # LLM 理解：一次调用，独立超时/token，不占回答生成预算。

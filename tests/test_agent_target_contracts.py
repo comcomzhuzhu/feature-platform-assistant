@@ -235,7 +235,6 @@ def test_enums_are_closed() -> None:
         "PLAN_CREATED",
         "TOOL_STARTED",
         "TOOL_FINISHED",
-        "RETRIEVAL_FINISHED",
         "MODEL_CALL_FINISHED",
         "VERIFICATION_FINISHED",
         "RENDER_FINISHED",

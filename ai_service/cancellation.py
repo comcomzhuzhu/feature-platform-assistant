@@ -34,7 +34,6 @@ class HttpLeaseChecker:
     ) -> None:
         self._settings = settings
         self._client = client
-        self.reason = "LEASE_INVALID"
 
     async def get_lease(self, run_id: str) -> LeaseSnapshot:
         """读取租约快照；网络/协议异常返回 ``available=False``。"""
@@ -80,16 +79,3 @@ class HttpLeaseChecker:
             conversation_id=payload.get("conversation_id"),
             attempt_no=attempt_no if isinstance(attempt_no, int) else None,
         )
-
-    async def is_cancelled(self, cancellation_ref: str) -> bool:
-        run_id = (
-            cancellation_ref[4:]
-            if cancellation_ref.startswith("run:")
-            else cancellation_ref
-        )
-        snapshot = await self.get_lease(run_id)
-        if not snapshot.available:
-            self.reason = "LEASE_CHECK_UNAVAILABLE"
-            return True
-        self.reason = "LEASE_INVALID"
-        return not snapshot.active

@@ -94,8 +94,6 @@ _ERROR_CODE_PATTERN = re.compile(r"^[A-Z0-9_]{1,64}$")
 HISTOGRAM_METRICS = frozenset(
     {
         "agent_stage_seconds",
-        "agent_model_call_seconds",
-        "agent_tool_seconds",
     }
 )
 HISTOGRAM_BUCKETS = (
