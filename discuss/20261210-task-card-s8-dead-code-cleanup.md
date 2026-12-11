@@ -17,7 +17,7 @@
   git status --porcelain     # 只记录，不要求为空
   git rev-parse HEAD         # 只记录，不作为停手判据
   .\.venv\Scripts\python.exe -m ruff check feature_assistant ai_service tests datasets
-  .\.venv\Scripts\python.exe -m pytest -q    # 无 failed，当前基线 529 passed
+  .\.venv\Scripts\python.exe -m pytest -q    # 无 failed，当前基线 548 passed
 
 本卡只做删除与收敛，不改行为语义。**删除前必须用 grep 复核引用**，
 删除后全量测试必须仍绿；任何「删了测试就红」的情况要停手回报，不得放宽断言。
@@ -30,7 +30,7 @@
 1. `git status --porcelain` —— **只记录**；硬要求是本会话不得修改白名单以外的文件。
 2. `git rev-parse HEAD` —— **只记录，不作为停手判据**。
 3. 跑基线门禁：`ruff check feature_assistant ai_service tests datasets`（期望 All checks passed）；
-   `pytest -q`（期望**无 failed**，用例数不低于 529）。
+   `pytest -q`（期望**无 failed**，用例数不低于 548）。
 
 停手条件：
 
@@ -47,9 +47,9 @@
 | `sop_mode` 死代码 | `ai_service/tools/rag.py`（含 `SOP_COLLECTION_PLACEHOLDER` / `SOP_DOCUMENT_PLACEHOLDER`） | SOP 执行路径走 `execution/sop_source.py`，`RagTool.retrieve` 唯一生产调用点不覆盖 SOP；仍被 `tests/test_tools_target.py`、`datasets/scripts/import_sop.py` 引用，需连带处理 |
 | 从不 emit 的事件类型 | `ai_service/contracts/event.py` 的 `RETRIEVAL_FINISHED` | 无 emit 点 |
 | 无调用方方法 | `ai_service/cancellation.py` 的 `is_cancelled`；`ai_service/observability/trace.py` 的 `log_fields` | 需 grep 确认 |
-| 从不 observe 的指标 | `ai_service/observability/metrics.py` 的 `agent_model_call_seconds` / `agent_tool_seconds` | 声明但无 observe |
+| 从不 observe 的指标 | `ai_service/observability/metrics.py` 的 `agent_model_call_seconds` / `agent_tool_seconds` | 声明但全仓无 observe（`agent_stage_seconds` 在 `runtime/agent_runtime.py:400` 有 observe，**不是**死代码；S7 新增的 `agent_sop_inconsistent` 在 `render/renderer.py:235` 有 incr，**不是**死代码） |
 | 无消费者配置 | `ai_service/settings.py`：`ai_model_max_response_bytes`、`ai_model_json_mode_enabled`（`.env.example` 仍暴露）、`feature_qualifier_prefixes(_set)`、`agent_run_budget_seconds`、`ai_service_(request\|connect)_timeout_seconds` | 需逐项 grep 确认是否真无消费者 |
-| 过期重复常量 | `ai_service/__init__.py` 的 `CONTRACT_VERSION`（S7 已统一，核对是否仍有重复） | 若 S7 已处理则跳过 |
+| ~~过期重复常量~~ | ~~`ai_service/__init__.py` 的 `CONTRACT_VERSION`~~ | **S7 已消除**（`__init__.py:3` 改为 `from ai_service.contracts.common import CONTRACT_VERSION`），本卡跳过 |
 | 残留测试文件名 | `tests/test_understanding_shadow.py`（内容已是主链路） | 重命名为与内容一致的文件名 |
 
 ## 3. 任务
@@ -121,7 +121,7 @@
 
 1. 只读四类输入：本卡、白名单内文件、卡内点名的规格切片、AGENTS.md。不通读仓库、不读其他卡。
 2. 开卡三步必须真实执行并写进回报；**不得**因工作树非空或 HEAD 不符而停手。
-3. 基线双保险：pytest 无 failed + 用例数不低于 529；ruff 全绿。
+3. 基线双保险：pytest 无 failed + 用例数不低于 548；ruff 全绿。
 4. 交付门禁：ruff → pytest → 已删符号零引用 grep 结论 → 新增 `discuss` 变更记录 →
    `docs/CODE_GUIDE.md` 登记一行 → 回报五项。
 5. 哈希口径：不可改文件用给定值复核；新产物实测后写入回报，**不许猜**。

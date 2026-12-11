@@ -121,7 +121,8 @@ handoff / handoff_reason
   `source_type`、`source_id`、`source_version`、`visibility`、`trust`、`observed_at`（naive UTC）、`snippet`；
   **S3/S6 已加可选结构化 SOP 字段**：`sop_scenario` / `owner_role` / `entry_url` / `required_fields[]` /
   `steps[]` / `prerequisites[]` / `sop_status` / `sop_trust`（仅 `kind=SOP_RECORD` 有意义）。
-  **已知缺口**：契约**无 `title` 字段**，SOP 标题仍从 `snippet` 解析（见 S7）。
+  **S7 已补 `title`**（可选、≤255）：`execution/sop_source.py` 填充，渲染优先用 `title`、
+  缺失时回退 `snippet` 解析。
 - `Claim`：`claim_id`、`kind`、`text`、`evidence_ids[]`。
 - `Outcome`：`outcome_type`（ANSWER / CLARIFY / DECLINE / HANDOFF / DEGRADED）+ `draft`（可选）+
   `evidence[]` + `handoff_reason` + `diagnostics`。**非事实 outcome 不得携带 draft/evidence。**
@@ -238,8 +239,10 @@ deadline 检查先于工具调用；`EXISTENCE` 模板只跑 catalog 并短路�
   - **只在 `CONSULTATION` 模板 + 执行状态 OK + 有证据时调用模型**；`EXISTENCE` 短路、`SOP`、
     `CLARIFY` / `DECLINE` / `HANDOFF` / `SMALLTALK`、执行未就绪、无证据 → 返回 `skipped`，**模型零调用**；
   - 只产出结构化 `claims`（`kind` + `text` + `evidence_ids`），**不写用户可见文本**；
-  - 本地校验阶段即拒绝：`kind=existence`、URL、SQL、工具名、存在性结论、以及**未在 prompt 中提供的
-    `evidence_id`**；
+  - 本地校验阶段即拒绝：`kind=existence`、URL、SQL、工具名、存在性结论、**模型自造的引用标记
+    `[S#]` 与结构性 Markdown**（S7 新增）、以及**未在 prompt 中提供的 `evidence_id`**；
+  - **renderer 兜底剥离**（S7 新增）：拼接前剥离 `claim.text` 中的引用标记与 Markdown 结构，
+    保证「引用标记只由 renderer 生成」在**最终文本**上成立（不只依赖生成层拒绝）；
   - 非法 JSON / schema 失败 / 禁止内容 / 未知 evidence_id → **repair 1 次**；仍失败返回
     `draft=None` + `MODEL_INVALID_OUTPUT`；超时 / HTTP 错误 → `MODEL_UNAVAILABLE`；
   - 独立超时与 token 上限：`AGENT_GENERATION_TIMEOUT_SECONDS=12`、`AGENT_GENERATION_MAX_TOKENS=1024`；
@@ -283,7 +286,8 @@ deadline 检查先于工具调用；`EXISTENCE` 模板只跑 catalog 并短路�
 
 - `SMALLTALK` 的 `USER_INPUT` 证据用 `MANUAL` 作通用来源占位，真实来源维度待产品确认；
 - ~~SOP 证据只有文本 snippet~~ **已由 S6 落地**：结构化 SOP 字段已进 Evidence 契约并由
-  `LocalSopSource` 填充，渲染结构化优先、snippet 回退；**仍缺 `title` 字段**（标题仍从 snippet 解析）；
+  `LocalSopSource` 填充，渲染结构化优先、snippet 回退；**`title` 已由 S7 补齐**（可选字段，
+  渲染优先用 `title`、缺失回退 snippet）；
 - 引用截断按首次引用顺序，Evidence 无相关性 score；
 - 存在断言门禁从旧实现迁入，**未用新金标重新评估误杀率**；
 - 尚未做「理解 → 策略 → 执行 → 生成 → 校验 → 渲染」的端到端联调（R6 承担）。
