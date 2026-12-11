@@ -55,8 +55,9 @@ class AIServiceSettings(BaseSettings):
     agent_understand_max_tokens: int = 512
 
     # 回答生成（结构化 claims）：独立超时/token，不与理解层共享预算。
+    # 1024 对多消息合并题（20+ claims）会被截断，2026-12-11 调到 2048。
     agent_generation_timeout_seconds: float = 12.0
-    agent_generation_max_tokens: int = 1024
+    agent_generation_max_tokens: int = 2048
 
     # 非 EXISTENCE claim 的存在断言文本门禁；按用户 2026-12-11 裁定默认关闭。
     # EXISTENCE claim 仍必须绑定权威目录证据，不受此开关影响。

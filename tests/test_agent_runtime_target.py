@@ -529,6 +529,77 @@ async def test_event_sink_failure_terminates_execution() -> None:
     assert chain.generation_calls == []
 
 
+async def test_missing_subject_clarify_lists_retrieved_candidates() -> None:
+    chain = _build_chain(
+        understanding_handler=lambda _: _model_response(
+            _understanding_content(
+                task_intent="clarification",
+                aspects=[],
+                feature_mentions=[],
+                resolved_query="用户搜索词序列是什么？按什么排序？",
+                needs_clarification=True,
+                clarification_reason="missing_subject",
+            )
+        ),
+        rag_handler=lambda _: httpx.Response(
+            200,
+            json={
+                "hits": [
+                    {
+                        "source_type": "FEISHU_DOC",
+                        "source_id": "doc_search_kw",
+                        "doc_version": "v1",
+                        "title": "用户搜索词序列",
+                        "snippet": (
+                            "特征名：search_kw_list\n"
+                            "中文名：用户搜索词序列\n"
+                            "口径：用户搜索词的序列。"
+                        ),
+                        "visibility": "INTERNAL",
+                        "trust": "trusted",
+                    }
+                ],
+                "coverage": {"complete": True},
+            },
+        ),
+    )
+    sink = InMemoryEventSink()
+    request = _request()
+    try:
+        result = await chain.runtime.run(
+            request,
+            events=EventEmitter(sink, request),
+            lease_checker=_LeaseChecker(),
+        )
+    finally:
+        await chain.aclose()
+
+    assert result.outcome is not None
+    assert result.outcome.outcome_type is OutcomeType.CLARIFY
+    assert result.outcome.diagnostics["candidate_features"] == [
+        "search_kw_list（用户搜索词序列）"
+    ]
+    assert result.rendered is not None
+    assert "可能相关的特征：" in result.rendered.text
+    assert "search_kw_list" in result.rendered.text
+
+    payload = next(
+        event.payload
+        for event in sink.events
+        if event.event_type is EventType.UNDERSTANDING_FINISHED
+    )
+    assert payload["clarify_reason"] == "missing_subject"
+    assert payload["needs_clarification"] is True
+
+    candidate_events = [
+        event
+        for event in sink.events
+        if event.event_type is EventType.TOOL_FINISHED
+        and event.payload.get("purpose") == "clarify_candidates"
+    ]
+    assert len(candidate_events) == 1
+
+
 def test_budget_requires_at_least_two_tool_calls() -> None:
     with pytest.raises(ValueError):
         RuntimeBudget(max_tool_calls=1)

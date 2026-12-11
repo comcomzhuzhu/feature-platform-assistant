@@ -173,7 +173,7 @@ SOP 不走 `rag` 工具：计划仍是 `[rag] + source_types=[SOP]`（契约不�
 - 同一 `AI_MODEL_JSON_MODE_ENABLED` 控制生成请求的 `response_format`；失败日志与
   `MODEL_CALL_FINISHED` 带 `error_finish_reason`（`length` 即被 `max_tokens` 截断，
   此时应调大上限或限制 claim 条数，而不是放宽解析）；
-- `AGENT_GENERATION_TIMEOUT_SECONDS=12`、`AGENT_GENERATION_MAX_TOKENS=1024`。
+- `AGENT_GENERATION_TIMEOUT_SECONDS=12`、`AGENT_GENERATION_MAX_TOKENS=2048`。
 
 **verification**
 
@@ -237,6 +237,9 @@ verifier（工具失败、生成失败、校验失败）产生。
 - 工具调用：计划契约封闭 `steps ≤ 2`（`catalog` + `rag`）；`RuntimeBudget.max_tool_calls`
   只声明下限 ≥2，运行时无不覆盖的可达耗尽分支；**若放宽 `ExecutionPlan.steps` 上限或下调
   `max_tool_calls`，必须恢复工具预算检查**；
+- 澄清候选召回的触发条件：`MULTIPLE_NAMES` / `AMBIGUOUS_REFERENCE` / `MISSING_SUBJECT`；
+  理解层没抽出主体时也做一次候选检索并列出，避免只回一句“请提供特征名”；
+  `UNDERSTANDING_FINISHED` 同时记录 `clarify_reason` / `needs_clarification`；
 - 租约检查点：理解前、工具前、生成前、结算前；不可确认即停止；
 - 事件：NDJSON + durable ack，失败即终止执行；事件不是第二套状态机；
 - 事件类型（`contracts/event.py`）：`UNDERSTANDING_FINISHED`、`PLAN_CREATED`、
@@ -272,7 +275,7 @@ verifier（工具失败、生成失败、校验失败）产生。
 | `AGENT_RUN_BUDGET_SECONDS` | 24；Session 侧整轮预算，AI-Service 不读取（deadline 由 `Request.deadline_at` 传入） |
 | `AGENT_MAX_TOOL_CALLS` | 代码默认 4，仅用于装配 `RuntimeBudget`（计划契约 `steps ≤ 2`，实际最多 2 次）；生产 `.env.production` 现配 `2` |
 | `AGENT_UNDERSTAND_TIMEOUT_SECONDS / MAX_TOKENS` | 代码默认 3 / 512；生产 `.env.production` 现配 `8`（公网模型下 3s 会整轮 `UNDERSTANDING_UNAVAILABLE`） |
-| `AGENT_GENERATION_TIMEOUT_SECONDS / MAX_TOKENS` | 12 / 1024 |
+| `AGENT_GENERATION_TIMEOUT_SECONDS / MAX_TOKENS` | 12 / 2048（1024 会截断 20+ claims 的合并题，2026-12-11 调大） |
 | `AGENT_EXISTENCE_TEXT_GATE_ENABLED` | `false`；非 EXISTENCE 的存在断言文本门禁（2026-12-11 用户裁定关闭；EXISTENCE 仍只认目录） |
 | `AGENT_SEARCH_KNOWLEDGE_ENABLED` / `RAG_BASE_URL` / `RAG_RETRIEVAL_TOKEN` | RAG 开关与连接；启用时必填 |
 | `AGENT_QUERY_FEATURE_ENABLED` / `CATALOG_BASE_URL` / `CATALOG_READ_TOKEN` | 目录开关与连接；启用时必填 |

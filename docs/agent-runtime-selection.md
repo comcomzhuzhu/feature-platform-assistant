@@ -246,7 +246,7 @@ deadline 检查先于工具调用；`EXISTENCE` 模板只跑 catalog 并短路�
     保证「引用标记只由 renderer 生成」在**最终文本**上成立（不只依赖生成层拒绝）；
   - 非法 JSON / schema 失败 / 禁止内容 / 未知 evidence_id → **repair 1 次**；仍失败返回
     `draft=None` + `MODEL_INVALID_OUTPUT`；超时 / HTTP 错误 → `MODEL_UNAVAILABLE`；
-  - 独立超时与 token 上限：`AGENT_GENERATION_TIMEOUT_SECONDS=12`、`AGENT_GENERATION_MAX_TOKENS=1024`；
+  - 独立超时与 token 上限：`AGENT_GENERATION_TIMEOUT_SECONDS=12`、`AGENT_GENERATION_MAX_TOKENS=2048`；
   - 输入侧证据截断按条数（10）与字符数（2000），**不做 token 级裁剪**（已知限制）。
   - **`skipped` 不是失败**：校验与渲染层必须按模板路径处理，不得降级。
 

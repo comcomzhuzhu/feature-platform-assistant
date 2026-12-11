@@ -37,6 +37,9 @@ _CANDIDATE_CLARIFICATIONS = frozenset(
     {
         ClarificationQuestion.MULTIPLE_NAMES,
         ClarificationQuestion.AMBIGUOUS_REFERENCE,
+        # 理解层没抽出主体时也召回一次：模型判“缺少主体”不等于知识库里没有相关内容，
+        # 列出候选至少让用户能继续，而不是只回一句“请提供特征名”。
+        ClarificationQuestion.MISSING_SUBJECT,
     }
 )
 
@@ -158,6 +161,17 @@ class AgentRuntime:
                     len(understanding_result.understanding.feature_mentions)
                     if understanding_result.understanding is not None
                     else 0
+                ),
+                "clarify_reason": (
+                    understanding_result.understanding.clarification_reason.value
+                    if understanding_result.understanding is not None
+                    and understanding_result.understanding.clarification_reason is not None
+                    else None
+                ),
+                "needs_clarification": (
+                    understanding_result.understanding.needs_clarification
+                    if understanding_result.understanding is not None
+                    else None
                 ),
                 "latency_ms": understanding_result.latency_ms,
             },

@@ -275,8 +275,8 @@ class UnderstandingService:
                 metrics.incr("agent_understanding", result="ok")
                 logger.info(
                     "understanding_finished run=%s turn=%s status=ok attempts=%d "
-                    "task=%s aspects=%d mentions=%d clarify=%s confidence=%.2f "
-                    "latency_ms=%d prompt_tokens=%s completion_tokens=%s",
+                    "task=%s aspects=%d mentions=%d clarify=%s clarify_reason=%s "
+                    "confidence=%.2f latency_ms=%d prompt_tokens=%s completion_tokens=%s",
                     run_id,
                     turn_id,
                     attempts,
@@ -284,6 +284,11 @@ class UnderstandingService:
                     len(understanding.aspects),
                     len(understanding.feature_mentions),
                     understanding.needs_clarification,
+                    (
+                        understanding.clarification_reason.value
+                        if understanding.clarification_reason is not None
+                        else "-"
+                    ),
                     understanding.confidence,
                     latency_ms,
                     prompt_tokens,
