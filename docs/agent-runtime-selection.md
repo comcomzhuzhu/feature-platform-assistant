@@ -64,7 +64,7 @@ POST /v1/agent/execute
 | `policy/` | 确定性策略：Understanding → ExecutionPlan | 调模型、做检索 |
 | `execution/` | 按 plan 调工具、聚合证据、**短路判定**；内含 `generation.py`（回答模型 → `AnswerDraft`） | 自行改变计划、选证据、决定业务结论 |
 | `generation`（`execution/generation.py`） | 回答模型 → `AnswerDraft`（结构化 claims + evidence_ids）、repair 1 次 | 写用户可见文本、选证据、决定业务结论 |
-| `tools/` | 只读适配器：`catalog` / `rag`（SOP 为 rag 的受控查询，非独立工具） | 写副作用、产任意 URL/SQL |
+| `tools/` | 只读适配器：`catalog` / `rag`（SOP 走 `execution/sop_source.py` 本地供给，不调 RagTool） | 写副作用、产任意 URL/SQL |
 | `verification/` | claims×evidence 判定 | 生成文案 |
 | `render/` | 确定性文案 | 引入新事实 |
 | `runtime/` | 预算、取消、租约、attempt 防重、事件 | 业务分支 |
@@ -162,7 +162,10 @@ handoff / handoff_reason
   因此**高风险问题在默认信号下会直接 `HANDOFF(HIGH_RISK_UNAVAILABLE)`**——
   **R6 必须注入真实可用性**，否则存在性问题永远转人工。
 - **显式转人工**按问题中的固定短语确定性识别（`转人工` / `人工客服` / `human agent` 等），与旧行为一致。
-- **风险分层**：`existence` / 权限 / 目录覆盖 = high；口径类 = medium；寒暄/不支持 = low。
+- **风险分层**（R3 已实现 `_risk_tier`）：`existence` 或 `sop_scenario=REQUEST_PERMISSION` = high；
+  咨询/需求/知识问答、有 `sop_scenario` 或有 aspects = medium；寒暄/不支持/业务查询 = low。
+  **目录 coverage 不参与策略层分层**——coverage 只有执行层才知道，策略层拿不到；
+  覆盖不足由执行与校验层处理（`INSUFFICIENT_COVERAGE` / `CATALOG_MISSING_SNAPSHOT`）。
 - **aspects 白名单过滤**在策略层完成，并记录 `filtered_aspects`（可解释、可评测）。
 - **澄清**：缺主体、多名称、存在性+属性混合、指代不明 → `CLARIFY`；问题只能取服务端固定集合（契约 `ClarificationQuestion`：`MISSING_SUBJECT` / `MULTIPLE_NAMES` / `MIXED_ASPECTS` / `AMBIGUOUS_REFERENCE`），**不得使用模型自由文本**。
 - **拒绝与域外专用通道**（参考 Rasa Fallback / CLINC150 OOS）：`unsupported` 与 `out_of_scope`
@@ -279,7 +282,8 @@ deadline 检查先于工具调用；`EXISTENCE` 模板只跑 catalog 并短路�
 **R5 遗留的已知限制**（需在后续卡或产品侧解决）：
 
 - `SMALLTALK` 的 `USER_INPUT` 证据用 `MANUAL` 作通用来源占位，真实来源维度待产品确认；
-- SOP 证据只有文本 snippet，**结构化 SOP 字段（责任角色 / 入口 / 必填项）尚未进入 Evidence 契约**；
+- ~~SOP 证据只有文本 snippet~~ **已由 S6 落地**：结构化 SOP 字段已进 Evidence 契约并由
+  `LocalSopSource` 填充，渲染结构化优先、snippet 回退；**仍缺 `title` 字段**（标题仍从 snippet 解析）；
 - 引用截断按首次引用顺序，Evidence 无相关性 score；
 - 存在断言门禁从旧实现迁入，**未用新金标重新评估误杀率**；
 - 尚未做「理解 → 策略 → 执行 → 生成 → 校验 → 渲染」的端到端联调（R6 承担）。
@@ -288,7 +292,9 @@ deadline 检查先于工具调用；`EXISTENCE` 模板只跑 catalog 并短路�
 
 - **薄状态机**：`RUNNING` / `SETTLED` / `CANCELLED` 三态；阶段语义由 `ExecutionPlan` 表达，
   新增能力不必改编排骨架。
-- **预算（每轮两次模型调用）**：整轮 deadline + 模型调用上限 + 工具调用上限 + repair 上限；耗尽即降级。
+- **预算（每轮两次模型调用）**：整轮 deadline + 工具调用上限 + repair 上限；耗尽即降级。
+  **模型调用由结构保证为 2 次**（理解 1 次 + 生成 1 次），`RuntimeBudget` 只持 `max_tool_calls`，
+  **没有独立的模型调用计数器**（R6 实现如此；若未来引入重试或多轮生成，必须补计数器）。
   - 模型调用 = **理解 1 次 + 生成 1 次**，各自独立超时（理解 `AGENT_UNDERSTAND_TIMEOUT_SECONDS=3`、
     生成 `AGENT_GENERATION_TIMEOUT_SECONDS=12`）；
   - **repair 上限 1 次且只归属生成层**；校验层不得再触发生成；
@@ -298,7 +304,8 @@ deadline 检查先于工具调用；`EXISTENCE` 模板只跑 catalog 并短路�
   → `MODEL_CALL_FINISHED` → `VERIFICATION_FINISHED` → `RENDER_FINISHED` → `RUN_SETTLED`；
   NDJSON + durable ack，**ack 失败即终止执行**；事件只用于轨迹与诊断，**不是第二套状态机**。
 - attempt 防重：进程内 + Session 侧 dispatch marker。
-- **R6 未验证项**：`precondition_gate` 只有注入点（`Request` 尚无渠道/人群字段，默认未配置门控）；
+- **门控状态**：`Request` 已有渠道/人群字段（S3）；**按用户裁定未接线**（所有渠道/人群/时段均可用），
+  `precondition_gate` 保持 `None` → `precondition_blocked` 恒为 `False`；
   未做真实 Session Service 联调（NDJSON/ack 端点与结算响应按既有协议假设）；
   Session 侧 dispatch marker 与新 app 的配合未实测；
   未在真实模型/RAG/目录网关下实测时延与预算余量。
@@ -310,7 +317,7 @@ deadline 检查先于工具调用；`EXISTENCE` 模板只跑 catalog 并短路�
   `agent_dropped_claims_total`、`agent_truncated_citations_total`；
   维度有界（model / prompt_version / result / direction / provenance 等），
   耗时带 histogram bucket；**桶上界 ≠ 精确 P95**，取数必须写明桶配置与「进程内、重启清零」。
-  **未接 Prometheus / 告警**（R6 未验证项）。
+  `/metrics` 端点已就绪；**Prometheus 抓取与告警线未建**（S5 的 T3 待授权）。
 - 评测分层：L1 检索、L2 目录、L3 端到端回放、L4 SOP；
   指标按 task / aspects / feature_ref / 澄清 / 域外 / 存在性高危**分别**统计，不合并成单一准确率。
 
