@@ -66,3 +66,35 @@
 - `test_recall_hit_matches_source_id_and_title`；
 - `test_recall_hit_respects_top_five_and_returns_none_without_gold`；
 - `test_retrieved_evidence_dedupes_and_ignores_missing_claims`。
+
+## 6. 追加：首轮报告后的口径修正（2026-12-11）
+
+首轮实跑 33 条后发现报告分母问题，已修正：
+
+1. **Recall@5 只对 ANSWER 判定**：`CLARIFY` / `DECLINE` / `DEGRADED` 记 `None`，不进分母；
+   首轮 0.6061 被低估，按 ANSWER 重算为 20/22 = 0.9091。
+2. **金标 `-` 不再当特征**：`_has_gold` / `_gold_targets` 过滤占位符；
+   首轮引用正确率 0.7418 被 G065/G066 的 `-` 拉低，过滤后为 0.816（n=20）。
+3. **`answered` 改为统计 `outcome_type=ANSWER`**，不再统计 SUCCEEDED；
+   首轮 33 改为 22。
+4. **时延拆分**：`latency_*` 为端到端（含 30s 收集窗口），新增
+   `agent_latency_*`（`run.started_at` → 结束）；首轮 p50/p95 33.7/40.9 主要是收集窗口。
+5. **记录失败原因**：每条 case 新增 `run_id` / `turn_id` / `model` / `error_code`。
+6. **`contract_version` 修复**：脚本运行时把 repo 根加入 `sys.path`，不再显示 `unknown`。
+7. **新增 `--ids`**：可只重跑指定用例，避免全量 17 分钟。
+
+首轮报告的 4 条真实失败：G021、G024（DEGRADED，期望 ANSWER）、G068（DEGRADED）、
+G069（CLARIFY），需按新报告中的 `error_code` 定位；重跑命令：
+
+```powershell
+$token = "<INTERNAL_SERVICE_TOKEN>"
+.\.venv\Scripts\python.exe datasets\scripts\run_eval_suite.py `
+  --base-url http://192.168.91.100:8080 `
+  --internal-token $token `
+  --ids G021,G024,G068,G069
+```
+
+新增测试：
+
+- `test_placeholder_gold_is_not_a_real_target`；
+- `test_summary_answered_counts_answer_only_and_splits_latency`。

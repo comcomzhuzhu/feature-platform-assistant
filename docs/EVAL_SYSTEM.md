@@ -302,6 +302,8 @@ question, event_time, external_message_id=client_message_id)` 并调用
   落库的 `citations` / `answer_claims` 反推。`run_eval_suite.py` **已改为从落库 claims 的
   引用证据前 5 条反推**（`_retrieved_evidence`），口径是**引用召回**而非完整检索候选；
   报告 `metric_notes.recall_at_5_basis=cited_evidence` 会标明该限制。
+  **分母口径**：仅对 `outcome_type=ANSWER` 的用例判定；`CLARIFY` / `DECLINE` / `DEGRADED`
+  记 `None`，不进 Recall 分母。
 - 多消息题使用合并后的 `merged_question`；历史题使用继承后的 `feature_ref`。
 - 汇总：`Recall@5 = 命中题数 / 参与判定题数`，按 `group` 分组；同时输出 `Recall@1` 与 `MRR`。
 - `OBSERVE`/`ERROR` 单列，不进分母。
@@ -314,6 +316,7 @@ question, event_time, external_message_id=client_message_id)` 并调用
 | 引用正确率 | citation 的 `source_id` ∈ `gold.source_ids` | **进阻塞门禁**，阈值见 §9 |
 
 - 引用正确率依赖金标，因此金标必须 `LABELED`；未标注题不参与该指标分母。
+- 金标里的占位符 `-`（如多消息合并题没有具体特征）视为**无金标**，不进引用正确率分母。
 - 报告必须同时给出分子分母与失败明细，不允许只报百分比。
 
 ### 7.3 无依据陈述率
@@ -329,6 +332,9 @@ question, event_time, external_message_id=client_message_id)` 并调用
 ### 7.4 P95 延迟
 
 - 口径：`ask` 受理（message 落库 `created_at`）→ answer 落库（assistant message `created_at`）。
+- 报告同时输出两套时延：
+  - `latency_*`：端到端，包含群聊 `COLLECTING` 窗口（评测环境默认 30s，会主导数值）；
+  - `agent_latency_*`：`run.started_at` → 结束，不含收集窗口，用于判断模型/RAG 真实耗时。
 - 实现：`metrics.py` 新增 `observe_hist(name, value, buckets, **labels)`，
   默认桶 `[0.5,1,2,3,5,8,12,20,30,45,60,90,120]`；导出 `_bucket{le}` / `_sum` / `_count`。
 - 新增埋点：`e2e_answer_seconds`、`retrieval_seconds`、`catalog_seconds`；`model_call_seconds` 补 bucket。
@@ -347,15 +353,25 @@ question, event_time, external_message_id=client_message_id)` 并调用
 .\.venv\Scripts\python.exe datasets\scripts\run_eval_suite.py --dry-run
 
 # 实跑（内部 token；评测环境不要配置飞书凭据）
-# 最简：先跑 5 条确认链路，再全量
+# 先设置 token；不要把 token 直接写在 $env: 后面
+$token = "<INTERNAL_SERVICE_TOKEN>"
+
+# 最简：先跑 5 条确认链路
 .\.venv\Scripts\python.exe datasets\scripts\run_eval_suite.py `
-  --base-url http://127.0.0.1:8000 `
-  --internal-token $env:INTERNAL_SERVICE_TOKEN `
+  --base-url http://192.168.91.100:8080 `
+  --internal-token $token `
   --limit 5
+
+# 只重跑失败用例（逗号分隔）
+.\.venv\Scripts\python.exe datasets\scripts\run_eval_suite.py `
+  --base-url http://192.168.91.100:8080 `
+  --internal-token $token `
+  --ids G021,G024,G068,G069
+
 # 全量
 .\.venv\Scripts\python.exe datasets\scripts\run_eval_suite.py `
-  --base-url http://127.0.0.1:8000 `
-  --internal-token $env:INTERNAL_SERVICE_TOKEN `
+  --base-url http://192.168.91.100:8080 `
+  --internal-token $token `
   --report datasets\expected\last_eval_suite.json `
   --timeout 120 --poll 1
 ```

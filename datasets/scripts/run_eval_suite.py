@@ -20,6 +20,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 from statistics import quantiles
@@ -28,6 +29,10 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_GOLD = REPO_ROOT / "datasets" / "gold" / "gold_qa.jsonl"
 DEFAULT_REPORT = REPO_ROOT / "datasets" / "expected" / "last_eval_suite.json"
+
+# 直接以脚本方式运行时，repo 根目录不在 sys.path，需显式加入以读取契约版本。
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 try:
     from ai_service import CONTRACT_VERSION as _CONTRACT_VERSION
@@ -172,23 +177,38 @@ def _parse_time(value: str | None) -> datetime | None:
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
+def _has_gold(gold: dict[str, Any]) -> bool:
+    """金标是否含可用于判定的真实特征；占位符 ``-`` 不算。"""
+
+    for key in ("feature_ids", "feature_names", "source_ids"):
+        if any(item and item != "-" for item in gold.get(key) or []):
+            return True
+    return False
+
+
+def _gold_targets(gold: dict[str, Any]) -> set[str]:
+    targets: set[str] = set()
+    for key in ("feature_ids", "feature_names", "source_ids"):
+        targets.update(
+            item.lower()
+            for item in gold.get(key) or []
+            if item and item != "-"
+        )
+    return targets
+
+
 def _recall_hit(
     candidates: list[dict[str, Any]], gold: dict[str, Any]
 ) -> bool | None:
-    gold_ids = {item.lower() for item in gold.get("feature_ids") or [] if item}
-    gold_names = {item.lower() for item in gold.get("feature_names") or [] if item}
-    gold_source_ids = {
-        item.lower() for item in gold.get("source_ids") or [] if item
-    }
-    targets = gold_ids | gold_names | gold_source_ids
-    if not targets:
+    targets = _gold_targets(gold)
+    if not targets or not candidates:
         return None
     for candidate in candidates[:5]:
         haystack = " ".join(
             str(candidate.get(key) or "")
             for key in ("feature_id", "feature_name", "source_id", "title")
         ).lower()
-        if any(item and item in haystack for item in targets):
+        if any(item in haystack for item in targets):
             return True
     return False
 
@@ -212,12 +232,10 @@ def _retrieved_evidence(run: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _citation_supports(evidence: dict[str, Any], gold: dict[str, Any]) -> bool:
-    gold_ids = {item.lower() for item in gold.get("feature_ids") or [] if item}
-    gold_names = {item.lower() for item in gold.get("feature_names") or [] if item}
     haystack = " ".join(
         str(evidence.get(key) or "") for key in ("source_id", "title")
     ).lower()
-    return any(item and item in haystack for item in gold_ids | gold_names)
+    return any(item in haystack for item in _gold_targets(gold))
 
 
 def _evaluate_case(
@@ -226,9 +244,11 @@ def _evaluate_case(
     runs = diagnostics.get("runs") or []
     latest = runs[-1] if runs else {}
     gold = case.get("gold") or {}
+    is_answer = latest.get("outcome_type") == "ANSWER"
 
     candidates = _retrieved_evidence(latest)
-    recall = _recall_hit(candidates, gold)
+    # Recall 只对 ANSWER 判定；CLARIFY/DECLINE/DEGRADED 记 None，不拉低分母。
+    recall = _recall_hit(candidates, gold) if is_answer else None
 
     claims = [
         claim
@@ -239,6 +259,7 @@ def _evaluate_case(
     unsupported = 0
     legal = True
     correct_flags: list[bool] = []
+    gold_valid = _has_gold(gold)
     for claim in claims:
         evidence = claim.get("evidence") or []
         if not evidence:
@@ -248,7 +269,7 @@ def _evaluate_case(
         for item in evidence:
             if not item.get("source_id") or not item.get("doc_version"):
                 legal = False
-        if gold.get("feature_ids") or gold.get("feature_names"):
+        if gold_valid:
             correct_flags.append(
                 any(_citation_supports(item, gold) for item in evidence)
             )
@@ -261,12 +282,27 @@ def _evaluate_case(
         if started is not None and finished is not None
         else None
     )
+    agent_started = _parse_time(latest.get("started_at"))
+    agent_finished = _parse_time(latest.get("finished_at")) or finished
+    agent_latency = (
+        (agent_finished - agent_started).total_seconds()
+        if agent_started is not None and agent_finished is not None
+        else None
+    )
+    error_code = (
+        (latest.get("diagnostics") or {}).get("error_code")
+        or latest.get("last_error")
+        or turn.get("last_error")
+    )
 
     return {
         "id": case["id"],
         "group": case.get("group"),
         "status": latest.get("status") or turn.get("status"),
         "outcome_type": latest.get("outcome_type"),
+        "run_id": latest.get("run_id"),
+        "turn_id": latest.get("turn_id") or turn.get("turn_id"),
+        "model": latest.get("model"),
         "recall_at_5": recall,
         "claims": total_claims,
         "citation_legal": legal if total_claims else None,
@@ -277,6 +313,8 @@ def _evaluate_case(
             round(unsupported / total_claims, 4) if total_claims else None
         ),
         "latency_seconds": latency,
+        "agent_latency_seconds": agent_latency,
+        "error_code": error_code,
         "error": latest.get("last_error") or turn.get("last_error"),
     }
 
@@ -307,20 +345,38 @@ def _summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
         for item in records
         if isinstance(item.get("latency_seconds"), (int, float))
     )
+    agent_latencies = sorted(
+        item["agent_latency_seconds"]
+        for item in records
+        if isinstance(item.get("agent_latency_seconds"), (int, float))
+    )
 
     def ratio(values: list[float]) -> float | None:
         return round(sum(values) / len(values), 4) if values else None
 
-    p95 = None
-    if len(latencies) >= 3:
-        p95 = round(quantiles(latencies, n=20)[-1], 3)
-    elif latencies:
-        p95 = round(max(latencies), 3)
+    def p50(values: list[float]) -> float | None:
+        return round(quantiles(values, n=2)[0], 3) if len(values) >= 2 else None
+
+    def p95(values: list[float]) -> float | None:
+        if len(values) >= 3:
+            return round(quantiles(values, n=20)[-1], 3)
+        return round(max(values), 3) if values else None
 
     return {
         "total": len(records),
+        # 只有 outcome_type=ANSWER 才算“回答了”；SUCCEEDED 包含 CLARIFY/DECLINE。
         "answered": sum(
-            1 for item in records if item.get("status") == "SUCCEEDED"
+            1 for item in records if item.get("outcome_type") == "ANSWER"
+        ),
+        "outcome_counts": dict(
+            Counter(str(item.get("outcome_type")) for item in records)
+        ),
+        "error_codes": dict(
+            Counter(
+                str(item.get("error_code"))
+                for item in records
+                if item.get("error_code")
+            )
         ),
         "recall_at_5": ratio(recalls),
         "recall_denominator": len(recalls),
@@ -332,11 +388,12 @@ def _summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
         "citation_correct_rate": ratio(corrects),
         "citation_denominator": len(corrects),
         "unsupported_structural_rate": ratio(unsupported),
-        "latency_p50": (
-            round(quantiles(latencies, n=2)[0], 3) if len(latencies) >= 2 else None
-        ),
-        "latency_p95": p95,
+        "latency_p50": p50(latencies),
+        "latency_p95": p95(latencies),
         "latency_samples": len(latencies),
+        "agent_latency_p50": p50(agent_latencies),
+        "agent_latency_p95": p95(agent_latencies),
+        "agent_latency_samples": len(agent_latencies),
     }
 
 
@@ -349,6 +406,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--timeout", type=float, default=120.0)
     parser.add_argument("--poll", type=float, default=1.0)
     parser.add_argument("--limit", type=int, default=0, help="只跑前 N 条，0 表示全部")
+    parser.add_argument(
+        "--ids",
+        default="",
+        help="只跑指定用例，逗号分隔，例如 G021,G024,G068,G069",
+    )
     parser.add_argument(
         "--dry-run", action="store_true", help="只解析金标并打印提交计划，不访问服务"
     )
@@ -367,6 +429,12 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as exc:
         print(f"[配置错误] {exc}", file=sys.stderr)
         return 2
+    if args.ids:
+        wanted = {item.strip() for item in args.ids.split(",") if item.strip()}
+        cases = [case for case in cases if case["id"] in wanted]
+        if not cases:
+            print(f"[配置错误] --ids 未匹配到用例：{args.ids}", file=sys.stderr)
+            return 2
     if args.limit:
         cases = cases[: args.limit]
 
@@ -462,7 +530,13 @@ def main(argv: list[str] | None = None) -> int:
             "recall_at_5_basis": "cited_evidence",
             "recall_at_5_note": (
                 "当前链路不再上报 RAG_RETRIEVAL_FINISHED；Recall@5 由落库 claims 的"
-                "引用证据前 5 条反推，口径是「引用召回」而非完整检索候选。"
+                "引用证据前 5 条反推，口径是「引用召回」而非完整检索候选；"
+                "仅对 ANSWER 判定，CLARIFY/DECLINE/DEGRADED 不进分母。"
+            ),
+            "latency_note": (
+                "latency_* 为 turn 创建到 answer 落库的端到端时延，包含群聊 "
+                "COLLECTING 窗口；agent_latency_* 为 run.started_at 到结束，"
+                "不含收集窗口。"
             ),
         },
         "summary": summary,
