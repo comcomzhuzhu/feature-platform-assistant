@@ -52,6 +52,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261210-task-card-s6-gate-wiring-and-sop-evidence.md](../discuss/20261210-task-card-s6-gate-wiring-and-sop-evidence.md) | 任务卡 S6（待执行，纯代码）：T1 门控接线（app 传 precondition_gate + 可配置规则表结构，规则内容留空待运营，不得编造）；T2 结构化 SOP 字段生产（LocalSopSource 填充 + 渲染结构化优先/snippet 回退，S2 渲染断言不得回归）；T3 门控原因码可追溯（可延后） |
 | [20261210-s4-readme-sync.md](../discuss/20261210-s4-readme-sync.md) | S4 执行：README 架构/目录树/链路/接口/配置同步到目标态（理解→策略→执行→生成→校验→渲染→结算）；补 mock 目录启动、SOP 来源与现役配置；新增 §11.1 七项「未接线/未验证」；相对链接核对 52/52 存在；只改文档，pytest 仍 524 passed |
 | [20261210-s3-contract-gaps.md](../discuss/20261210-s3-contract-gaps.md) | S3 执行：`Request` 新增可选 `channel/audience/channel_context` 与确定性 `PreconditionRules`/`evaluate_precondition`/`build_precondition_gate`（门控优先于 out_of_scope 与 SOP，命中 HANDOFF 不返回手册）；`Evidence` 新增可选结构化 SOP 字段（仅 SOP_RECORD，entry_url http(s)，列表/长度有界）；JSON mode 裁定不启用并补 `agent_schema_failures` 指标与拒答可达性测试；`.env*` 的 `AGENT_ALLOWED_SOURCE_TYPES` 补 SOP；新增 26 条测试，全量 524 passed |
 | [20261210-s2-sop-handbook.md](../discuss/20261210-s2-sop-handbook.md) | S2 执行：SOP 数据补 `entry_url`/`ACTIVE`/`sop-20261210`/`trusted`；新增 `policy/sop.py` 显式映射（REGISTER_FEATURE→REGISTER_EXISTING 等）与 `execution/sop_source.py` 本地手册供给（SOP 步骤零外部 RAG、未命中 EMPTY→SOP_NOT_FOUND）；策略层 SOP 优先于 EXISTENCE、跳过高风险不可用；renderer 输出场景/前置/必填项/步骤/飞书链接；新增 `import_sop.py` 每 scenario 一 chunk；Session 默认 allowed_source_types 加 SOP；新增 11 条测试 + 调整 1 条既有 SOP 空命中用例，全量 498 passed |
