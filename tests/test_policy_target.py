@@ -122,19 +122,20 @@ def test_existence_with_attribute_mixed_clarifies() -> None:
     }
 
 
-def test_consultation_plan_uses_rag_only_or_catalog_prefix() -> None:
+def test_consultation_plan_probes_catalog_and_uses_rag() -> None:
     engine = PolicyEngine()
     understanding = _understanding(resolved_query="定义是什么")
     request = _request()
 
+    # 目录未配置也保留探测步骤：执行层记 NOT_CONFIGURED，renderer 输出「无法核验」。
     rag_only = engine.decide(
         understanding,
         request,
         signals=_signals(catalog_available=False),
     )
     assert rag_only.template is PlanTemplate.CONSULTATION
-    assert [step.tool for step in rag_only.steps] == ["rag"]
-    rag_input = rag_only.steps[0].inputs
+    assert [step.tool for step in rag_only.steps] == ["catalog", "rag"]
+    rag_input = rag_only.steps[1].inputs
     assert rag_input.query == "user_gender 定义是什么"
     assert rag_input.source_types == [
         SourceType.FEISHU_DOC,

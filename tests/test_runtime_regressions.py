@@ -221,7 +221,10 @@ async def test_runtime_renders_only_renderer_generated_markers() -> None:
     assert result.outcome is not None
     assert result.outcome.outcome_type is OutcomeType.ANSWER
     assert result.rendered is not None
-    assert result.rendered.text == "user_gender 表示用户性别。 [S1]"
+    assert result.rendered.text == (
+        "user_gender 表示用户性别。 [S1]\n\n"
+        "【目录核验】无法核验（目录未配置）"
+    )
     assert result.rendered.text.count("[S") == 1
     assert result.rendered.citations[0].marker == "[S1]"
     assert len(generation_calls) == 1

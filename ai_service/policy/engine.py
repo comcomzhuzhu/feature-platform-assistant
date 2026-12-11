@@ -261,7 +261,6 @@ class PolicyEngine:
             filtered=filtered,
             scope=scope,
             rag_sources=rag_sources,
-            catalog_available=signals.catalog_available,
         )
 
 
@@ -423,10 +422,11 @@ def _consultation(
     filtered: list[FilteredAspect],
     scope: KnowledgeScope,
     rag_sources: tuple[SourceType, ...],
-    catalog_available: bool,
 ) -> ExecutionPlan:
     steps: list[CatalogStep | RagStep] = []
-    if catalog_available and feature_ref is not None and _catalog_allowed(scope):
+    # 权威目录作为非阻断证据：有 feature_ref 就探测；未配置/超时/未授权
+    # 由执行层记录，renderer 输出「无法核验」，不影响 RAG 回答。
+    if feature_ref is not None:
         steps.append(CatalogStep(inputs=CatalogStepInput(feature_ref=feature_ref)))
     steps.append(
         RagStep(

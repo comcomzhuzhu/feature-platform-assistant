@@ -112,6 +112,9 @@ AI-Service 是独立 FastAPI 执行单元，负责单次 run attempt 的
 - 显式转人工按固定短语确定性识别；澄清只能使用服务端固定问题；域外/不支持直接固定拒答。
 - 计划契约封闭：EXISTENCE 必须且只能一个 catalog 步骤且 `risk_tier=high`；
   CONSULTATION 只允许 `[rag]` 或 `[catalog, rag]`；SOP 必须且只能一个 rag 步骤。
+- **咨询的双证据**：CONSULTATION 只要理解出 `feature_ref` 就加入 catalog 前置步骤（即使目录未配置/
+  未授权），执行层把目录结果作为**非阻断证据**保留；目录失败不影响 RAG 回答，
+  由 renderer 固定输出「目录核验 / 无法核验」段（2026-12-11 用户裁定）。
 
 ## 7. 执行与工具
 
@@ -122,6 +125,8 @@ AI-Service 是独立 FastAPI 执行单元，负责单次 run attempt 的
 
 执行层不改变计划、不自行增删来源；`EXISTENCE` 只跑 catalog 并短路（RAG 零调用）；
 无步骤计划不调工具；空范围 `DENIED(SCOPE_EMPTY)` 且零调用；deadline 先于工具调用。
+CONSULTATION 的 catalog 前缀失败/未配置/未授权**不阻断 RAG**，结果保存在 `ExecutionResult.catalog_result`，
+供 renderer 输出「目录核验」段。
 
 SOP 不走 `rag` 工具：计划仍是 `[rag] + source_types=[SOP]`（契约不变），但执行层短路到
 `execution/sop_source.py` 读取 `datasets/sop/feature_platform_sop.jsonl`，**不发起外部 RAG**；
@@ -159,7 +164,11 @@ SOP 不走 `rag` 工具：计划仍是 `[rag] + source_types=[SOP]`（契约不�
 - DEGRADED / DECLINE / HANDOFF / CLARIFY 全部固定模板；每个错误码都有固定文案；
 - 存在性模板输出查询对象、快照版本、结论范围与下一步；SOP 结构化字段优先（`Evidence.title`
   优先，缺失回退 snippet 标题，再回退 `source_id`），缺失结构化字段时回退 snippet 解析；
-  无命中明确「暂无流程记录」，不拼接其他来源。
+  无命中明确「暂无流程记录」，不拼接其他来源；
+- CONSULTATION 在 claims 之后追加确定性「目录核验」段（2026-12-11 用户裁定）：
+  目录命中 → 「权威目录命中（快照 X）」；完整未命中 → 「本次完整查询范围内未收录」；
+  未配置/超时/未授权/覆盖不足 → 「无法核验（原因）」，**不写不存在、不阻断 RAG 回答**；
+  目录证据引用单独追加到 citations（claim 引用仍按 5 条截断，目录引用可能使总数 +1）。
 
 ## 9. Runtime 与事件
 

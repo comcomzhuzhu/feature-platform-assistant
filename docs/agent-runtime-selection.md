@@ -194,7 +194,8 @@ handoff / handoff_reason
   前置门控拦截 `PRECONDITION_BLOCKED`。
 - **计划模板**（模型不参与）：
   - `EXISTENCE` → `[catalog]`，命中即**短路**（不过 RAG、不过模型、禁修复）；
-  - `CONSULTATION` → `[rag]`（可选前置 `catalog` 取权威状态）;
+  - `CONSULTATION` → `[rag]`，**有 `feature_ref` 时总是前置 `catalog` 探测**（2026-12-11 用户裁定：
+    目录结果作为非阻断证据，由 renderer 输出「目录核验/无法核验」段，不阻断 RAG 回答）;
   - `SOP` → `[rag]`，`source_types` 恰为 `[SOP]`（R1 契约不变）；**该步骤当前由本地手册库供给，不发起外部 RAG**（见 §7）;
   - `CLARIFY` / `DECLINE` / `HANDOFF` / `SMALLTALK` → 无步骤。
   - **契约层已封闭的组合约束（策略层不得绕过）**：`EXISTENCE` 必须且只能一个 `catalog` 步骤且

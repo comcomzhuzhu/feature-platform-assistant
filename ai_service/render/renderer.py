@@ -26,6 +26,7 @@ from ai_service.render.templates import (
     deny_text,
     handoff_text,
 )
+from ai_service.tools.base import ToolStatus
 
 
 @dataclass(frozen=True)
@@ -75,7 +76,7 @@ class AnswerRenderer:
             return self._existence(outcome, execution)
         if template is PlanTemplate.SOP:
             return self._sop(outcome)
-        return self._claims(outcome)
+        return self._claims(outcome, execution)
 
     def render_degraded(self, error_code: str | None) -> RenderedAnswer:
         """理解/预算/租约等没有计划时的固定降级文案。"""
@@ -281,7 +282,7 @@ class AnswerRenderer:
             },
         )
 
-    def _claims(self, outcome: Outcome) -> RenderedAnswer:
+    def _claims(self, outcome: Outcome, execution: ExecutionResult) -> RenderedAnswer:
         if outcome.draft is None:
             return RenderedAnswer(
                 text=degraded_text("NO_EVIDENCE"),
@@ -328,19 +329,24 @@ class AnswerRenderer:
                 diagnostics={"error_code": "NO_EVIDENCE"},
             )
 
-        citations = tuple(
+        citations = [
             _make_citation(markers[evidence_id], evidence_map[evidence_id])
             for evidence_id in retained
-        )
+        ]
+        catalog_text, catalog_check = _catalog_check(execution, citations)
+        if catalog_text:
+            lines.extend(["", catalog_text])
+
         return RenderedAnswer(
             text="\n".join(lines),
             outcome_type=OutcomeType.ANSWER,
-            citations=citations,
+            citations=tuple(citations),
             truncated_citations=truncated,
             dropped_claims=dropped_claims,
             diagnostics={
                 "template": PlanTemplate.CONSULTATION.value,
                 "citation_count": len(citations),
+                "catalog_check": catalog_check,
             },
         )
 
@@ -368,6 +374,68 @@ def _strip_model_markup(text: str) -> str:
     cleaned = _CITATION_MARKER_RE.sub("", cleaned)
     cleaned = _SPACES_RE.sub(" ", cleaned)
     return "\n".join(line.strip() for line in cleaned.splitlines()).strip()
+
+
+_CATALOG_UNVERIFIABLE_REASONS: dict[ToolStatus, str] = {
+    ToolStatus.NOT_CONFIGURED: "目录未配置",
+    ToolStatus.TIMEOUT: "目录查询超时",
+    ToolStatus.DENIED: "目录范围未授权",
+    ToolStatus.FAILED: "目录覆盖不完整或查询失败",
+    ToolStatus.EMPTY: "目录未返回可核验结果",
+    ToolStatus.INVALID_INPUT: "目录查询参数不合法",
+    ToolStatus.RESPONSE_TOO_LARGE: "目录响应过大",
+}
+
+
+def _catalog_check(
+    execution: ExecutionResult,
+    citations: list[RenderedCitation],
+) -> tuple[str | None, str]:
+    """把目录工具结果渲染为确定性「目录核验」段；不阻断 RAG 回答。"""
+
+    result = execution.catalog_result
+    if result is None:
+        return None, "not_applicable"
+    snapshot = (
+        result.catalog_coverage.snapshot_version
+        if result.catalog_coverage is not None
+        else None
+    )
+    suffix = f"（快照 {snapshot}）" if snapshot else "（快照未提供）"
+    if result.status is ToolStatus.OK:
+        text = f"【目录核验】权威目录命中{suffix}"
+        kind = "hit"
+    elif result.status is ToolStatus.EMPTY and result.not_found:
+        text = f"【目录核验】本次完整查询范围内未收录{suffix}"
+        kind = "not_found"
+    else:
+        reason = _CATALOG_UNVERIFIABLE_REASONS.get(result.status, "目录查询失败")
+        text = f"【目录核验】无法核验（{reason}）"
+        kind = "unverifiable"
+
+    evidence = next(
+        (item for item in result.evidence if item.kind is EvidenceKind.CATALOG_RECORD),
+        None,
+    ) or next(
+        (
+            item
+            for item in result.evidence
+            if item.kind is EvidenceKind.CATALOG_COVERAGE
+        ),
+        None,
+    )
+    if evidence is not None:
+        existing = next(
+            (item for item in citations if item.evidence_id == evidence.evidence_id),
+            None,
+        )
+        if existing is not None:
+            marker = existing.marker
+        else:
+            marker = f"[S{len(citations) + 1}]"
+            citations.append(_make_citation(marker, evidence))
+        text = f"{text} {marker}"
+    return text, kind
 
 
 _SOP_LABELS = (

@@ -36,7 +36,7 @@ from ai_service.render.templates import (
     handoff_text,
 )
 from ai_service.tools import ToolStatus
-from ai_service.tools.base import CatalogCoverage, CoverageState
+from ai_service.tools.base import CatalogCoverage, CoverageState, ToolResult
 
 
 def _consultation_plan() -> ExecutionPlan:
@@ -435,6 +435,107 @@ def test_smalltalk_uses_fixed_greeting_without_citations() -> None:
 def test_renderer_rejects_invalid_citation_limit() -> None:
     with pytest.raises(ValueError):
         AnswerRenderer(max_citations=0)
+
+
+# ---------------------------------------------------------------- 目录核验段
+
+
+def _catalog_tool(
+    status: ToolStatus = ToolStatus.OK,
+    *,
+    evidence: tuple[Evidence, ...] = (),
+    coverage: CoverageState = CoverageState.COMPLETE,
+    catalog_coverage: CatalogCoverage | None = None,
+    not_found: bool = False,
+    error_code: str | None = None,
+) -> ToolResult:
+    return ToolResult(
+        tool="catalog",
+        status=status,
+        evidence=evidence,
+        coverage=coverage,
+        catalog_coverage=catalog_coverage,
+        not_found=not_found,
+        error_code=error_code,
+    )
+
+
+def _claim_for(evidence: Evidence) -> list[Claim]:
+    return [
+        Claim(
+            claim_id="c1",
+            kind=ClaimKind.DEFINITION,
+            text="user_gender 表示用户性别。",
+            evidence_ids=[evidence.evidence_id],
+        )
+    ]
+
+
+def test_consultation_renders_deterministic_catalog_hit_section() -> None:
+    rag = _evidence("ev_1")
+    record = _catalog_record()
+    execution = _execution(
+        _consultation_plan(),
+        evidence=(rag, record),
+        catalog_result=_catalog_tool(
+            evidence=(record,),
+            catalog_coverage=CatalogCoverage(
+                complete=True,
+                snapshot_version="snap_1",
+            ),
+        ),
+    )
+    rendered = AnswerRenderer().render(_answer_outcome(_claim_for(rag), [rag]), execution)
+
+    assert "user_gender 表示用户性别。 [S1]" in rendered.text
+    assert "【目录核验】权威目录命中（快照 snap_1） [S2]" in rendered.text
+    assert rendered.diagnostics["catalog_check"] == "hit"
+    assert [item.source_type for item in rendered.citations] == [
+        SourceType.FEISHU_DOC.value,
+        SourceType.PLATFORM_API.value,
+    ]
+
+
+def test_consultation_renders_not_found_as_out_of_catalog_scope() -> None:
+    rag = _evidence("ev_1")
+    coverage = _catalog_coverage()
+    execution = _execution(
+        _consultation_plan(),
+        evidence=(rag, coverage),
+        catalog_result=_catalog_tool(
+            status=ToolStatus.EMPTY,
+            evidence=(coverage,),
+            catalog_coverage=CatalogCoverage(
+                complete=True,
+                snapshot_version="snap_1",
+            ),
+            not_found=True,
+        ),
+    )
+    rendered = AnswerRenderer().render(_answer_outcome(_claim_for(rag), [rag]), execution)
+
+    assert "user_gender 表示用户性别。 [S1]" in rendered.text
+    assert "【目录核验】本次完整查询范围内未收录（快照 snap_1） [S2]" in rendered.text
+    assert rendered.diagnostics["catalog_check"] == "not_found"
+
+
+def test_consultation_catalog_unavailable_is_unverifiable_without_blocking() -> None:
+    rag = _evidence("ev_1")
+    execution = _execution(
+        _consultation_plan(),
+        evidence=(rag,),
+        catalog_result=_catalog_tool(
+            status=ToolStatus.NOT_CONFIGURED,
+            coverage=CoverageState.NOT_REPORTED,
+            error_code="TOOL_NOT_CONFIGURED",
+        ),
+    )
+    rendered = AnswerRenderer().render(_answer_outcome(_claim_for(rag), [rag]), execution)
+
+    assert "user_gender 表示用户性别。 [S1]" in rendered.text
+    assert "【目录核验】无法核验（目录未配置）" in rendered.text
+    assert rendered.diagnostics["catalog_check"] == "unverifiable"
+    assert len(rendered.citations) == 1
 
 
 def test_degraded_text_fallback_is_deterministic() -> None:

@@ -37,6 +37,7 @@ class ExecutionResult:
     not_found: bool = False
     short_circuit: bool = False
     tool_results: tuple[ToolResult, ...] = ()
+    catalog_result: ToolResult | None = None
     diagnostics: dict[str, Any] = field(default_factory=dict)
 
 
@@ -80,6 +81,7 @@ class ExecutionEngine:
         evidence: list[Evidence] = []
         step_diagnostics: list[dict[str, Any]] = []
         final: ToolResult | None = None
+        catalog_result: ToolResult | None = None
 
         for step in plan.steps:
             if utcnow() >= request.deadline_at:
@@ -103,19 +105,21 @@ class ExecutionEngine:
                 result = self._sop_source.resolve(step.inputs.query)
             elif step.tool == "catalog":
                 if self._catalog is None:
+                    result = ToolResult(
+                        tool="catalog",
+                        status=ToolStatus.NOT_CONFIGURED,
+                        error_code="TOOL_NOT_CONFIGURED",
+                    )
+                    results.append(result)
+                    catalog_result = result
                     if plan.template is PlanTemplate.EXISTENCE:
-                        final = ToolResult(
-                            tool="catalog",
-                            status=ToolStatus.NOT_CONFIGURED,
-                            error_code="TOOL_NOT_CONFIGURED",
-                        )
-                        results.append(final)
+                        final = result
                         break
                     step_diagnostics.append(
                         {
                             "tool": "catalog",
-                            "status": ToolStatus.NOT_CONFIGURED.value,
-                            "error_code": "TOOL_NOT_CONFIGURED",
+                            "status": result.status.value,
+                            "error_code": result.error_code,
                         }
                     )
                     continue
@@ -124,6 +128,7 @@ class ExecutionEngine:
                     scope,
                     deadline_at=request.deadline_at,
                 )
+                catalog_result = result
             else:
                 if self._rag is None:
                     final = ToolResult(
@@ -190,6 +195,7 @@ class ExecutionEngine:
             not_found=final.not_found,
             short_circuit=plan.template is PlanTemplate.EXISTENCE,
             tool_results=tuple(results),
+            catalog_result=catalog_result,
             diagnostics={
                 "template": plan.template.value,
                 "steps": step_diagnostics,

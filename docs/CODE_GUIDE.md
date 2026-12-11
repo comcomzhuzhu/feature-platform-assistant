@@ -52,6 +52,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261211-dual-evidence-catalog-section.md](../discuss/20261211-dual-evidence-catalog-section.md) | 联调裁定：咨询回答追加确定性「目录核验」段——有 feature_ref 时总是前置 catalog 探测，结果存入 `ExecutionResult.catalog_result`；命中/完整未收录/无法核验三态由 renderer 固定输出并附目录引用；目录失败不阻断 RAG；EXISTENCE 与生成层禁止项不变；新增 3 例渲染测试 + 更新 1 例策略测试 |
 | [20261211-disable-existence-text-gate.md](../discuss/20261211-disable-existence-text-gate.md) | 联调裁定：关闭非 EXISTENCE claim 的存在断言文本门禁——`ClaimVerifier(existence_text_gate=...)` + `AGENT_EXISTENCE_TEXT_GATE_ENABLED`（默认 `false`），app 装配与 replay 对齐；`EXISTENCE` 目录绑定、证据校验、生成层禁止项不变；新增 2 例测试，定向 45 passed |
 | [20261211-understanding-http-status-log.md](../discuss/20261211-understanding-http-status-log.md) | 联调支撑：理解层 `understanding_finished` 降级日志补 `http_status`（5xx 重试耗尽与非 2xx 分支），用于区分 401/402/429/400/3xx；行为、错误码、重试与契约不变；新增 5 例日志断言（400/401/402/429/503），定向 32 passed |
 | [20261210-s10-doc-sync.md](../discuss/20261210-s10-doc-sync.md) | S10 收口执行：六份文档同步（AI_SERVICE 模块/事件/指标/config/SOP 本地供给与 S7 禁止项；README 状态/目录树/§11.1；FEATURES 删已删模块引用与链路图；ARCHITECTURE 时序/§5/事件；DESIGN 删两个已删 histogram 与 RETRIEVAL_FINISHED；HANDOFF 历史条目加「已删除」）；删除 Session 侧 `RETRIEVAL_FINISHED` 死规则与 `TOOL_BUDGET_EXHAUSTED` 不可达分支（保留 `RAG_RETRIEVAL_FINISHED`）；两个生产 `.env.production` 各删 `AI_MODEL_MAX_RESPONSE_BYTES=200000`、`AI_MODEL_JSON_MODE_ENABLED=true` 两行；6 份文档 147 个相对链接 0 断链，全量 581 passed |
