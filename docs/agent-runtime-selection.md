@@ -327,8 +327,11 @@ deadline 检查先于工具调用；`EXISTENCE` 模板只跑 catalog 并短路�
   （`LeaseSnapshot` ← `runtime/agent_runtime.py`、`HttpLeaseChecker` ← `app.py`）、
   `ai_service/attempt_registry.py`（`app.py`）、`ai_service/http_clients.py`（`app.py`）、
   `ai_service/utils.py`（`utcnow` / `new_id`，被 execution / tools / verification / observability 引用）。
-- `ai_service/gateway_probe.py`（阶段 0 探针 CLI）与 `ai_service/feature_identity.py`：
-  与新链路无耦合，是否保留由 R7 决定（保留需在文档注明用途）。
+- **R7 已裁决**：
+  - `ai_service/gateway_probe.py` **保留**——阶段 0 模型网关能力探针 CLI（`--live` 实测
+    `tools` / `tool_choice` 与工具结果回传第二轮），与新链路无耦合，属运维/验证工具；
+  - `ai_service/feature_identity.py` **已删除**（R7），全仓无引用；特征名规范化逻辑已由
+    `ai_service/policy/` 与理解层承担。
 
 ## 12. 风险与缓解
 
