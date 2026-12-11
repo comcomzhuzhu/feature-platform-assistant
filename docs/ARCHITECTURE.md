@@ -1,9 +1,10 @@
 # 系统架构与模块手册
 
-> 更新：2026-12-08  
+> 更新：2026-12-11  
 > 定位：回答“一条消息实际怎么走、每个模块负责什么、失败时由谁收敛”。  
 > 本文描述当前代码事实；业务阶段与取舍见 [DESIGN.md](DESIGN.md)，AI-Service 字段级细节见 [AI_SERVICE.md](AI_SERVICE.md)，评测见 [EVAL_SYSTEM.md](EVAL_SYSTEM.md)。  
 > 历史提案、评审记录和 `discuss/` 中的流程不自动视为当前实现。
+> **DESIGN.md §3.1 / §5.1 的时序图已过期**（仍画 worker 内检索/生成/校验），以本文 §2 为准。
 
 ## 1. 系统边界
 
@@ -29,8 +30,8 @@
 └───────┬───────────────────┬───────────────────┘
         │ /retrieve         │ /api/v1/catalog/features/resolve
         ▼                   ▼
-外部 Feature RAG        权威特征目录（当前为伪接口契约）
-BGE-M3 + Milvus         真实平台后端待接入
+外部 Feature RAG        权威特征目录（当前由 mock 目录充当权威来源）
+BGE-M3 + Milvus         datasets/mock_catalog，精确核验口径
 ```
 
 | 事实源 | 所有权 |
@@ -39,7 +40,7 @@ BGE-M3 + Milvus         真实平台后端待接入
 | run 租约、attempt、终态、是否允许结算 | Session Service |
 | 意图、检索 query、候选证据、AnswerDraft、outcome | AI-Service 单次执行过程；最终结果由 Session 持久化 |
 | 知识 chunk、向量检索、资料版本 | 外部 knowledge_base / Milvus |
-| feature_id、存在性、权威状态、存储与负责人（目标形态） | 权威特征目录；当前尚无真实后端 |
+| feature_id、存在性、权威状态、存储与负责人 | 权威特征目录；当前由 `datasets/mock_catalog` 充当，数据来自 `datasets/feature_csv`（21 条） |
 | 飞书 message_id、卡片、回复与投递状态 | 飞书与 Session 的 messages 记录 |
 
 ## 2. 一条消息的完整时序
@@ -53,6 +54,13 @@ BGE-M3 + Milvus         真实平台后端待接入
   │        → requester union_id 免 @，其他人 @ 判定
   ├─ Web：JWT 解析 user_id → /api/v1/chat/messages
   └─ 评测：/internal/v1/eval/messages → 预建 eval:<id> 会话
+  │
+  ├─ 【不进入 AI 的四条分流，Session 侧直接返回】
+  │    1. 人工接管线程内的群消息 → 桥接回网页会话，不触发 AI
+  │    2. 群未绑定工单 / PENDING 未绑定 → 只登记工单，不建会话、不落消息
+  │    3. 非文本消息 → 按触发条件回「暂不支持」，不建轮次
+  │    4. 会话已 handoff → ConversationHandedOffError，只写告知
+  │    （另有 `/收集` 指令只恢复会话；群内未 @ 且非工单发起人 → 静默忽略）
   │
   ▼
 ConversationService.ask
@@ -81,11 +89,15 @@ RunWorker.run_once（同 app 进程，单实例）
   ▼
 AI-Service execute
   ├─ 内部 Bearer 鉴权 + 进程内 attempt 防重 + Session 租约/归属预检
-  ├─ LLM 结构化理解（一次调用；resolved_query 只用于检索 query）
+  ├─ LLM 结构化理解（一次调用；resolved_query 只用于检索 query）← 唯一归类点
   ├─ 确定性策略：scope、风险、aspects、模板与步骤白名单 → ExecutionPlan
-  ├─ 按计划执行只读工具：catalog（可选前缀）/ rag；EXISTENCE 只跑 catalog 并短路
+  │    （PolicySignals 由 app.build_runtime 注入；clarification_failures 按
+  │      history 中助手消息命中服务端固定澄清问题计数）
+  ├─ 按计划执行只读工具：catalog（有 feature_ref 即前置探测，非阻断）/ rag；
+  │    EXISTENCE 只跑 catalog 并短路
   ├─ CONSULTATION 且执行 OK 有证据时生成结构化 claims（repair ≤1）
-  ├─ verify_outcome：证据子集/版本/可见性/trust/存在断言门禁
+  ├─ verify：证据子集/版本/可见性/trust/来源范围；EXISTENCE claim 只绑目录证据
+  │    （非 EXISTENCE 的存在断言文本门禁默认关闭，见 AI_SERVICE §8）
   ├─ 校验失败/生成失败 → DEGRADED；否则确定性 renderer 生成最终文本（[S#] 由 renderer 生成）
   │
   ├─ 执行中 UNDERSTANDING/PLAN/TOOL/MODEL/VERIFICATION/RENDER 事件经 NDJSON 上报
@@ -101,14 +113,51 @@ RunService.finish_attempt（短事务、Run 行锁、校验 lease/attempt）
   └─ 提交后由 DeliveryService 发送；飞书 reply/卡片，Web 轮询 TurnDetail
 ```
 
-### 2.2 与上述简图的差异
+### 2.2 什么时候被归类、什么时候算被回答
+
+**归类只发生一次**：AI-Service 的理解层（`understanding/service.py`），在 worker 领取并发起
+`/v1/agent/execute` 之后、任何工具调用之前。Session 侧**不做意图分类**，只做「要不要理这条消息」
+（触发判定）和工单群闸门。归类失败（网络/超时/5xx 重试 1 次；JSON 非法 / schema 失败 /
+禁止项不重试）→ `UNDERSTANDING_UNAVAILABLE` → 整轮 `DEGRADED`，不落半可信答案。
+
+归类产出**不是最终路由**：策略层还会用确定性规则二次裁决（显式转人工 → 门控 → 域外 →
+unsupported → business_query → smalltalk → 澄清失败≥2 → scope 空 → 澄清 → 模板）。
+
+**「算被回答了」的判据是 `outcome_type == ANSWER`**，由校验层与渲染层共同决定：
+
+| outcome_type | 触发条件 | 决定层 |
+| --- | --- | --- |
+| `ANSWER` | EXISTENCE / CONSULTATION / SOP / SMALLTALK 模板产出通过校验的 claims | verifier |
+| `CLARIFY` | 策略层选 CLARIFY（4 类服务端固定问题） | policy |
+| `DECLINE` | 策略层选 DECLINE（域外 / unsupported / 业务查询 / 权限 / scope 空） | policy |
+| `HANDOFF` | 策略层选 HANDOFF（显式请求 / 门控 / 澄清失败 / 高风险不可用） | policy |
+| `DEGRADED` | 理解失败、工具失败、生成失败、校验失败、预算 / 租约 / 事件通道 | runtime / verifier |
+
+只有 `ANSWER` 算回答；其余四种都是**确定性固定文案**，不含模型自由文本。
+
+**注意两个容易误读的点**：
+
+1. `Outcome` 由 **verifier、renderer、runtime 三处**构造，不是单一产出层；
+2. Session 侧**任何** outcome（含 `DEGRADED`）都写 `run=SUCCEEDED` + `turn=COMPLETED`
+   （`run_service.py` 的 `_settle_outcome`）——「run 成功」不等于「回答了」，
+   是否回答必须看 `run.outcome_type`。Session 不二次校验也不二次渲染。
+
+### 2.3 与上述简图的差异
 
 1. **评测不是直接复用任意 `chat_id`**：先 `POST /internal/v1/eval/sessions`，或由 `messages` 内部幂等确保 `eval:<eval_session_id>` 会话存在；它复用 `feishu_group` 的收集、串行和历史语义，但绕过工单绑定。评测环境不配置飞书凭据以抑制真实出站。
-2. **不是每轮都调用目录**：`catalog` 仅在策略层判定可用（`catalog_available` + `feature_ref` + scope 允许）时作为可选前缀；目录未配置时只走 RAG。
+2. **不是每轮都调用目录**：CONSULTATION 只要理解出 `feature_ref` 就前置一次 catalog 探测
+   （**不再要求** `catalog_available` 或 scope 允许）；目录未配置 / 超时 / 未授权时由执行层
+   记为 `NOT_CONFIGURED` / `TIMEOUT` / `DENIED`，renderer 输出「无法核验（原因）」，
+   **RAG 回答照常返回**。2026-12-11 用户裁定，详见 [AI_SERVICE.md §6](AI_SERVICE.md)。
+   EXISTENCE 模板仍只跑 catalog，且策略层仍要求 scope 允许 `PLATFORM_API`。
 3. **不是每轮都调用模型**：EXISTENCE 短路、SOP、CLARIFY/DECLINE/HANDOFF/SMALLTALK、执行未就绪或无证据时生成层 `skipped`，模型零调用。
 4. **事件不是最终业务结算**：事件只用于轨迹和诊断；最终答案、claim、状态仍由 `finish_attempt` 一次性结算。
 5. **AI-Service 不直接投递飞书**：它只返回 outcome 和上报事件；投递属于 Session。
 6. **历史不是检索改写**：`history` 只用于理解层指代消解；`resolved_query` 只影响检索 query，不覆盖原始 `question` 与输入快照。
+7. **澄清不回到同一轮次**：CLARIFY 轮次照常结算为 `turn=COMPLETED` + 固定澄清文案；
+   用户补充后是**新轮次**，靠 `history`（最近 10 个已完成/SUPERSEDED 轮次的 Q/A）带回上下文，
+   不存在「澄清后继续同一 run」的续跑机制。策略层按 `history` 中助手消息命中
+   `ClarificationQuestion` 的次数累计 `clarification_failures`，≥2 直接 HANDOFF。
 
 ## 3. 入口与接口
 
@@ -268,5 +317,6 @@ AI-Service 对外仅有内部执行、健康与指标等少量入口，详见 [A
 | 模型 fallback、上下文预算与字段级校验设计 | [MODEL_HARDENING.md](MODEL_HARDENING.md) |
 | 可观测页面设计 | [OBSERVABILITY_FRONTEND.md](OBSERVABILITY_FRONTEND.md) |
 | 当前待办和已知坑 | [HANDOFF.md](HANDOFF.md) |
-| 意图识别现状、探针与推荐演进 | [20261208-intent-routing-review.md](../discuss/20261208-intent-routing-review.md) |
-| 单 Agent/LLM 路由选型、AI-Service 瓶颈与替换边界 | [20261208-single-agent-runtime-selection.md](../discuss/20261208-single-agent-runtime-selection.md) |
+| 意图理解与策略层当前实现 | [AI_SERVICE.md](AI_SERVICE.md) §5–§6、[agent-runtime-selection.md](agent-runtime-selection.md) |
+| 历史：规则意图现状与演进评审（已被 LLM 理解取代，不作为实现依据） | [20261208-intent-routing-review.md](../discuss/20261208-intent-routing-review.md) |
+| 历史：单 Agent/LLM 路由选型与替换边界（已被 agent-runtime-selection 取代） | [20261208-single-agent-runtime-selection.md](../discuss/20261208-single-agent-runtime-selection.md) |

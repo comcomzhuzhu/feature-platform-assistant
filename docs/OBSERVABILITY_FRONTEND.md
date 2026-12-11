@@ -1,6 +1,14 @@
 # 可观测前端设计
 
 > 状态：设计已评审待开发（2026-12-08）。
+> **2026-12-11 校正：本文引用的资产与事件名锚定的是 R7 整体重写之前的代码——
+> `ai_service/contracts/agent.py` `AgentEventType`（9 类）与 `ai_service/metrics.py` 均已不存在。
+> 现行事件真源是 `ai_service/contracts/event.py` 的 `EventType`（8 类）：
+> `UNDERSTANDING_FINISHED` / `PLAN_CREATED` / `TOOL_STARTED` / `TOOL_FINISHED` /
+> `MODEL_CALL_FINISHED` / `VERIFICATION_FINISHED` / `RENDER_FINISHED` / `RUN_SETTLED`；
+> 指标在 `ai_service/observability/metrics.py`。§3 流水线节点表中的
+> `PHASE_CHANGED` / `CLAIM_VERIFIED` / `VALIDATION_FINISHED` / `RAG_RETRIEVAL_FINISHED` /
+> `EXECUTION_FINISHED` / `EXECUTION_FAILED` 全部需要按现行事件重映射后再实施。**
 > 目标：提供两个页面——**用户会话页**与**可观测流水线页**；一条消息发出后能看到每个节点的状态
 > （卡点/完成/失败）与原因，并可据此统计指标。
 > 口径基准：`docs/DESIGN.md` §13；诊断数据来自 `RunDiagnosticsService`。

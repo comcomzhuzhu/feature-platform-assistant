@@ -27,7 +27,7 @@
 | 只有 `feishu_group` 且 `group_collect_seconds>0` 才走 `_collect` | 同上 | 粘性多消息必须复用群语义 |
 | 群渠道新建会话要求已绑定工单，否则 409 | `conversation_service.py:942-944` | 评测需要免绑定通道 |
 | 群渠道会产生出站投递、空闲单卡、满意度 | `services/delivery*`、`reminder_service`、`csat_service` | 评测必须抑制出站 |
-| 意图分类只吃当前问题 | `ai_service/runtime/intent.py:434`、`driver.py:277` | **历史继承缺失**，需新增 |
+| 意图分类只吃当前问题 | ~~`ai_service/runtime/intent.py:434`、`driver.py:277`~~（**模块已删除**） | **已由理解层 history 指代消解解决**，见 §5.2 |
 | RAG query 不使用 history 改写 | `docs/DESIGN.md` §7.3 | 同上 |
 | 时延只有 count/sum/avg/max/min | `feature_assistant/common/metrics.py:43-47` | P95 需新增 histogram |
 | RAG/目录调用只有事件无指标 | `docs/DESIGN.md` §13.3.3 | 需补埋点 |
@@ -147,22 +147,23 @@ question, event_time, external_message_id=client_message_id)` 并调用
 
 ### 5.2 历史继承（跨轮）
 
-现状缺口：意图分类只吃当前问题，`单位是什么` 这类追问拿不到 `feature_ref`。
+> **2026-12-11 校正**：本节原描述的「Driver 在 classify 后判断是否需要继承」已随
+> 规则意图层与 Phase Driver 整体删除而失效（`ai_service/runtime/intent.py`、
+> `driver.py` 均已不存在）。以下是当前实现。
 
-设计：
+当前实现（`ai_service/understanding/`）：
 
-1. Driver 在 `classify` 后判断是否需要继承：
-   - 当前问题**无显式 feature_ref**；
-   - 当前问题命中属性词（单位/口径/定义/来源/版本/上游/下游/状态/负责人）；
-   - 且**不是**存在性问法、不是新名称问法。
-2. 满足条件时，从 `request.history` 最近一轮 user 消息用同一提取器取 `feature_ref`，
-   置 `intent.feature_ref_source = "history"`，并写入 `TOOL_STARTED`/`PHASE_CHANGED` payload。
-3. RAG query 使用 `merged_question + 继承的 feature_ref`。
+1. `Request.history`（最近最多 10 个已完成/SUPERSEDED 轮次的 Q/A）进入理解层 prompt，
+   **只用于指代消解**；prompt 明确禁止把历史内容当作检索词。
+2. 理解层一次调用产出 `resolved_query`（自包含改写）与 `feature_mentions[]`，
+   每个 mention 带 `source: current | history`，由模型判断指代来源。
+3. `resolved_query` 只影响检索 query，**不覆盖**原始 `question` 与输入快照。
 4. 保护：
-   - 历史超过 3 轮不再继承（避免陈旧指代）；
-   - 历史中存在多个不同 `feature_ref` 时返回固定澄清，不猜；
-   - 继承只影响检索与工具参数，**不改变** claim 校验与存在性门禁。
-5. 事件与指标：`ref_source=history` 计入 `intent_ref_from_history_total`，供可观测页与评测统计。
+   - prompt 只带最近 4 条消息、单条截断 1000 字符（`understanding/prompt.py`）；
+   - 一次提到多个名称、或存在性与属性混合提问 → 策略层走服务端固定澄清，不猜；
+   - 继承只影响检索与工具参数，**不改变** claim 校验与存在性绑定。
+5. 事件与指标：理解层事件 `UNDERSTANDING_FINISHED` 记录 `mentions` 数量，
+   不单独区分 `ref_source`；当前无历史继承率的专用指标。
 
 ### 5.3 用例分组
 
@@ -200,9 +201,14 @@ question, event_time, external_message_id=client_message_id)` 并调用
 占位响应样例：`datasets/expected/catalog_resolve_responses.json` 的
 `C09_search_kw_variants`、`C10_search_result_click_variants`。
 
-**已实现**（2026-12-08）：`intent.py` 支持提取有界中文/口语名称并调用目录；
-单条走固定「存在」模板，空结果走否定模板（`source_id` 用摘要），多条返回 `CLARIFY`
-并在诊断中返回全部候选。代词、泛称、含连接词的多名称仍先澄清。
+**历史**（2026-12-08，已失效）：当时的 `intent.py` 支持提取有界中文/口语名称并调用目录；
+单条走固定「存在」模板，空结果走否定模板，多条返回 `CLARIFY`。
+该模块已随规则意图层整体删除。
+
+**当前**（2026-12-11）：有界中文/口语名称提取由理解层 `feature_mentions` 承担；
+存在性结论只由 `EXISTENCE` 模板 + 权威目录证据产出，否定结论必须绑定
+`CATALOG_COVERAGE` 且覆盖完整。目录当前由 `datasets/mock_catalog` 充当权威来源
+（精确核验：`include_similar=false` 只认 feature_name / feature_id / 别名全等命中）。
 
 ## 6. 金标生成脚本
 
@@ -290,7 +296,11 @@ question, event_time, external_message_id=client_message_id)` 并调用
 
 ### 7.1 Recall@5（检索层）
 
-- 单题：`gold.feature_ids` 与本次 run 实际检索证据（`run_events` 中 `RAG_RETRIEVAL_FINISHED` 的 hit 列表）前 5 条有交集。
+- 单题：`gold.feature_ids` 与本次 run 实际检索证据前 5 条有交集。
+  **事件来源已变更**：R7 重写后 AI-Service 不再上报 `RAG_RETRIEVAL_FINISHED`，
+  检索结果只能从 `run_events` 的 `TOOL_FINISHED`（`payload.tool=rag`）与
+  落库的 `citations` / `answer_claims` 反推；`run_event_service` 里残留的
+  `RAG_RETRIEVAL_FINISHED` 规则当前不可达。按现事件重写取数逻辑前，本指标无法计算。
 - 多消息题使用合并后的 `merged_question`；历史题使用继承后的 `feature_ref`。
 - 汇总：`Recall@5 = 命中题数 / 参与判定题数`，按 `group` 分组；同时输出 `Recall@1` 与 `MRR`。
 - `OBSERVE`/`ERROR` 单列，不进分母。
@@ -369,7 +379,8 @@ question, event_time, external_message_id=client_message_id)` 并调用
 }
 ```
 
-- 指标口径：Recall@5 用 `RAG_RETRIEVAL_FINISHED.payload.candidates`（最多 5 条）；
+- 指标口径：Recall@5 需从 `TOOL_FINISHED(tool=rag)` 与落库 citations 反推
+  （`RAG_RETRIEVAL_FINISHED.payload.candidates` 已不再产出，见 §7.1）；
   引用合法率要求每条事实 claim 有证据且 `source_id/doc_version` 非空；
   引用正确率按 `source_id/title` 是否包含金标特征名或 ID 判定；P95 用
   `turn.created_at → answer.created_at` 的服务端时间戳，样本 <3 时只报最大值。

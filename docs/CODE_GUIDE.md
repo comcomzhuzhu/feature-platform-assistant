@@ -1,6 +1,6 @@
 # 文档索引（CODE GUIDE）
 
-> 更新时间：2026-12-10
+> 更新时间：2026-12-11
 > 本文件只做索引，不记录功能细节。规范见 [AGENTS.md](../AGENTS.md)。
 > `docs/` 只放与当前真实代码对应的文档；历史变更与调研放 `discuss/`，只追加不改写。
 
@@ -12,7 +12,7 @@
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 现行 | 系统架构与模块手册：端到端消息时序、评测入口、Session/渠道/Worker/AI-Service 模块职责、数据写入顺序、失败恢复与排障入口 |
 | [FEATURES.md](FEATURES.md) | 现行 | 功能地图：渠道/会话/AI-Service/RAG/部署的功能状态、代码入口、历史设计与限制；含本会话工作清单 |
 | [AI_SERVICE.md](AI_SERVICE.md) | 现行 | AI-Service 当前态设计：服务边界、execute/health/metrics、新契约、LLM 理解、确定性策略、工具与执行、生成/校验/渲染、薄 runtime、事件与指标、配置、评测资产与限制 |
-| [DESIGN.md](DESIGN.md) | 现行 | 总体设计 v3：分阶段范围、整体架构、飞书交互协议、功能流程、数据表、状态机、可观测规范（§13）、评测规范（§14）、参考实现、路线 |
+| [DESIGN.md](DESIGN.md) | 现行（**§3.1/§5.1 时序图已过期并就地标注**，以 ARCHITECTURE §2 为准） | 总体设计 v3：分阶段范围、整体架构、飞书交互协议、功能流程、数据表、状态机、可观测规范（§13）、评测规范（§14）、参考实现、路线 |
 | [HANDOFF.md](HANDOFF.md) | 现行 | 交接：已定结论、待办、后续替换点、已知坑、关键文件索引 |
 | [PACKAGING.md](PACKAGING.md) | 现行 | 打包流程：前置检查、`build_deploy_zip.py` 用法、包内容/排除项、SHA256 与关键文件自检、部署覆盖与回滚、PG uid 70 / 端口绑定约束 |
 | [agent-runtime-selection.md](agent-runtime-selection.md) | **已实施（R1–R7 + S1–S6，529 passed）** | ai-service 架构唯一设计文档：设计目标与硬约束、架构总览、模块与职责、契约（Understanding / ExecutionPlan / Evidence 含结构化 SOP 字段 / Claim / Outcome）、理解层（LLM 唯一意图来源）、策略层（principal→知识范围、风险分层、aspects 过滤、域外专用通道、前置门控**未启用**、handoff、计划模板）、工具（catalog / rag / **SOP 走本地手册供给不检索**、approved sources）、校验与渲染（含引用上限与结构化优先）、薄 runtime、可观测与评测、实施状态与已知遗留、风险、验收；附录 A 选型判据、附录 B 业界对照与来源 |
@@ -53,6 +53,8 @@
 | 文档 | 内容 |
 | --- | --- |
 | [20261211-clarify-candidate-list.md](../discuss/20261211-clarify-candidate-list.md) | 联调裁定：模糊澄清返回文本候选列表——`MULTIPLE_NAMES`/`AMBIGUOUS_REFERENCE` 在澄清前做一次 RAG top-5 召回，verifier 解析 `特征名/中文名`，renderer 在固定问句后列出候选；RAG 失败退回固定问句；不改变 CLARIFY 无步骤契约；新增 2 例 runtime 测试 |
+| 纯文档对齐（2026-12-11，无代码改动） | 修 11 处过期/矛盾：ARCHITECTURE §2.2「目录仅在可用时作可选前缀」→ 改为「有 `feature_ref` 即前置探测、非阻断」；HANDOFF §1.5「Session 结算前再次共享校验」→ 改为「Session 不做生成后校验」并补「run SUCCEEDED ≠ 回答了」；DESIGN §3.1/§5.1 时序图改掉 worker 内检索/生成/校验并加过期标注；DESIGN `run_service.finish` → `finish_attempt`；DESIGN 两处 `VALIDATION_FINISHED`/`RAG_RETRIEVAL_FINISHED` → 现行 `VERIFICATION_FINISHED`/`TOOL_FINISHED`，并标注 Session 侧残留规则当前不可达；EVAL_SYSTEM 三处引用已删除的 `ai_service/runtime/intent.py`、`driver.py`（§5.2 历史继承整节重写为当前实现）+ §7.1/§7.3 Recall@5 取数事件已不产出；ARCHITECTURE §9 意图识别指向改为现行文档、discuss 标注为历史；MODEL_HARDENING 与 OBSERVABILITY_FRONTEND 两份「设计待开发」文档加校正头（引用的 `model_builder.py`/`contracts/claims.py`/`contracts/agent.py`/`metrics.py`/`driver.py` 与 9 类旧事件名均已不存在）。补 5 处缺口：ARCHITECTURE 新增 §2.2「什么时候被归类、什么时候算被回答」（含 outcome 判定表、Outcome 三处构造、run SUCCEEDED ≠ 回答）；§2.1 补「不进入 AI 的四条分流」与 PolicySignals 注入点；§2.3 补「澄清不回到同一轮次」；AI_SERVICE §6 补 PolicySignals 注入点与 `clarification_failures` 计数口径；§8 补 template→outcome 映射表与 Outcome 构造层；§11/§12/§13 同步生产 env 现值、65 条回放、mock 精确核验。全量 310 个相对链接 0 断链 |
+| [20261211-mock-catalog-exact-and-l3-batch-replay.md](../discuss/20261211-mock-catalog-exact-and-l3-batch-replay.md) | P0/P1/P2：mock 权威目录改精确核验（`include_similar=false` 只认全等命中，修复「未收录被报成命中」）；renderer 降级路径补「目录核验」段（仅 CONSULTATION，EXISTENCE 不重复）；L3 回放 harness 支持显式 understanding/principal/signals 与目录/RAG 异常态、生成夹具改用真实 `_skip_reason`/`_parse_draft`、补齐 `answer_excludes` 等死断言；`build_l3_replay_cases.py` 按规格矩阵生成 59 条 + 保留 6 条 `L3-*` 基线，65/65 passed，全量 596 passed；生产 `.env.production` 7 处改动未重启 |
 | [20261211-dual-evidence-catalog-section.md](../discuss/20261211-dual-evidence-catalog-section.md) | 联调裁定：咨询回答追加确定性「目录核验」段——有 feature_ref 时总是前置 catalog 探测，结果存入 `ExecutionResult.catalog_result`；命中/完整未收录/无法核验三态由 renderer 固定输出并附目录引用；目录失败不阻断 RAG；EXISTENCE 与生成层禁止项不变；新增 3 例渲染测试 + 更新 1 例策略测试 |
 | [20261211-disable-existence-text-gate.md](../discuss/20261211-disable-existence-text-gate.md) | 联调裁定：关闭非 EXISTENCE claim 的存在断言文本门禁——`ClaimVerifier(existence_text_gate=...)` + `AGENT_EXISTENCE_TEXT_GATE_ENABLED`（默认 `false`），app 装配与 replay 对齐；`EXISTENCE` 目录绑定、证据校验、生成层禁止项不变；新增 2 例测试，定向 45 passed |
 | [20261211-understanding-http-status-log.md](../discuss/20261211-understanding-http-status-log.md) | 联调支撑：理解层 `understanding_finished` 降级日志补 `http_status`（5xx 重试耗尽与非 2xx 分支），用于区分 401/402/429/400/3xx；行为、错误码、重试与契约不变；新增 5 例日志断言（400/401/402/429/503），定向 32 passed |

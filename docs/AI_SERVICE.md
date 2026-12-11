@@ -1,6 +1,6 @@
 # AI-Service 当前态设计
 
-> 更新：2026-12-10（R7 收口）
+> 更新：2026-12-11
 > 设计依据：[`agent-runtime-selection.md`](agent-runtime-selection.md)（唯一架构设计文档）
 > 代码入口：[`ai_service/app.py`](../ai_service/app.py)；契约真源：[`ai_service/contracts/`](../ai_service/contracts/)
 > 本文描述**当前代码事实**；历史提案与被删除的规则意图层见文末。
@@ -107,6 +107,13 @@ AI-Service 是独立 FastAPI 执行单元，负责单次 run attempt 的
 - `resolve_knowledge_scope(principal)`：授权字段全空即 fail-closed（`SCOPE_EMPTY`）。
 - `PolicySignals` 必须由装配方注入真实值：`catalog_available`、`retrieval_available`、
   `clarification_failures`（来自 history）、`precondition_blocked`（渠道/人群门控）。
+  **注入点是 `app.build_runtime` 的 `StaticSignalProvider`**：
+  `catalog_available = AGENT_QUERY_FEATURE_ENABLED and CATALOG_BASE_URL 非空`，
+  `retrieval_available = AGENT_SEARCH_KNOWLEDGE_ENABLED and RAG_BASE_URL 非空`，
+  `precondition_gate` 当前**不传**（门控未接线，`precondition_blocked` 恒为 `False`）。
+  `clarification_failures` 由 `runtime.count_clarification_failures` 统计：
+  `history` 中 `role=assistant` 且内容**整条等于**某个 `ClarificationQuestion` 枚举值的条数，
+  ≥2 时策略层直接 HANDOFF（`CLARIFICATION_FAILED`）。
 - 模板：`EXISTENCE` / `CONSULTATION` / `SOP` / `CLARIFY` / `DECLINE` / `HANDOFF` / `SMALLTALK`；
   步骤只能由模板生成，工具枚举只有 `catalog` 与 `rag`（SOP 用 `rag + source_types=[SOP]`）。
 - 显式转人工按固定短语确定性识别；澄清只能使用服务端固定问题；域外/不支持直接固定拒答。
@@ -173,7 +180,34 @@ SOP 不走 `rag` 工具：计划仍是 `[rag] + source_types=[SOP]`（契约不�
 - CONSULTATION 在 claims 之后追加确定性「目录核验」段（2026-12-11 用户裁定）：
   目录命中 → 「权威目录命中（快照 X）」；完整未命中 → 「本次完整查询范围内未收录」；
   未配置/超时/未授权/覆盖不足 → 「无法核验（原因）」，**不写不存在、不阻断 RAG 回答**；
-  目录证据引用单独追加到 citations（claim 引用仍按 5 条截断，目录引用可能使总数 +1）。
+  目录证据引用单独追加到 citations（claim 引用仍按 5 条截断，目录引用可能使总数 +1）；
+  **降级路径同样输出目录核验段**（仅 CONSULTATION）：RAG 降级时目录事实不消失；
+  EXISTENCE 的降级文案本身即目录结论，不重复追加。
+
+**template → outcome_type 映射**（`ClaimVerifier.verify` 分发）
+
+| 计划模板 | 成功时 outcome_type | 失败/降级时 |
+| --- | --- | --- |
+| `EXISTENCE` | `ANSWER`（肯定绑 `CATALOG_RECORD`，否定绑 `CATALOG_COVERAGE`） | `DEGRADED`（覆盖不足/未配置/超时/拒绝/快照缺失等） |
+| `CONSULTATION` | `ANSWER`（生成层 claims 通过校验） | `DEGRADED`（生成 skipped/失败、校验失败、工具失败） |
+| `SOP` | `ANSWER`（命中本地手册） | `DEGRADED(SOP_NOT_FOUND)` 或工具错误码 |
+| `SMALLTALK` | `ANSWER`（固定寒暄文案 + `USER_INPUT` 证据） | — |
+| `CLARIFY` | `CLARIFY` | — |
+| `DECLINE` | `DECLINE` | — |
+| `HANDOFF` | `HANDOFF` | — |
+
+**只有 `ANSWER` 算「回答了」**。`CLARIFY` / `DECLINE` / `HANDOFF` 由策略层直接决定，
+不经过工具与生成；`DEGRADED` 由 runtime（理解失败、预算、租约、事件通道）或
+verifier（工具失败、生成失败、校验失败）产生。
+
+**`Outcome` 的构造分布在三处**，不是单一产出层：
+
+- `verification/verifier.py`：模板分发与全部 `ANSWER` / `CLARIFY` / `DECLINE` /
+  `HANDOFF` / 校验类 `DEGRADED`；
+- `runtime/agent_runtime.py`：理解层失败、租约/预算停止、事件通道失败的 `DEGRADED`
+  与 `CANCELLED`；
+- `render/renderer.py`：只消费 `Outcome`，不构造业务结论（仅在无 draft 时回落
+  `NO_EVIDENCE` 文案）。
 
 ## 9. Runtime 与事件
 
@@ -215,14 +249,14 @@ SOP 不走 `rag` 工具：计划仍是 `[rag] + source_types=[SOP]`（契约不�
 | `SESSION_SERVICE_URL` | 默认 `http://app:8000` |
 | `INTERNAL_SERVICE_TOKEN` | 与 Session 必须一致 |
 | `AGENT_RUN_BUDGET_SECONDS` | 24；Session 侧整轮预算，AI-Service 不读取（deadline 由 `Request.deadline_at` 传入） |
-| `AGENT_MAX_TOOL_CALLS` | 4；仅用于装配 `RuntimeBudget`（计划契约 `steps ≤ 2`） |
-| `AGENT_UNDERSTAND_TIMEOUT_SECONDS / MAX_TOKENS` | 3 / 512 |
+| `AGENT_MAX_TOOL_CALLS` | 代码默认 4，仅用于装配 `RuntimeBudget`（计划契约 `steps ≤ 2`，实际最多 2 次）；生产 `.env.production` 现配 `2` |
+| `AGENT_UNDERSTAND_TIMEOUT_SECONDS / MAX_TOKENS` | 代码默认 3 / 512；生产 `.env.production` 现配 `8`（公网模型下 3s 会整轮 `UNDERSTANDING_UNAVAILABLE`） |
 | `AGENT_GENERATION_TIMEOUT_SECONDS / MAX_TOKENS` | 12 / 1024 |
 | `AGENT_EXISTENCE_TEXT_GATE_ENABLED` | `false`；非 EXISTENCE 的存在断言文本门禁（2026-12-11 用户裁定关闭；EXISTENCE 仍只认目录） |
 | `AGENT_SEARCH_KNOWLEDGE_ENABLED` / `RAG_BASE_URL` / `RAG_RETRIEVAL_TOKEN` | RAG 开关与连接；启用时必填 |
 | `AGENT_QUERY_FEATURE_ENABLED` / `CATALOG_BASE_URL` / `CATALOG_READ_TOKEN` | 目录开关与连接；启用时必填 |
 | `MODEL_BASE_URL / MODEL_NAME / MODEL_API_KEY` | 必需；不可为占位值 |
-| `AI_MODEL_TIMEOUT_SECONDS` | 12；请求级超时，必须小于整轮预算 |
+| `AI_MODEL_TIMEOUT_SECONDS` | 代码默认 12；**只被 `gateway_probe.py` 使用**，主链路不读取（理解/生成各有独立超时）。生产已删除该键 |
 | `RAG_*` / `CATALOG_*` | 超时、连接超时、响应大小、代理开关 |
 | `LOG_LEVEL` | INFO；app 与 AI-Service 共用 |
 
@@ -238,14 +272,19 @@ SOP 不走 `rag` 工具：计划仍是 `[rag] + source_types=[SOP]`（契约不�
 - `python -m datasets.scripts.eval_understanding --live` 输出分维度报告；
 - `python -m datasets.scripts.eval_existence_gate`：用 `gold_qa.key_points`（70 条）
   评测存在断言门禁误杀率，当前 **70/70 通过、误杀 0**；
-- `python -m datasets.scripts.check_agent_replay`：6 条录制用例按新链路
-  （策略 → 执行 → 生成 → 校验 → 渲染）回放，当前 6/6 通过；
+- `python -m datasets.scripts.check_agent_replay`：L3 确定性回放，
+  用例由 `datasets/scripts/build_l3_replay_cases.py` 按规格矩阵生成
+  （**期望值取自设计口径，不是实现输出**），手写 `L3-*` 基线 6 条原样保留；
+  当前 **65 条（6 legacy + 59 matrix），65/65 通过**；
+  harness 覆盖 7 个计划模板、目录 10 态、RAG 8 态与生成层禁止项；
 - `run_eval_suite.py` 仍用于服务级 L3 金标评测。
 
 ## 13. 已知限制与未验证项
 
-1. 权威目录仍是待联调 HTTP 契约；真实平台字段、完整 coverage、稳定 snapshot_version
-   与用户级 ACL 未验证；
+1. 权威目录当前由 `datasets/mock_catalog` 充当权威来源（数据来自 `datasets/feature_csv`，21 条），
+   精确核验口径：`include_similar=false` 只认 feature_name / feature_id / 别名全等命中，
+   模糊命中需显式 `include_similar=true`。真实平台字段、完整 coverage、稳定 snapshot_version
+   与用户级 ACL 仍未验证；`feature_set` / `qps` 为确定性伪造字段，响应内标注 `SYNTHETIC`；
 2. SOP 由 `execution/sop_source.py` 读取本地手册供给，**不调用 RagTool / 外部 RAG**；
    真实 SOP KB 未接入，`datasets/scripts/import_sop.py` 的默认导入集合名仍是占位
    `kb_sop_chunks_placeholder`（仅导出脚本使用，不在运行链路）；

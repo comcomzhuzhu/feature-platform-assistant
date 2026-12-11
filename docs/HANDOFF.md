@@ -137,8 +137,11 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
   → 工单群空闲单卡扫描（`ReminderService`）→ 领取 QUEUED attempt（CAS + 租约；同会话已有 RUNNING 则跳过）。
 - 成功：写回答消息（web `SENT`，飞书 `PENDING` 待渠道发送）+ citations，run `SUCCEEDED`，turn `COMPLETED`。
 - 失败：run `FAILED`；`attempt_no < max_attempts` 时新建下一次 run（`available_at` 退避），否则 turn `FAILED`。
-- 生成后校验：AI-Service 返回 Draft/claims/evidence，Session 结算前再次执行共享校验；
-  非法结果转 DEGRADED，不落半可信回答。
+- **Session 不做生成后校验**：claims × evidence 判定、存在性绑定与最终文案全部由 AI-Service 的
+  校验层与 renderer 完成，Session 只反序列化并持久化（见 §1 开头与 `docs/AI_SERVICE.md` §1）。
+  「非法结果转 DEGRADED」发生在 AI-Service 内部，不是 Session 结算时的二次校验。
+- **「run SUCCEEDED」不等于「回答了」**：任何 outcome（含 `DEGRADED`）都写 run `SUCCEEDED` +
+  turn `COMPLETED`；是否回答必须看 `run.outcome_type`（仅 `ANSWER` 算回答）。
 - 早期「模型与检索均为占位、citations 恒空」的结论已过时：当前由独立 AI-Service 调用
   外部 RAG 与唯一 OpenAI 兼容结构化模型，证据经 claim 校验后写入 citations；
   模型必需配置缺失时拒绝启动，placeholder provider 与旧 AnswerService 均已删除。

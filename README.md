@@ -1,7 +1,9 @@
 # dewu 特征平台助手
 
 > **当前状态**：骨架 + 数据模型 v2（6 表）+ 飞书工单群绑定（Phase 1–3）+ 回答投递 + 空闲单卡关单已完成；
-> Agent Runtime 已拆为独立 AI-Service，主链路为「LLM 理解 → 确定性策略 → 执行（含生成）→ 校验 → 渲染 → 结算」；
+> Agent Runtime 已拆为独立 AI-Service，主链路为「LLM 理解 → 确定性策略 → 执行 → 生成 → 校验 → 渲染 → 结算」；
+> 权威目录由 `datasets/mock_catalog` 充当权威来源（精确核验口径），生产已配置但**尚未重启生效**；
+> 端到端时序、归类点与「算被回答」的判据见 [ARCHITECTURE.md §2](docs/ARCHITECTURE.md)；
 > 旧规则意图层、Phase Driver 与 shadow/routing 开关已删除，契约唯一真源为 `ai_service/contracts/`；
 > 真实 HTTP RAG + OpenAI 兼容模型 + Windows 外部 RAG + PostgreSQL 的部署链路已在真实环境跑通，用户反馈飞书联调评测初步体验正常（2026-12-07）；
 > 知识覆盖、召回/回答正确率与复杂多轮/跨线程语义仍需用真实失败样本持续评测。网页转人工/双向桥接与 CSAT 保留为 P2 旧链路，网页前端未开始。
@@ -164,16 +166,18 @@ bash deploy.sh
 RAG 默认 `RAG_MODE=external`：Linux 侧只跑 app/ai-service/db，RAG 跑在 Windows GPU
 或其它外部服务，通过 `RAG_BASE_URL` + `RAG_RETRIEVAL_TOKEN` 连接，不构建 CPU torch。
 没有外部 RAG 时可设 `RAG_MODE=builtin`，由本包在 Linux 本机构建 CPU 版 `feature-rag`。
-本仓库直接部署 external 模式不需要 `knowledge_base/`；builtin 模式需要该目录。
+本仓库直接部署 external 模式不需要 `knowledge_base/`；builtin 模式使用仓库内 vendored
+`deploy/knowledge_base/kb_src`（打包后为包内 `knowledge_base/`），不再依赖外部仓库。
 
 ```bash
 cp .env.production.example .env.production
 bash deploy.sh
 ```
 
-重新打包：`.\.venv\Scripts\python.exe deploy\build_deploy_zip.py`
-（开发机读取同级 `knowledge_base`，产物为 `dist/feature-assistant-deploy-20261209.zip`）。
-本轮候选包 SHA256：`f7e85a76305c14b00f948d4e7982f83b88f85be4c0b714289763dd0222946e5e`；
+重新打包：`.\deploy\package.ps1`（或 `python deploy\build_deploy_zip.py`）
+（默认读取仓库内 `deploy/knowledge_base/kb_src`；`--kb-root` 可指向外部 knowledge_base
+兜底，产物为 `dist/feature-assistant-deploy-20261209.zip`）。
+本轮候选包 SHA256：`3eea732d7b2cf40a72575908cc3c3ffb95f6b942af7c2d8ded9ec04589cec620`；
 zip 不含真实 env，部署前仍需按实际环境填写密钥与目录配置。
 
 > external 模式需要 `RAG_BASE_URL`（如 `http://192.168.91.101:8009`）与
@@ -224,7 +228,7 @@ python -m alembic revision --autogenerate -m "描述"          # 模型改动后
 当前唯一主链路是 AI-Service 的 Agent Runtime；旧 `AnswerService` 及其 model_client/retrieval 已删除。启用步骤：
 
 1. 在独立的 `knowledge_base` 项目配置 `FEATURE_CHUNKS_COLLECTION`（正式环境不要使用冒烟集合名）、BGE-M3、Milvus 和 `RAG_RETRIEVAL_TOKEN`，用 `feature_knowledge.import_data` 导入表格、代码/SQL 或工单；可先 `--dry-run` 检查列映射与失败行。**本轮新增 `feature_id/display_name/status/feature_key` 字段，必须使用新集合名重建并重导入；旧集合不能原地兼容新代码。**
-2. 启动 knowledge_base 查询服务（`:8009`），确认 `POST /retrieve` 可访问。
+2. 启动特征 RAG 查询服务（`deploy/knowledge_base/start_rag_windows.py`，`:8009`），确认 `POST /retrieve` 可访问。
 3. 在本项目 `.env`/生产环境配置 `AGENT_SEARCH_KNOWLEDGE_ENABLED=true`、`RAG_BASE_URL`、`RAG_RETRIEVAL_TOKEN`。候选选择 token 复用 `INTERNAL_SERVICE_TOKEN` 派生，默认 10 分钟有效，可用 `FEATURE_SELECTION_TTL_SECONDS` 调整。
 4. 配置 `MODEL_BASE_URL`、`MODEL_API_KEY`、`MODEL_NAME`，重启 AI-Service。模型只生成结构化 claims，最终引用由服务端校验和渲染；不再有 placeholder 生成兜底。
 

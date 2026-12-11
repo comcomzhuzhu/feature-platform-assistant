@@ -1,6 +1,10 @@
 # 模型加固设计：fallback、上下文预算与字段级 claim
 
 > 状态：设计已评审待开发（2026-12-08 裁决）。
+> **2026-12-11 校正：本文的「现状」表锚定的是 R7 整体重写之前的代码，其中
+> `ai_service/runtime/model_builder.py`、`ai_service/contracts/claims.py`（现 `claim.py`，56 行）、
+> `driver.py` 均已不存在，`agent_max_repairs` 也不是现行配置项（repair 上限由
+> `execution/generation.py` 的 `MAX_REPAIRS=1` 固定）。实施前必须按当前代码重新锚定。**
 > 裁决：fallback **不允许跨供应商**，备用模型为同供应商 `qwen4-max`；上下文预算用**字符估算**；
 > 字段级检查聚焦**特征相关字段**（特征身份/状态/来源/版本/上下游），**暂不考虑单位**
 > （特征大多与单位无关）

@@ -78,9 +78,14 @@ routers ── dependencies ── services（auth / conversation / run / agent_
            │                        │
            ▼                        ▼
    DB: PostgreSQL(Alembic)    worker: claim(QUEUED+available_at)
-                              → RUNNING(租约) → 事务外[检索→生成→校验]
+                              → RUNNING(租约) → POST /v1/agent/execute
+                              → AI-Service: 理解→策略→执行→生成→校验→渲染
                               → 落库回答消息+引用 → SUCCEEDED/FAILED/EXPIRED
 ```
+
+> 2026-12-11 校正：worker **不再**在事务外做检索/生成/校验——这三段已整体移入独立
+> AI-Service（`ai_service/`），worker 只负责领取、dispatch marker、调用与结算。
+> 端到端时序以 [ARCHITECTURE.md §2](ARCHITECTURE.md) 为准。
 
 ### 3.2 组件职责
 
@@ -240,6 +245,10 @@ AI 回答以卡片发送：多条输入时用折叠面板展示“已综合 N �
 
 ### 5.1 飞书群问答全链路
 
+> **本图已过期（2026-12-11 标注）**：`检索/生成/校验` 已整体移入独立 AI-Service，渠道接入层
+> 也不再轮询 run 终态（改由 worker 调 `DeliveryService.deliver_pending` 推送）。
+> **当前端到端时序以 [ARCHITECTURE.md §2](ARCHITECTURE.md) 为准**；本图仅保留历史形态供对照。
+
 ```text
 用户A       飞书        渠道接入层                   DB                  worker
  │@+碎片 ───►│ 事件 ───►│ 校验 + 落库 → 200         │                    │
@@ -250,9 +259,9 @@ AI 回答以卡片发送：多条输入时用折叠面板展示“已综合 N �
  │           │          │〔到期扫描〕turn QUEUED ──►│                    │
  │           │          │                           │◄── claim(串行) ────│
  │           │          │                           │    RUNNING+租约    │
- │           │          │                           │    检索/生成/校验  │
+ │           │          │                           │    调 AI-Service   │
  │           │          │                           │◄─ 回答消息 PENDING │
- │           │          │ 轮询到终态 ◄──────────────│    citations 落库  │
+ │           │          │ deliver_pending 推送 ◄────│    citations 落库  │
  │           │◄─ reply ─│ 发送成功 → message SENT   │    run SUCCEEDED   │
  │◄─ 线程回答│          │ 发送失败 → FAILED → 重试   │                    │
 ```
@@ -307,7 +316,7 @@ turn QUEUED → 创建 run#1 QUEUED → claim → RUNNING（locked_until = now +
 Phase 3：已解决工单问答对 → 人工确认 → 写入知识库（知识源表在接检索时迁移新增）。
 ```
 
-**自动转人工**（`run_service.finish` 重试耗尽时触发，与手动 handoff 共用 `HandoffService.escalate`）：
+**自动转人工**（`run_service.finish_attempt` 重试耗尽时触发，与手动 handoff 共用 `HandoffService.escalate`）：
 
 ```text
 turn FAILED → 复用未关闭工单或新建 ticket（category=OTHER, priority=HIGH）
@@ -615,7 +624,15 @@ Agent 执行在独立 AI-Service 中完成（`ai_service/`）：
 - finish 前校验 `Evidence.source_type` 属于 `KnowledgeSourceType` 且不超过 citations 列宽；非法值按不可重试证据校验失败结算。
 - handoff outbox 以 `PROCESSING + attempts` 作为所有权 fencing，旧执行者不能覆盖新执行者的成功/失败状态。
 - 事件端点限制单行 64 KiB、单批 100 条与总字节上限；固定事件 payload 做必需字段校验，`list_events` 仅内部使用，用户投影白名单待后续任务。
-- 2026-12-05 起增加 `VALIDATION_FINISHED`、`MODEL_CALL_FINISHED`、`RAG_RETRIEVAL_FINISHED`：分别记录校验 FAIL/REPAIRED/DEGRADED、模型调用耗时/usage/版本，以及 RAG 上游数/过滤原因/coverage/候选摘要。候选只保留来源定位、score、disposition、snippet 字符数和哈希，不保存完整未引用正文。
+- 2026-12-05 起增加校验、模型调用与 RAG 检索三类事件；**2026-12-10 R7 整体重写后事件名已变更**：
+  现行 `EventType`（`ai_service/contracts/event.py`）只有 8 个——
+  `UNDERSTANDING_FINISHED`、`PLAN_CREATED`、`TOOL_STARTED`、`TOOL_FINISHED`、
+  `MODEL_CALL_FINISHED`、`VERIFICATION_FINISHED`、`RENDER_FINISHED`、`RUN_SETTLED`。
+  旧名 `VALIDATION_FINISHED`（现 `VERIFICATION_FINISHED`）与 `RAG_RETRIEVAL_FINISHED`
+  （现 `TOOL_FINISHED`）已不存在。Session 侧 `run_event_service._PAYLOAD_RULES` 仍保留
+  `RAG_RETRIEVAL_FINISHED` 与一条 candidates 长度规则，但 AI-Service 不再上报该事件，
+  **该规则当前不可达**（S10 收口时按「仍在被引用」保留）。候选只保留来源定位、score、
+  disposition、snippet 字符数和哈希，不保存完整未引用正文。
 - 内部排障接口 `GET /internal/v1/agent/diagnostics?run_id=...|trace_id=...` 复用 `INTERNAL_SERVICE_TOKEN`，只读聚合跨 attempt 事件、repair、claims/citations、最终答案与 digest；历史空 `runs.trace_id` 以 `turn_id` 兼容。它不是普通用户接口，也不代表 admin 角色或用户级 ACL。
 - 普通用户 `RunDetail` 只暴露稳定错误码、白名单澄清/原因与安全候选；`diagnostics` 为 `NULL` 或 list/标量等非对象值时公开层归一为 `{}`，非列表 candidates 按空列表处理，避免历史脏数据导致响应 500 或泄露内部原文。
 - 特征选择核对与飞书澄清卡同样通过共享 `candidate_dicts_from_diagnostics` 读取历史 JSON：非对象 diagnostics、非列表 candidates、非 dict 元素均跳过；飞书卡片只渲染含 `feature_key` 与 `selection_token` 的完整候选，坏数据不得导致选择请求或投递 500。
@@ -1013,7 +1030,7 @@ pass^k 口径：固定评测集重复 k=3 次，要求 3 次均满足判定；�
 
 | 指标 | 阈值 | 数据来源 | 现状 |
 | --- | --- | --- | --- |
-| 存在性违规 | 必须 0 | `answer_claims kind='existence'` join `claim_citations`/`citations`；`evidence_kind` 不在 `CATALOG_RECORD`/`CATALOG_COVERAGE` 即违规；辅以 `run_events VALIDATION_FINISHED result=FAIL` | 可查；需部署后实跑 |
+| 存在性违规 | 必须 0 | `answer_claims kind='existence'` join `claim_citations`/`citations`；`evidence_kind` 不在 `CATALOG_RECORD`/`CATALOG_COVERAGE` 即违规；辅以 `run_events VERIFICATION_FINISHED result=degraded` | 可查；需部署后实跑 |
 | DEGRADED 率 | 相对基线突增即告警 | `runs.outcome_type='DEGRADED' / 非 NULL outcome`（A0a 聚合） | 可查 |
 | 追问率 | 相对基线 | A0a `follow_up.rate`（30 分钟窗口，`turns`/`messages`） | 可查 |
 | 澄清率 | 相对基线 | `runs.outcome_type='CLARIFY' / 非 NULL outcome` | 可查 |
