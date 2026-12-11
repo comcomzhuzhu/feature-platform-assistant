@@ -11,6 +11,13 @@ from ai_service.policy.engine import (
     PolicyEngine,
     PolicySignals,
 )
+from ai_service.policy.precondition import (
+    PreconditionDecision,
+    PreconditionReason,
+    PreconditionRules,
+    build_precondition_gate,
+    evaluate_precondition,
+)
 from ai_service.policy.scope import KnowledgeScope, resolve_knowledge_scope
 from ai_service.policy.sop import (
     SOP_HANDBOOK_SCENARIO_BY_SOP,
@@ -20,6 +27,11 @@ from ai_service.policy.sop import (
 
 __all__ = [
     "DEFAULT_TOP_K",
+    "PreconditionDecision",
+    "PreconditionReason",
+    "PreconditionRules",
+    "build_precondition_gate",
+    "evaluate_precondition",
     "MAX_FEATURE_REF_LENGTH",
     "MAX_QUERY_LENGTH",
     "MIN_CONFIDENCE",

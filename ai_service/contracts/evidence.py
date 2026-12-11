@@ -62,11 +62,39 @@ class Evidence(ContractModel):
     trust: Trust
     observed_at: datetime
     snippet: str = Field(min_length=1, max_length=12000)
+    # 结构化 SOP 字段：仅 SOP_RECORD 可用；snippet 保留以兼容既有渲染。
+    sop_scenario: str | None = Field(default=None, max_length=64)
+    owner_role: str | None = Field(default=None, max_length=255)
+    entry_url: str | None = Field(default=None, max_length=512)
+    required_fields: list[str] = Field(default_factory=list, max_length=50)
+    steps: list[str] = Field(default_factory=list, max_length=50)
+    prerequisites: list[str] = Field(default_factory=list, max_length=50)
+    sop_status: str | None = Field(default=None, max_length=32)
+    sop_trust: str | None = Field(default=None, max_length=32)
 
     @field_validator("observed_at", mode="after")
     @classmethod
     def _normalize_observed_at(cls, value: datetime) -> datetime:
         return normalize_naive_utc(value)
+
+    @field_validator("entry_url")
+    @classmethod
+    def _check_entry_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if not value.startswith(("http://", "https://")):
+            raise ValueError("entry_url 必须是 http(s) 链接")
+        return value
+
+    @field_validator("required_fields", "steps", "prerequisites")
+    @classmethod
+    def _check_sop_items(cls, value: list[str]) -> list[str]:
+        for item in value:
+            if not item.strip():
+                raise ValueError("SOP 结构化条目不得为空")
+            if len(item) > 500:
+                raise ValueError("SOP 结构化条目不得超过 500 字符")
+        return value
 
     @model_validator(mode="after")
     def _check_kind_source_matrix(self) -> "Evidence":
@@ -82,4 +110,16 @@ class Evidence(ContractModel):
             and self.source_type is SourceType.PLATFORM_API
         ):
             raise ValueError("RAG_CHUNK 不得使用目录来源 PLATFORM_API")
+        has_sop_fields = any(
+            item is not None
+            for item in (
+                self.sop_scenario,
+                self.owner_role,
+                self.entry_url,
+                self.sop_status,
+                self.sop_trust,
+            )
+        ) or bool(self.required_fields or self.steps or self.prerequisites)
+        if self.kind is not EvidenceKind.SOP_RECORD and has_sop_fields:
+            raise ValueError("只有 SOP_RECORD 才能携带结构化 SOP 字段")
         return self

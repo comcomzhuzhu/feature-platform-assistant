@@ -134,6 +134,7 @@ class PolicyEngine:
 
         if _explicit_handoff(request.question):
             return _handoff(HandoffReason.EXPLICIT_REQUEST, risk, aspects)
+        # 门控优先于 out_of_scope / 澄清 / SOP：命中即 HANDOFF，不返回手册。
         if signals.precondition_blocked:
             return _handoff(HandoffReason.PRECONDITION_BLOCKED, risk, aspects)
 

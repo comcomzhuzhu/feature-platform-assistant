@@ -25,6 +25,7 @@ from ai_service.contracts.evidence import Evidence
 from ai_service.contracts.plan import ExecutionPlan, PlanTemplate
 from ai_service.contracts.request import Request
 from ai_service.execution.engine import ExecutionResult
+from ai_service.observability import metrics
 from ai_service.settings import AIServiceSettings
 from ai_service.tools.base import ToolStatus
 
@@ -350,6 +351,15 @@ class ClaimGenerator:
         detail: str = "",
     ) -> GenerationResult:
         latency_ms = _elapsed_ms(started)
+        if failure in (
+            GenerationFailure.INVALID_JSON,
+            GenerationFailure.SCHEMA_INVALID,
+        ):
+            metrics.incr(
+                "agent_schema_failures",
+                stage="generation",
+                error_code=failure.value,
+            )
         logger.warning(
             "generation_finished run=%s turn=%s status=degraded attempts=%d repairs=%d "
             "reason=%s detail=%s latency_ms=%d",

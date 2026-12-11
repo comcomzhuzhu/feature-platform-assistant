@@ -25,6 +25,7 @@ from pydantic import ValidationError
 
 from ai_service.contracts.request import HistoryMessage
 from ai_service.contracts.understanding import Understanding
+from ai_service.observability import metrics
 from ai_service.settings import AIServiceSettings
 from ai_service.understanding.prompt import PROMPT_VERSION, build_messages
 
@@ -248,6 +249,7 @@ class UnderstandingService:
                     )
 
                 latency_ms = self._elapsed_ms(started)
+                metrics.incr("agent_understanding", result="ok")
                 logger.info(
                     "understanding_finished run=%s turn=%s status=ok attempts=%d "
                     "task=%s aspects=%d mentions=%d clarify=%s confidence=%.2f "
@@ -305,6 +307,20 @@ class UnderstandingService:
         completion_tokens: int | None = None,
     ) -> UnderstandingResult:
         latency_ms = self._elapsed_ms(started)
+        metrics.incr(
+            "agent_understanding",
+            result="error",
+            error_code=failure.value,
+        )
+        if failure in (
+            UnderstandingFailure.INVALID_JSON,
+            UnderstandingFailure.SCHEMA_INVALID,
+        ):
+            metrics.incr(
+                "agent_schema_failures",
+                stage="understanding",
+                error_code=failure.value,
+            )
         logger.warning(
             "understanding_finished run=%s turn=%s status=degraded attempts=%d "
             "reason=%s error_code=%s latency_ms=%d",

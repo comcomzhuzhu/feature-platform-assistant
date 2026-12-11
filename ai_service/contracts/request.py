@@ -8,7 +8,9 @@
 - ``feature_selection`` 是 Session 已验签的候选回调，不在这里重新验签。
 """
 
+import re
 from datetime import datetime
+from enum import StrEnum
 from typing import Annotated, Literal
 
 from pydantic import Field, field_validator
@@ -18,6 +20,21 @@ from ai_service.contracts.evidence import SourceType
 
 BoundedId = Annotated[str, Field(min_length=1, max_length=128)]
 BoundedResourceId = Annotated[str, Field(min_length=1, max_length=255)]
+
+# channel_context 只用于服务端门控，禁止携带密钥/凭据。
+_SENSITIVE_CONTEXT = re.compile(
+    r"(?i)(bearer\s+\S+|sk-[A-Za-z0-9]{8,}|"
+    r"(?:api[_-]?key|password|secret|token)\s*[:=])"
+)
+
+
+class ChannelType(StrEnum):
+    """渠道枚举；用于确定性前置门控，不由模型决定。"""
+
+    FEISHU_GROUP = "feishu_group"
+    FEISHU_P2P = "feishu_p2p"
+    WEB = "web"
+    INTERNAL_EVAL = "internal_eval"
 
 
 class HistoryMessage(ContractModel):
@@ -69,6 +86,10 @@ class Request(ContractModel):
     run_id: str = Field(min_length=1, max_length=64)
     attempt_no: int = Field(ge=1)
     conversation_id: str = Field(min_length=1, max_length=64)
+    # 渠道/人群/附加上下文：仅用于服务端确定性门控；缺失时行为与旧请求一致。
+    channel: ChannelType | None = None
+    audience: str | None = Field(default=None, max_length=128)
+    channel_context: str | None = Field(default=None, max_length=512)
     question: str = Field(min_length=1, max_length=4000)
     history: list[HistoryMessage] = Field(default_factory=list, max_length=20)
     principal: PrincipalContext
@@ -81,3 +102,12 @@ class Request(ContractModel):
     @classmethod
     def _normalize_deadline(cls, value: datetime) -> datetime:
         return normalize_naive_utc(value)
+
+    @field_validator("channel_context")
+    @classmethod
+    def _check_channel_context(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if _SENSITIVE_CONTEXT.search(value):
+            raise ValueError("channel_context 不得包含密钥或凭据")
+        return value

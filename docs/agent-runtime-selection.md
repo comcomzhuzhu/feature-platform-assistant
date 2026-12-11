@@ -127,8 +127,15 @@ handoff / handoff_reason
   - **4xx（含 429）、JSON 非法、schema 失败、禁止项命中 → 不重试**；
   - 仍失败 → `DEGRADED(UNDERSTANDING_UNAVAILABLE)`，`understanding=None`，**不落半可信答案**、不抛未捕获异常。
   - **已知限制**：限流（429）当前无退避，限流场景未实测。
-- **JSON 输出方式待定**：当前 prompt 只声明 JSON 输出，**未启用供应商 JSON mode / structured outputs**；
-  是否启用需单独裁定（约束解码可能阻断拒答路径，见附录 B）。
+- **JSON mode / structured outputs（S3 裁定：不启用）**：当前 prompt 只声明 JSON 输出 +
+  本地 schema/禁止项校验；约束解码可能阻断拒答/降级 token。离线可达性已验证
+  （`unsupported → DECLINE`、生成 schema 失败 `→ DEGRADED(MODEL_INVALID_OUTPUT)`），
+  但未接真实网关；启用前必须补「拒答/降级可达」真实回归。
+  **复评触发**：`agent_schema_failures{stage="understanding|generation"}` 占对应调用量
+  持续 >5% 且样本 ≥100，或供应商提供 refusal-safe structured outputs。
+- **schema 失败率指标（S3）**：理解层 `agent_understanding{result,error_code}` 与
+  生成层 `agent_schema_failures{stage,error_code}`；生成调用总量复用 runtime 的
+  `agent_generation`。维度不含问题正文、渠道或用户标识。
 - 独立超时与 token 上限（复用 `AGENT_UNDERSTAND_TIMEOUT_SECONDS` / `AGENT_UNDERSTAND_MAX_TOKENS`）；不占用回答模型预算。
 
 ## 6. 策略层
@@ -159,6 +166,12 @@ handoff / handoff_reason
   **门控优先级最高**（R3 已实现：`precondition_blocked` 在 out_of_scope 与 SOP 之前判定）——
   **门控命中时不返回 SOP 手册**，直接 HANDOFF；若产品要求「门控命中也给手册链接」，
   必须显式改判定顺序并补回归。
+  **S3 已落地**：`Request` 新增可选 `channel`（`feishu_group` / `feishu_p2p` / `web` /
+  `internal_eval`）、`audience`（≤128）、`channel_context`（≤512，禁止密钥/凭据）；
+  `policy/precondition.py` 提供 `PreconditionRules` / `evaluate_precondition` /
+  `build_precondition_gate`，规则表由调用方提供（渠道白名单、停用人群、服务时段），
+  默认空规则不拦截。门控只产出布尔值与枚举原因码，模型不参与；原因码
+  `CHANNEL_NOT_ALLOWED` / `AUDIENCE_BLOCKED` / `OUTSIDE_SERVICE_HOURS` 只用于诊断。
 - **人工接管是一等决策**（契约 `HandoffReason` 四值）：显式请求 `EXPLICIT_REQUEST`、
   连续澄清失败 ≥2 `CLARIFICATION_FAILED`、高风险且目录与 RAG 均不可用 `HIGH_RISK_UNAVAILABLE`、
   前置门控拦截 `PRECONDITION_BLOCKED`。
