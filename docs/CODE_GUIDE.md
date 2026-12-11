@@ -52,6 +52,11 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261210-task-card-s5-integration-and-ops.md](../discuss/20261210-task-card-s5-integration-and-ops.md) | 任务卡 S5（待执行，需真实环境）：Session↔AI-Service 联调、飞书入口验证、指标接 Prometheus 与告警线（桶上界≠精确 P95）、打包 zip 实际构建；生产只读优先，写操作/配置/重启/放量逐项授权；不放量 |
+| [20261210-task-card-s4-readme-sync.md](../discuss/20261210-task-card-s4-readme-sync.md) | 任务卡 S4（待执行）：README 目录树/链路/接口/配置同步到目标态架构（理解→策略→执行含生成→校验→渲染→结算），删除指向已删文件的引用；README 有他人未提交改动，冲突需停手 |
+| [20261210-task-card-s3-contract-gaps.md](../discuss/20261210-task-card-s3-contract-gaps.md) | 任务卡 S3（待执行）：Request 加渠道/人群字段并落地 precondition_gate（确定性门控函数）、Evidence 加结构化 SOP 字段、JSON mode 裁定（推荐不启用，约束解码可能阻断拒答路径） |
+| [20261210-task-card-s2-sop-handbook.md](../discuss/20261210-task-card-s2-sop-handbook.md) | 任务卡 S2（待执行）：SOP 补 entry_url（飞书 wiki 链接）与状态、切片入库脚本、SopScenario↔scenario 映射；**「怎么注册特征/新增特征流程」不查目录**，直接返回手册总结 + 飞书链接 |
+| [20261210-task-card-s1-catalog-contract-and-mock-backend.md](../discuss/20261210-task-card-s1-catalog-contract-and-mock-backend.md) | 任务卡 S1（待执行）：CatalogRecord 扩字段（特征含义/特征集/QPS/资源ID/粒度/窗口/类型/单位/文档链接）+ mock 权威后端（token 模糊匹配、快照版本、coverage）；数据源 datasets/feature_csv（22 列，SYNTHETIC 标注） |
 | [20261210-r7-cleanup.md](../discuss/20261210-r7-cleanup.md) | R7 收口：删除旧 `runtime/*`、`contracts/{agent,claims}`、`event_sink/metrics/telemetry/retrieval/catalog`、`feature_identity` 与 shadow/routing 开关；Session 契约切到 `ai_service/contracts`（新增 `contracts/response.py`），结算改为持久化 AI-Service 渲染结果；评测资产改为 LLM 理解（A2 71 条 / A2' 286 条）、新增 `eval_existence_gate.py`（误杀 0/70）、L3 回放新链路 6/6；同步 docs、`.env*`、打包清单；全量门禁见提交记录 |
 | [20261210-r6-runtime-observability-app.md](../discuss/20261210-r6-runtime-observability-app.md) | R6 装配：新增目标态 `runtime/agent_runtime.py` 薄状态机（理解 1 次 + 生成 1 次、工具预算、四处租约检查点、六段事件、真实 PolicySignals）、`observability/`（NDJSON durable ack + 有界指标/histogram）、新 `app.py`（Bearer、attempt 防重、租约预检、身份四元组、结构化响应）；`EventType` 增加 `RENDER_FINISHED`；旧 app 临时移到 `tests/support/legacy_app.py` 保旧测试绿；19 条新增测试、全量 1087 passed |
 | [20261210-r5-verification-render.md](../discuss/20261210-r5-verification-render.md) | R5 校验与渲染：新增 `verification/`（EXISTENCE 只绑目录证据、存在断言门禁、证据子集/版本/可见性/trust/approved sources、R4 状态语义、校验失败直接 DEGRADED）与 `render/`（ANSWER 只拼接已验证 claims、引用上限 5、存在性/SOP/固定错误码模板、skipped 路径不降级）；50 条单测通过、ruff 通过；未接线 |
