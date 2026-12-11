@@ -101,8 +101,9 @@ AI-Service 是独立 FastAPI 执行单元，负责单次 run attempt 的
 - 禁止项命中直接判非法：URL、SQL、工具/Workflow 名、权限码、存在/不存在结论。
 - 模型输出用 `utils.load_first_json_object()` 解析：容忍代码围栏与 JSON 前后的说明文字，
   被截断的对象（含内部残片）不解析，仍判 `INVALID_JSON` 且不重试；失败日志带原文
-  `preview`。理解层 prompt（`understanding-v2`）明确「中文名词短语也要进
-  `feature_mentions`」，避免“用户搜索词序列是什么”这类无下划线问法被误判为缺少主体。
+  `preview`。理解层 prompt（`understanding-v3`）用「规则 + 两个示例」明确：中文名词短语
+  也要进 `feature_mentions`，且“不认识该特征”不是澄清理由，避免“用户搜索词序列是什么”
+  被误判为缺少主体。
 - 已知限制：429 无退避；未启用供应商 JSON mode / structured outputs。
 
 ## 6. 策略层
@@ -159,6 +160,11 @@ SOP 不走 `rag` 工具：计划仍是 `[rag] + source_types=[SOP]`（契约不�
 - 解析同样用 `utils.load_first_json_object()`：容忍围栏与前后说明，不改 schema 与禁止项；
   失败日志记录 `prompt_tokens` / `completion_tokens` / `preview`，用于区分“被 max_tokens
   截断”与“只多了说明文字”；`GenerationResult` 失败时也保留用量；
+- 送入模型的证据先过滤 `RESTRICTED` 与 `UNVERIFIED`：这两类校验层必然拒绝，而模型看不到
+  trust，不过滤就等于让结果取决于模型恰好引用哪条。过滤后为空 → `skipped(NO_EVIDENCE)`，
+  日志 `generation_evidence_filtered` 记录 total/usable；
+- 失败细节 `error_detail` / `error_preview` 随 `MODEL_CALL_FINISHED` 事件落库，
+  诊断端点不依赖服务端日志即可判断「截断」还是「多了说明文字」；
 - `AGENT_GENERATION_TIMEOUT_SECONDS=12`、`AGENT_GENERATION_MAX_TOKENS=1024`。
 
 **verification**

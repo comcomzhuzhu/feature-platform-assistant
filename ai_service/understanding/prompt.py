@@ -11,7 +11,7 @@ from typing import Sequence
 
 from ai_service.contracts.request import HistoryMessage
 
-PROMPT_VERSION = "understanding-v2"
+PROMPT_VERSION = "understanding-v3"
 
 # prompt 只带最近若干条消息做指代消解，并截断单条长度，避免上下文无界。
 MAX_HISTORY_MESSAGES = 4
@@ -51,10 +51,20 @@ _SYSTEM_PROMPT = (
     "5. 缺少查询主体、一次提到多个名称、存在性与属性混合提问时，"
     "needs_clarification=true 并给出 clarification_reason。\n"
     "6. 不要编造特征名；不确定时 resolved_name 用 null。\n"
-    "7. 问题中指代特征或指标的中文名词短语（如“用户搜索词序列”“社区内容点击特征”"
-    "“搜索词列表”）必须提取为 feature_mentions（text 用原文），不能因为没有下划线"
-    "字段名或不在已知列表就置空；只有完全省略主体（如只说“这个怎么算？”）且历史无法"
-    "消解时，才 needs_clarification=true、clarification_reason=missing_subject。"
+    "7. 问题中指代特征或指标的名词短语（中文也算，如“用户搜索词序列”“社区内容点击特征”"
+    "“搜索词列表”）一律提取为 feature_mentions，text 用原文；不认识该特征、没有下划线"
+    "字段名都不是澄清理由——检索层会负责确认它是否存在。\n"
+    "8. task_intent=clarification 只用于问题本身无法理解，或完全缺少主体且历史无法消解"
+    "（如只说“这个怎么算？”）；禁止因为“不确定是不是平台特征”而澄清。\n"
+    "示例：\n"
+    "- “用户搜索词序列是什么？按什么排序？” → "
+    "{\"task_intent\":\"feature_consultation\",\"aspects\":[\"definition\"],"
+    "\"feature_mentions\":[{\"text\":\"用户搜索词序列\",\"resolved_name\":null,"
+    "\"source\":\"current\"}],\"needs_clarification\":false,"
+    "\"clarification_reason\":null}\n"
+    "- “这个怎么算？”（无历史） → "
+    "{\"task_intent\":\"clarification\",\"aspects\":[],\"feature_mentions\":[],"
+    "\"needs_clarification\":true,\"clarification_reason\":\"missing_subject\"}"
 )
 
 

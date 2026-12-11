@@ -58,15 +58,20 @@ def _draft_content(claims: list[dict] | None = None) -> str:
     )
 
 
-def _evidence(evidence_id: str = "ev_rag_1") -> Evidence:
+def _evidence(
+    evidence_id: str = "ev_rag_1",
+    *,
+    trust: Trust = Trust.TRUSTED,
+    visibility: Visibility = Visibility.INTERNAL,
+) -> Evidence:
     return Evidence(
         evidence_id=evidence_id,
         kind=EvidenceKind.RAG_CHUNK,
         source_type=SourceType.FEISHU_DOC,
         source_id="doc_1",
         source_version="v1",
-        visibility=Visibility.INTERNAL,
-        trust=Trust.TRUSTED,
+        visibility=visibility,
+        trust=trust,
         observed_at=datetime(2026, 12, 10, 8, 0),
         snippet="用户性别的口径：user_gender 表示用户性别。",
     )
@@ -311,6 +316,54 @@ async def test_json_with_fence_or_prose_still_parses() -> None:
         assert len(result.draft.claims) == 1
 
 
+async def test_unusable_evidence_is_not_passed_to_generation() -> None:
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return _response(_draft_content())
+
+    generator, client = _generator(handler)
+    execution = _execution(
+        evidence=(
+            _evidence(),
+            _evidence("ev_rag_2", trust=Trust.UNVERIFIED),
+            _evidence("ev_rag_3", visibility=Visibility.RESTRICTED),
+        )
+    )
+    try:
+        result = await generator.generate(execution, _request())
+    finally:
+        await client.aclose()
+
+    assert result.ok
+    prompt = json.loads(captured[0].content)["messages"][1]["content"]
+    assert "[ev_rag_1]" in prompt
+    assert "ev_rag_2" not in prompt
+    assert "ev_rag_3" not in prompt
+
+
+async def test_all_unusable_evidence_skips_without_model() -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        raise AssertionError("全部证据都会被校验层拒绝时不应调用模型")
+
+    generator, client = _generator(handler)
+    execution = _execution(
+        evidence=(
+            _evidence("ev_rag_2", trust=Trust.UNVERIFIED),
+            _evidence("ev_rag_3", visibility=Visibility.RESTRICTED),
+        )
+    )
+    try:
+        result = await generator.generate(execution, _request())
+    finally:
+        await client.aclose()
+
+    assert result.skipped is True
+    assert result.skip_reason is SkipReason.NO_EVIDENCE
+    assert result.attempts == 0
+
+
 async def test_truncated_json_repairs_then_degrades_with_usage() -> None:
     truncated = _draft_content()[:-25]
 
@@ -327,9 +380,12 @@ async def test_truncated_json_repairs_then_degrades_with_usage() -> None:
     assert result.failure is GenerationFailure.INVALID_JSON
     assert result.attempts == 2
     assert result.repairs == 1
-    # 失败也要保留用量，便于判断是否被 max_tokens 截断。
+    # 失败也要保留用量与细节，便于判断是否被 max_tokens 截断。
     assert result.prompt_tokens == 11
     assert result.completion_tokens == 7
+    assert result.failure_detail == "json_object_not_found"
+    assert result.failure_preview is not None
+    assert result.failure_preview.startswith('{"claims"')
 
 
 async def test_invalid_json_repairs_once_then_succeeds() -> None:

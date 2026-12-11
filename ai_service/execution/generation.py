@@ -20,7 +20,7 @@ import httpx
 from pydantic import ValidationError
 
 from ai_service.contracts.claim import AnswerDraft, ClaimKind
-from ai_service.contracts.evidence import Evidence
+from ai_service.contracts.evidence import Evidence, Trust, Visibility
 from ai_service.contracts.plan import ExecutionPlan, PlanTemplate
 from ai_service.contracts.request import Request
 from ai_service.execution.engine import ExecutionResult
@@ -68,6 +68,8 @@ class GenerationResult:
     completion_tokens: int | None
     model: str
     prompt_version: str = GENERATION_PROMPT_VERSION
+    failure_detail: str | None = None
+    failure_preview: str | None = None
 
     @property
     def ok(self) -> bool:
@@ -180,7 +182,19 @@ class ClaimGenerator:
         if skip is not None:
             return self._skipped(skip)
 
-        evidence = execution.evidence[:MAX_EVIDENCE_ITEMS]
+        usable = _usable_evidence(execution.evidence)
+        if len(usable) != len(execution.evidence):
+            logger.info(
+                "generation_evidence_filtered run=%s turn=%s total=%d usable=%d",
+                run_id,
+                turn_id,
+                len(execution.evidence),
+                len(usable),
+            )
+        evidence = usable[:MAX_EVIDENCE_ITEMS]
+        if not evidence:
+            # 全部证据都会被校验层拒绝（RESTRICTED / UNVERIFIED），生成必败。
+            return self._skipped(SkipReason.NO_EVIDENCE)
         available = {item.evidence_id for item in evidence}
         messages = _messages(request, execution.plan, evidence)
 
@@ -395,6 +409,8 @@ class ClaimGenerator:
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
             model=self._model,
+            failure_detail=detail or None,
+            failure_preview=_preview(preview) if preview else None,
         )
 
 
@@ -449,6 +465,17 @@ def _skip_reason(execution: ExecutionResult) -> SkipReason | None:
     if not execution.evidence:
         return SkipReason.NO_EVIDENCE
     return None
+
+
+def _usable_evidence(evidence: tuple[Evidence, ...]) -> tuple[Evidence, ...]:
+    """过滤校验层必然拒绝的证据（RESTRICTED / UNVERIFIED），避免生成后必败。"""
+
+    return tuple(
+        item
+        for item in evidence
+        if item.visibility is not Visibility.RESTRICTED
+        and item.trust is not Trust.UNVERIFIED
+    )
 
 
 def _parse_draft(content: str, available: set[str]) -> AnswerDraft:

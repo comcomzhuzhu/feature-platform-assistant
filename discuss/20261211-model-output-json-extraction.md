@@ -106,3 +106,37 @@ detail=json_object_not_found latency_ms=... prompt_tokens=... completion_tokens=
 3. 容错只放宽解析，不放宽 schema、禁止项与 evidence 校验。
 4. `understanding-v2` 的已知风险：模型可能把普通名词（如“排序方式”）也当成特征，
    出现候选召回噪声；以真实模型重跑结果再决定是否收紧。
+
+## 8. 追加：真实模型重跑后的三处修复（2026-12-11）
+
+用新代码重跑 G021/G024/G068/G069（报告 20:54:55）：G068 恢复 `ANSWER`（21 claims），
+G024 从 `INVALID_JSON` 变成 `CLAIM_VERIFICATION_FAILED`（`UNTRUSTED_EVIDENCE`），
+G021 仍 `MODEL_INVALID_OUTPUT`，G069 仍 `CLARIFY`（`mentions=0`）。
+
+1. **证据可信度过滤**（`generation._usable_evidence`）：RAG 会返回 `trust=UNVERIFIED`
+   的命中，而模型看不到 trust，是否引用全凭随机；一旦引用，校验层必然
+   `UNTRUSTED_EVIDENCE` 降级。改为生成前过滤 `RESTRICTED` / `UNVERIFIED`，过滤后为空则
+   `skipped(NO_EVIDENCE)`。校验层规则不变（仍有单测覆盖），只是不再让生成层做无用功。
+   代价：只在未验证文档里有答案的问题会更早降级，而不是“碰运气答对”。
+2. **失败细节进事件**：`GenerationResult` 增加 `failure_detail` / `failure_preview`，
+   `MODEL_CALL_FINISHED` 失败时带 `error_detail` / `error_preview`。此前只有服务端
+   日志有预览，诊断端点查不到，G021 的“截断 vs 说明文字”无法远程判断。
+3. **理解层 prompt 升 `understanding-v3`**：v2 的规则式约束未生效（重跑仍
+   `task_intent=clarification`、`mentions=0`），改为「规则 + 两个 few-shot 示例」，
+   并显式写明「不认识该特征不是澄清理由；task_intent=clarification 只用于问题本身
+   无法理解或完全缺少主体」。
+
+新增/调整测试：
+
+- `test_unusable_evidence_is_not_passed_to_generation`；
+- `test_all_unusable_evidence_skips_without_model`；
+- `test_unverified_evidence_only_degrades_without_generation`（runtime：`NO_EVIDENCE`，
+  生成零调用）；
+- `test_generation_failure_detail_is_emitted_in_model_call_event`；
+- 原 `test_verification_failure_metric_carries_error_code` 改用可达的生成失败路径
+  （`RESTRICTED`/`UNVERIFIED` 已到不了校验层；`UNTRUSTED_EVIDENCE` 由
+  `test_verification_target` 的校验层单测覆盖）。
+
+**未验证**：`understanding-v3` 仍需真实模型复测；G021 是否截断要看新的
+`error_detail` / `error_preview`。若 preview 显示停在半个对象，下一步是调大
+`AGENT_GENERATION_MAX_TOKENS` 或限制 claim 条数，而不是继续放宽解析。

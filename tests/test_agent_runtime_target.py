@@ -282,6 +282,53 @@ async def test_happy_path_full_chain_and_six_stage_events() -> None:
     assert "agent_stage_seconds_bucket" in rendered_metrics
 
 
+async def test_unverified_evidence_only_degrades_without_generation() -> None:
+    chain = _build_chain(rag_handler=lambda _: _rag_response(trust="unverified"))
+    sink = InMemoryEventSink()
+    request = _request()
+    try:
+        result = await chain.runtime.run(
+            request,
+            events=EventEmitter(sink, request),
+            lease_checker=_LeaseChecker(),
+        )
+    finally:
+        await chain.aclose()
+
+    assert result.state is RunState.SETTLED
+    assert result.outcome is not None
+    assert result.outcome.outcome_type is OutcomeType.DEGRADED
+    assert result.outcome.diagnostics["error_code"] == "NO_EVIDENCE"
+    assert chain.generation_calls == []
+
+
+async def test_generation_failure_detail_is_emitted_in_model_call_event() -> None:
+    chain = _build_chain(
+        generation_handler=lambda _: _model_response("这不是 JSON"),
+    )
+    sink = InMemoryEventSink()
+    request = _request()
+    try:
+        result = await chain.runtime.run(
+            request,
+            events=EventEmitter(sink, request),
+            lease_checker=_LeaseChecker(),
+        )
+    finally:
+        await chain.aclose()
+
+    assert result.outcome is not None
+    assert result.outcome.outcome_type is OutcomeType.DEGRADED
+    payload = next(
+        event.payload
+        for event in sink.events
+        if event.event_type is EventType.MODEL_CALL_FINISHED
+    )
+    assert payload["error_code"] == "MODEL_INVALID_OUTPUT"
+    assert payload["error_detail"] == "json_object_not_found"
+    assert payload["error_preview"] == "这不是 JSON"
+
+
 async def test_tool_failure_degrades_without_generation() -> None:
     chain = _build_chain(
         rag_handler=lambda _: httpx.Response(500, json={}),
@@ -327,9 +374,11 @@ async def test_generation_failure_degrades_with_model_code() -> None:
     assert chain.generation_calls == [1, 1]
 
 
-async def test_verification_failure_metric_carries_error_code() -> None:
+async def test_degraded_outcome_metric_carries_error_code() -> None:
+    # RESTRICTED / UNVERIFIED 证据在生成前就被过滤，校验层的 UNTRUSTED_EVIDENCE
+    # 覆盖在 test_verification_target；这里用可达的生成失败验证指标标签透传。
     chain = _build_chain(
-        rag_handler=lambda _: _rag_response(trust="unverified"),
+        generation_handler=lambda _: _model_response("这不是 JSON"),
     )
     sink = InMemoryEventSink()
     request = _request()
@@ -344,9 +393,9 @@ async def test_verification_failure_metric_carries_error_code() -> None:
 
     assert result.outcome is not None
     assert result.outcome.outcome_type is OutcomeType.DEGRADED
-    assert result.outcome.diagnostics["error_code"] == "CLAIM_VERIFICATION_FAILED"
+    assert result.outcome.diagnostics["error_code"] == "MODEL_INVALID_OUTPUT"
     rendered_metrics = metrics.render_prometheus()
-    assert 'error_code="CLAIM_VERIFICATION_FAILED"' in rendered_metrics
+    assert 'error_code="MODEL_INVALID_OUTPUT"' in rendered_metrics
 
 
 async def test_sop_not_found_degrades_with_fixed_template() -> None:

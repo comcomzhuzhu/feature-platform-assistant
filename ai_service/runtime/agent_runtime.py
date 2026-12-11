@@ -263,18 +263,20 @@ class AgentRuntime:
             "agent_generation",
             result="skipped" if generation.skipped else ("ok" if generation.ok else "error"),
         )
-        await events.emit(
-            EventType.MODEL_CALL_FINISHED,
-            {
-                "status": (
-                    "skipped" if generation.skipped else ("ok" if generation.ok else "error")
-                ),
-                "attempts": generation.attempts,
-                "repairs": generation.repairs,
-                "error_code": generation.error_code,
-                "claims": len(generation.draft.claims) if generation.draft else 0,
-            },
-        )
+        model_call_payload: dict[str, object] = {
+            "status": (
+                "skipped" if generation.skipped else ("ok" if generation.ok else "error")
+            ),
+            "attempts": generation.attempts,
+            "repairs": generation.repairs,
+            "error_code": generation.error_code,
+            "claims": len(generation.draft.claims) if generation.draft else 0,
+        }
+        if generation.failure_detail is not None:
+            # 失败细节进事件，诊断端点无需再翻服务端日志即可定位。
+            model_call_payload["error_detail"] = generation.failure_detail
+            model_call_payload["error_preview"] = generation.failure_preview
+        await events.emit(EventType.MODEL_CALL_FINISHED, model_call_payload)
 
         stop = await self._checkpoint(request, lease_checker)
         if stop is not None:
