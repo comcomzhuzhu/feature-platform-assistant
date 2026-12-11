@@ -73,7 +73,7 @@
   `sop-20261210`；**保留 `owner_role` 中「待确认」的标注**，不得编造责任人。
 - `trust` 若仍为 `unverified`，在 `note` 中说明依据（飞书文档已就绪但未逐条核验）。
 
-### T2 SOP 切片与入库方式
+### T2 本地手册供给（主路径）+ 切片入库（为 KB 接入准备）
 
 设计并实现「手册 → RAG」的导入方式（写清切片策略与字段映射）：
 
@@ -85,6 +85,11 @@
 - 产出一个可复跑的导入脚本（建议 `datasets/scripts/import_sop.py`），输入 jsonl、输出 KB 可导入格式；
   **本卡不接真实 KB**，只产出导入产物与脚本。
 - 保留占位集合名与文档 ID，直到真实 KB 接入。
+- **本地供给是返回手册的主路径**：`datasets/sop/feature_platform_sop.jsonl` 按 `scenario`
+  精确取记录，execution 对 SOP 模板的 `rag` 步骤**不发起外部 RAG**（真实 KB 未接入、
+  集合仍是占位 `kb_sop_chunks_placeholder`，外部召回必然 `SOP_NOT_FOUND`）；
+  R1 契约不变（计划仍是 `[rag]` + `source_types=[SOP]`），只在 execution 内换数据源。
+  无匹配 scenario → `EMPTY`，**不伪造 SOP 内容**。
 
 ### T3 「注册/新增特征」直接返回手册
 

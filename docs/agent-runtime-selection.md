@@ -162,7 +162,7 @@ handoff / handoff_reason
 - **计划模板**（模型不参与）：
   - `EXISTENCE` → `[catalog]`，命中即**短路**（不过 RAG、不过模型、禁修复）；
   - `CONSULTATION` → `[rag]`（可选前置 `catalog` 取权威状态）;
-  - `SOP` → `[rag(source_type=SOP, query=模板词)]`（见 §7，SOP 走 RAG 召回）;
+  - `SOP` → `[rag]`，`source_types` 恰为 `[SOP]`（R1 契约不变）；**该步骤当前由本地手册库供给，不发起外部 RAG**（见 §7）;
   - `CLARIFY` / `DECLINE` / `HANDOFF` / `SMALLTALK` → 无步骤。
   - **契约层已封闭的组合约束（策略层不得绕过）**：`EXISTENCE` 必须且只能一个 `catalog` 步骤且
     `risk_tier=high`；`CONSULTATION` 只允许 `[rag]` 或 `[catalog, rag]`；`SOP` 必须且只能一个 `rag`
@@ -176,14 +176,14 @@ handoff / handoff_reason
 | --- | --- | --- |
 | `catalog` | 权威目录 | 返回 `CATALOG_RECORD` / `CATALOG_COVERAGE`；必须带**快照版本**与 coverage 完整性；权限/范围过滤**前置**。**`not_found` 的判定极严格**（R4 已实现）：只有「HTTP 200 + `resolved` 为空 + coverage `complete` + 无缺失分区 + 有快照版本」才算不存在；覆盖不足返回 `FAILED(INSUFFICIENT_COVERAGE)`；快照缺失返回 `CATALOG_MISSING_SNAPSHOT`；**404 / 401 / 403 / 超时一律不解释为不存在**；范围被拒返回 `DENIED(CATALOG_SCOPE_DENIED)` / `DENIED(CATALOG_DENIED)`；多资源/业务域当前 fail-closed 拒绝（真实接口支持度未验证） |
 | `rag` | 证据检索（口径 + SOP） | coverage 三态（COMPLETE / INCOMPLETE / NOT_REPORTED）；**空结果不等于不存在**；401/403/超时 ≠ 空结果；目录证据不混入 RAG 候选聚合；**来源由计划限定**：咨询只检索 `FEISHU_DOC` / `TICKET` / `CODE` / `SQL` / `MANUAL`（契约上限 5），**SOP 只经 SOP 模板以 `[SOP]` 召回、不在咨询中混入**；执行层不得自行增删 `source_types`。**状态映射**（R4 已实现）：空结果 + COMPLETE → `EMPTY`；空结果 + INCOMPLETE → `FAILED(INSUFFICIENT_COVERAGE)`；coverage 缺失 → `EMPTY(COVERAGE_NOT_REPORTED)`；范围被拒 → `DENIED(RAG_SCOPE_DENIED)` / `DENIED(RAG_DENIED)`。**检索融合（混合检索 + RRF + rerank）假定在知识服务内部，ai-service 不实现**；目录来源、未请求来源、RESTRICTED 命中在聚合前过滤 |
-| `sop`（**不是独立检索系统**） | 流程/权限 | **SOP 同样从 RAG 召回**：由 `sop_scenario` 生成模板查询词（`SOP_QUERY_BY_SCENARIO`，如「注册特征SOP」）去召回 SOP 文档，并限定 `source_type=SOP`；请求携带 `collection=kb_sop_chunks_placeholder`，诊断记录 `sop:register_feature:placeholder`；**无命中返回 `EMPTY`，不伪造 SOP 内容**。真实 KB 接入后替换占位 |
+| `sop`（**不是独立检索系统**） | 流程/权限 | 计划仍是 `[rag]` 步骤且 `source_types` 恰为 `[SOP]`（R1 契约不变），但**当前数据源是本地手册库 `datasets/sop/feature_platform_sop.jsonl`，不发起外部 RAG**——真实 KB 未接入、集合仍是占位 `kb_sop_chunks_placeholder`，走外部召回必然 `SOP_NOT_FOUND`。本地供给是确定性的：按 `scenario` 精确取记录，返回 `title` / `steps` / `required_fields` / `prerequisites` / `owner_role` / `entry_url`；**无匹配场景返回 `EMPTY`，不伪造 SOP 内容**。真实 KB 接入后切换为 RAG 召回（`SOP_QUERY_BY_SCENARIO` 模板词 + `collection`） |
 
 **目录记录扩展（S1 已实现）**：`CatalogRecord` 新增可选
 `description` / `feature_set` / `qps` / `resource_id` / `granularity` / `window` /
 `data_type` / `unit` / `doc_url` / `trust` / `visibility`；新增字段缺失时工具按旧契约工作，
 不放宽 `not_found` / coverage 判定。联调用 mock 后端见 `datasets/mock_catalog/`
 （`python -m datasets.mock_catalog`），`feature_set` / `qps` 由 `feature_id` 哈希确定性生成
-并标注 SYNTHETIC，**不得当作真实业务口径外对**。
+并标注 SYNTHETIC，**不得当作真实业务口径对外输出**。
 
 **approved sources（参考 Zendesk）**：只有被允许的 `source_type` 与来源可作为回答证据；
 与 `visibility` / `trust` 叠加判断，不允许的来源即使召回也不得进入 claim。
