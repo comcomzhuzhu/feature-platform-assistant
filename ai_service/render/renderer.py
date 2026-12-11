@@ -215,29 +215,47 @@ class AnswerRenderer:
             )
         record = sop[0]
         citation = _make_citation("[S1]", record)
-        sections = _parse_sop_sections(record.snippet)
-        url = _sop_entry_url(sections)
-        if sections:
+        snippet_sections = _parse_sop_sections(record.snippet)
+        structured = _has_structured_sop(record)
+        if structured:
+            sections = _sop_sections_from_evidence(record)
+            # 契约没有标题字段；标题仍从 snippet 取，缺失时用 source_id 兜底。
+            title = next(
+                (item for item in snippet_sections.get("标题", []) if item),
+                "",
+            )
+            sections["标题"] = [title or record.source_id]
+            url = _safe_sop_url(record.entry_url)
             body = _format_sop_sections(sections, url)
-            step_count = len(
-                [item for item in sections.get("步骤", []) if item]
-            )
+            step_count = len(record.steps)
+            inconsistent = _sop_inconsistent(record, snippet_sections)
+            source_kind = "structured"
         else:
-            lines = [
-                line.strip()
-                for line in record.snippet.splitlines()
-                if line.strip()
-            ]
-            numbered = [
-                f"{index}. {line}"
-                for index, line in enumerate(lines[:30], start=1)
-            ]
-            if len(lines) > 30:
-                numbered.append("……")
-            body = "【流程说明】\n" + "\n".join(numbered) if numbered else (
-                "【流程说明】\n" + record.snippet
-            )
-            step_count = min(len(lines), 30)
+            sections = snippet_sections
+            url = _sop_entry_url(sections)
+            if sections:
+                body = _format_sop_sections(sections, url)
+                step_count = len(
+                    [item for item in sections.get("步骤", []) if item]
+                )
+            else:
+                lines = [
+                    line.strip()
+                    for line in record.snippet.splitlines()
+                    if line.strip()
+                ]
+                numbered = [
+                    f"{index}. {line}"
+                    for index, line in enumerate(lines[:30], start=1)
+                ]
+                if len(lines) > 30:
+                    numbered.append("……")
+                body = "【流程说明】\n" + "\n".join(numbered) if numbered else (
+                    "【流程说明】\n" + record.snippet
+                )
+                step_count = min(len(lines), 30)
+            inconsistent = False
+            source_kind = "snippet"
         text = (
             f"{body}\n"
             "以上内容来自受控 SOP 记录，如需进一步确认请联系值班同学。\n"
@@ -252,6 +270,8 @@ class AnswerRenderer:
                 "sop_found": True,
                 "step_count": step_count,
                 "handbook_url": url,
+                "sop_source": source_kind,
+                "sop_inconsistent": inconsistent,
             },
         )
 
@@ -350,6 +370,91 @@ def _parse_sop_sections(snippet: str) -> dict[str, list[str]]:
         elif current is not None:
             sections[current].append(line)
     return sections
+
+
+def _has_structured_sop(evidence: Evidence) -> bool:
+    """是否携带 S3 结构化 SOP 字段；全空时回退 snippet 解析。"""
+
+    return bool(
+        evidence.sop_scenario
+        or evidence.owner_role
+        or evidence.entry_url
+        or evidence.required_fields
+        or evidence.steps
+        or evidence.prerequisites
+        or evidence.sop_status
+        or evidence.sop_trust
+    )
+
+
+def _sop_sections_from_evidence(evidence: Evidence) -> dict[str, list[str]]:
+    """把结构化字段转成渲染所需的固定标签；不引入字段之外的事实。"""
+
+    sections: dict[str, list[str]] = {}
+    if evidence.sop_scenario:
+        sections["场景"] = [evidence.sop_scenario]
+    if evidence.prerequisites:
+        sections["前置条件"] = [
+            f"- {item}" for item in evidence.prerequisites
+        ]
+    if evidence.required_fields:
+        sections["必填项"] = [
+            f"- {item}" for item in evidence.required_fields
+        ]
+    if evidence.steps:
+        sections["步骤"] = [
+            f"{index}. {item}"
+            for index, item in enumerate(evidence.steps, start=1)
+        ]
+    if evidence.entry_url:
+        sections["入口链接"] = [evidence.entry_url]
+    if evidence.owner_role:
+        sections["负责人角色"] = [evidence.owner_role]
+    return sections
+
+
+def _safe_sop_url(value: str | None) -> str | None:
+    if value and value.startswith(("http://", "https://")):
+        return value
+    return None
+
+
+def _normalize_sop_item(value: str) -> str:
+    text = value.strip()
+    if text.startswith("- "):
+        return text[2:].strip()
+    head, separator, tail = text.partition(". ")
+    if separator and head.isdigit():
+        return tail.strip()
+    return text
+
+
+def _sop_inconsistent(
+    evidence: Evidence,
+    snippet_sections: dict[str, list[str]],
+) -> bool:
+    """结构化字段与 snippet 同时存在且不一致时返回 True；结构化字段优先。"""
+
+    comparisons: list[bool] = []
+    for label, values in (
+        ("前置条件", list(evidence.prerequisites)),
+        ("必填项", list(evidence.required_fields)),
+        ("步骤", list(evidence.steps)),
+    ):
+        snippet_values = snippet_sections.get(label, [])
+        if values and snippet_values:
+            comparisons.append(
+                values
+                == [
+                    _normalize_sop_item(item)
+                    for item in snippet_values
+                    if item
+                ]
+            )
+    snippet_url = _sop_entry_url(snippet_sections)
+    if evidence.entry_url and snippet_url:
+        comparisons.append(evidence.entry_url == snippet_url)
+    return any(not matched for matched in comparisons)
 
 
 def _sop_entry_url(sections: dict[str, list[str]]) -> str | None:

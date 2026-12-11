@@ -241,4 +241,12 @@ class LocalSopSource:
             trust=trust,
             observed_at=utcnow(),
             snippet=format_sop_record(record),
+            sop_scenario=record.scenario,
+            owner_role=record.owner_role or None,
+            entry_url=record.entry_url,
+            required_fields=list(record.required_fields),
+            steps=list(record.steps),
+            prerequisites=list(record.prerequisites),
+            sop_status=record.status or None,
+            sop_trust=record.trust or None,
         )
