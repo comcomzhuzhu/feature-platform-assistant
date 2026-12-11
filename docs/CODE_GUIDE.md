@@ -15,7 +15,7 @@
 | [DESIGN.md](DESIGN.md) | 现行 | 总体设计 v3：分阶段范围、整体架构、飞书交互协议、功能流程、数据表、状态机、可观测规范（§13）、评测规范（§14）、参考实现、路线 |
 | [HANDOFF.md](HANDOFF.md) | 现行 | 交接：已定结论、待办、后续替换点、已知坑、关键文件索引 |
 | [PACKAGING.md](PACKAGING.md) | 现行 | 打包流程：前置检查、`build_deploy_zip.py` 用法、包内容/排除项、SHA256 与关键文件自检、部署覆盖与回滚、PG uid 70 / 端口绑定约束 |
-| [agent-runtime-selection.md](agent-runtime-selection.md) | **已实施（R1–R7）** | ai-service 架构唯一设计文档：设计目标与硬约束、架构总览、模块与职责、契约（Understanding / ExecutionPlan / Evidence / Claim / Outcome）、理解层（LLM 唯一意图来源）、策略层（principal→知识范围、风险分层、aspects 过滤、域外专用通道、前置门控、handoff、计划模板）、工具（catalog / rag / **SOP 走 RAG 受控查询 + 占位**、approved sources）、校验与渲染（含引用上限）、薄 runtime、可观测与评测、与当前实现差异、风险、验收；附录 A 选型判据、附录 B 业界对照与来源 |
+| [agent-runtime-selection.md](agent-runtime-selection.md) | **已实施（R1–R7 + S1–S6，529 passed）** | ai-service 架构唯一设计文档：设计目标与硬约束、架构总览、模块与职责、契约（Understanding / ExecutionPlan / Evidence 含结构化 SOP 字段 / Claim / Outcome）、理解层（LLM 唯一意图来源）、策略层（principal→知识范围、风险分层、aspects 过滤、域外专用通道、前置门控**未启用**、handoff、计划模板）、工具（catalog / rag / **SOP 走本地手册供给不检索**、approved sources）、校验与渲染（含引用上限与结构化优先）、薄 runtime、可观测与评测、实施状态与已知遗留、风险、验收；附录 A 选型判据、附录 B 业界对照与来源 |
 | [EVAL_SYSTEM.md](EVAL_SYSTEM.md) | 设计待开发 | 接口驱动评测：内部评测端点（免工单绑定、抑制出站）、粘性多消息与历史继承、金标生成脚本、Recall@5/引用正确率/无依据率/P95、一键评测与阈值门禁 |
 | [OBSERVABILITY_FRONTEND.md](OBSERVABILITY_FRONTEND.md) | 设计待开发 | 前端两页：用户会话页与可观测流水线页（11 节点、状态与原因码）、pipeline 视图接口与指标统计 |
 | [MODEL_HARDENING.md](MODEL_HARDENING.md) | 设计待开发 | 同供应商模型 fallback、字符估算上下文预算、字段级 claim 检查与单位别名表 |
