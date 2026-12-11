@@ -80,12 +80,38 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def resolve_kb_root(cli_value: str | None) -> Path:
+    """解析检索源码根目录：优先仓库内 vendored kb_src，其次 --kb-root。
+
+    Args:
+        cli_value: 命令行传入的 knowledge_base 根目录；None 表示未指定。
+
+    Returns:
+        包含 ``com/shizhuang/kb`` 的目录，可直接作为复制源。
+
+    Raises:
+        SystemExit: 显式路径不存在，或仓库内 kb_src 缺失且未提供 --kb-root。
+    """
+    if cli_value:
+        root = Path(cli_value).expanduser().resolve()
+        if not (root / "com" / "shizhuang" / "kb").is_dir():
+            raise SystemExit(f"knowledge_base 不存在或结构不对：{root}")
+        return root
+    vendored = Path(__file__).resolve().parent / "knowledge_base" / "kb_src"
+    if (vendored / "com" / "shizhuang" / "kb").is_dir():
+        return vendored.resolve()
+    raise SystemExit(
+        "未找到仓库内 vendored kb_src："
+        f"{vendored}；可用 --kb-root 指定外部 knowledge_base"
+    )
+
+
 def build() -> Path:
     parser = argparse.ArgumentParser(description="生成全链路部署 tar.gz")
     parser.add_argument(
         "--kb-root",
-        default=str(Path(__file__).resolve().parents[2] / "knowledge_base"),
-        help="knowledge_base 仓库根目录",
+        default=None,
+        help="knowledge_base 仓库根目录；缺省使用仓库内 deploy/knowledge_base/kb_src",
     )
     parser.add_argument(
         "--version", default=None, help="包版本，默认读 feature_assistant.__version__"
@@ -94,7 +120,7 @@ def build() -> Path:
     args = parser.parse_args()
 
     project_root = Path(__file__).resolve().parents[1]
-    kb_root = Path(args.kb_root).expanduser().resolve()
+    kb_root = resolve_kb_root(args.kb_root)
     version = args.version
     if not version:
         namespace: dict[str, str] = {}
@@ -107,9 +133,6 @@ def build() -> Path:
     if not output_dir.is_absolute():
         output_dir = project_root / output_dir
     output_dir.mkdir(parents=True, exist_ok=True)
-
-    if not kb_root.is_dir():
-        raise SystemExit(f"knowledge_base 不存在：{kb_root}")
 
     stage = Path(tempfile.mkdtemp(prefix=f".build-{version}-", dir=output_dir))
     archive = output_dir / f"feature-assistant-full-{version}.tar.gz"
@@ -156,6 +179,7 @@ def build() -> Path:
             ".env.full.example",
             "start.sh",
             "verify.sh",
+            "env_sync.sh",
             "knowledge_base/Dockerfile",
             "knowledge_base/requirements.txt",
             "knowledge_base/feature_rag_main.py",

@@ -103,6 +103,24 @@ apply_budget_defaults() {
 }
 
 sync_env_defaults
+
+report_missing_template_keys() {
+    local template=".env.production.example"
+    [ -f "$template" ] || return 0
+    local missing
+    missing="$(comm -23 \
+        <(grep -oE '^[A-Z0-9_]+' "$template" | sort -u) \
+        <(grep -oE '^[A-Z0-9_]+' "$ENV_FILE" | sort -u))"
+    [ -z "$missing" ] && return 0
+    echo "[deploy] 提示：模板中有以下键未在 $ENV_FILE 设置（将使用代码默认值）："
+    printf '%s\n' "$missing" | sed 's/^/  - /'
+    echo "[deploy] 需要覆盖默认值时：bash deploy/env_sync.sh --append-missing，填好后重新部署"
+    if [ "${STRICT_ENV_CHECK:-false}" = "true" ]; then
+        fail "STRICT_ENV_CHECK=true 且存在未设置的模板键"
+    fi
+}
+report_missing_template_keys
+
 if [ "${APPLY_BUDGET_DEFAULTS:-false}" = "true" ]; then
     apply_budget_defaults
 else

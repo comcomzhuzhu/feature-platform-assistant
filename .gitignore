@@ -14,6 +14,9 @@ data/
 dist/
 # Windows RAG 启动器本地配置（含 token，禁止入库）
 deploy/knowledge_base/rag_windows.env
+# vendored knowledge_base 检索源码的运行时日志与本地 RAG venv
+deploy/knowledge_base/kb_src/logs/
+deploy/knowledge_base/.venv/
 # Windows 工单机器人本地配置与运行状态（含飞书 app secret / HMAC 密钥，禁止入库）
 deploy/ticket_bot/config.json
 deploy/ticket_bot/tickets.json

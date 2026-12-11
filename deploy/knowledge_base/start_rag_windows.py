@@ -7,12 +7,13 @@
     python deploy/knowledge_base/start_rag_windows.py \
         --env-file deploy/knowledge_base/rag_windows.env
 
-脚本会自动切换到 ``D:\\pyproject\\knowledge_base\\.venv\\Scripts\\python.exe``，
-把 knowledge_base 加入 ``PYTHONPATH``，并设置 Windows 侧 RAG 环境变量，
-不需要再手工执行一长串 PowerShell。
+脚本默认使用本目录下 vendored 的 ``kb_src``（来自 knowledge_base 的检索最小子集），
+把它加入 ``PYTHONPATH``，并设置 Windows 侧 RAG 环境变量，不需要再手工执行一长串
+PowerShell。只有 ``kb_src`` 缺失时才回退外部 ``D:\\pyproject\\knowledge_base``
+（可用 ``KNOWLEDGE_BASE_ROOT`` 覆盖）。
 
-脚本优先使用本项目 ``.venv``；当前项目 ``.venv`` 缺少
-FlagEmbedding/pymilvus/torch 时，会自动回退到 ``knowledge_base/.venv``。
+脚本优先使用本项目 ``.venv``；缺少 FlagEmbedding/pymilvus/torch 时，依次回退到
+``deploy/knowledge_base/.venv`` 和旧 ``knowledge_base/.venv``。
 也可用 ``--python`` 显式指定解释器。
 
 Token 来源优先级：``--token`` > 进程环境变量 ``RAG_RETRIEVAL_TOKEN`` >
@@ -35,7 +36,9 @@ from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = SCRIPT_DIR.parent.parent
-DEFAULT_KNOWLEDGE_ROOT = Path(r"D:\pyproject\knowledge_base")
+# 优先使用仓库内 vendored 检索源码；外部 knowledge_base 仅作为兼容兜底。
+DEFAULT_KNOWLEDGE_ROOT = SCRIPT_DIR / "kb_src"
+LEGACY_KNOWLEDGE_ROOT = Path(r"D:\pyproject\knowledge_base")
 DEFAULT_ENV_FILE = SCRIPT_DIR / "rag_windows.env"
 
 DEFAULTS = {
@@ -152,7 +155,7 @@ def _python_has_rag_deps(python: Path) -> bool:
 
 
 def _select_interpreter(args: argparse.Namespace, knowledge_root: Path) -> None:
-    """优先使用本项目 .venv；缺依赖时再切到 knowledge_base/.venv。"""
+    """优先使用本项目 .venv；缺依赖时回退本地 RAG venv 与旧 knowledge_base venv。"""
     candidates: list[Path] = []
     if args.python:
         explicit = Path(args.python).expanduser()
@@ -167,7 +170,9 @@ def _select_interpreter(args: argparse.Namespace, knowledge_root: Path) -> None:
             [
                 Path(sys.executable),
                 PROJECT_ROOT / ".venv" / suffix,
+                SCRIPT_DIR / ".venv" / suffix,
                 knowledge_root / ".venv" / suffix,
+                LEGACY_KNOWLEDGE_ROOT / ".venv" / suffix,
             ]
         )
 
@@ -199,7 +204,10 @@ def _select_interpreter(args: argparse.Namespace, knowledge_root: Path) -> None:
     project_python = PROJECT_ROOT / ".venv" / (
         "Scripts/python.exe" if os.name == "nt" else "bin/python"
     )
-    rag_python = knowledge_root / ".venv" / (
+    rag_python = SCRIPT_DIR / ".venv" / (
+        "Scripts/python.exe" if os.name == "nt" else "bin/python"
+    )
+    legacy_python = LEGACY_KNOWLEDGE_ROOT / ".venv" / (
         "Scripts/python.exe" if os.name == "nt" else "bin/python"
     )
     raise SystemExit(
@@ -207,13 +215,13 @@ def _select_interpreter(args: argparse.Namespace, knowledge_root: Path) -> None:
         + "、".join(RAG_MODULES)
         + "）。\n"
         f"本项目 .venv：{project_python}\n"
-        f"knowledge_base/.venv：{rag_python}\n"
-        "本项目 .venv 当前缺少 FlagEmbedding/pymilvus/torch；RAG 依赖在 "
-        "knowledge_base/.venv。\n"
-        "如果坚持使用本项目 .venv，请把 RAG 依赖安装到该环境"
-        "（参考 D:\\pyproject\\knowledge_base\\pyproject.toml，"
-        "或在 knowledge_base 下执行 uv sync）。\n"
-        "或运行时显式指定：--python <python.exe>"
+        f"本地 RAG venv：{rag_python}\n"
+        f"旧 knowledge_base/.venv：{legacy_python}\n"
+        "推荐把 RAG 依赖装进本项目 .venv：\n"
+        f"  \"{project_python}\" -m pip install -r deploy/knowledge_base/requirements.txt\n"
+        "torch 需按 GPU 版本单独安装（CPU/GPU 索引源不同）。\n"
+        "或在 deploy/knowledge_base 下创建独立 .venv 后安装同一份 requirements。\n"
+        "也可运行时显式指定：--python <python.exe>"
     )
 
 
@@ -224,7 +232,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--knowledge-root",
         default=os.environ.get("KNOWLEDGE_BASE_ROOT", str(DEFAULT_KNOWLEDGE_ROOT)),
-        help="knowledge_base 仓库路径",
+        help="检索源码根目录（包含 com/shizhuang/kb），默认本目录下的 kb_src",
     )
     parser.add_argument("--host", default="0.0.0.0", help="监听地址，默认 0.0.0.0")
     parser.add_argument("--port", type=int, default=8009, help="监听端口，默认 8009")
@@ -240,7 +248,15 @@ def main() -> int:
     args = _build_parser().parse_args()
     knowledge_root = Path(args.knowledge_root).expanduser()
     if not (knowledge_root / "com" / "shizhuang" / "kb").is_dir():
-        raise SystemExit(f"knowledge_root 不存在或不是 knowledge_base：{knowledge_root}")
+        legacy = LEGACY_KNOWLEDGE_ROOT.expanduser()
+        if (legacy / "com" / "shizhuang" / "kb").is_dir():
+            print(f"[RAG启动器] 仓库内 kb_src 缺失，回退外部 knowledge_base：{legacy}")
+            knowledge_root = legacy
+        else:
+            raise SystemExit(
+                f"knowledge_root 不存在或不是 knowledge_base：{knowledge_root}\n"
+                f"预期目录：{DEFAULT_KNOWLEDGE_ROOT}\\com\\shizhuang\\kb"
+            )
     if not (SCRIPT_DIR / "feature_rag_main.py").is_file():
         raise SystemExit(f"缺少 feature_rag_main.py：{SCRIPT_DIR}")
 

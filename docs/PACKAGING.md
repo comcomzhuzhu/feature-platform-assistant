@@ -96,10 +96,25 @@ dist/feature-assistant-deploy-20261209.zip.sha256
 排除：
 
 - 真实环境文件（`.env`、`.env.*`，只保留 `*.env.example`）；
+- `deploy/.env.production`（生产 env 备份，含密钥，永不入包）；
 - `__pycache__`、`.pytest_cache`、`.mypy_cache`、`.ruff_cache`、`logs/`、`*.pyc`、`*.log`、`*.tmp`；
 - `dist/` 本身；
 - `deploy/ticket_bot/`（Windows 飞书工单机器人，单独在 Windows 启动，不打进 Linux 包）；
 - `deploy/patch_ticket_bot.py`（Windows 机器人一次性改造脚本，不进包）。
+
+> 新增配置键时，必须同时写入 `.env.production.example`，才会随包分发给新部署；
+> 只改真实 `.env.production` 或 `deploy/.env.production` 不会进入 zip，也不会覆盖已有部署的 env。
+
+### 6.1 新增配置键的发布流程
+
+1. 代码新增配置项时，在 `settings.py` 提供默认值（必须显式配置的除外）；
+2. 同一次变更写入 `.env.production.example`——这是唯一随包分发的模板；
+3. 部署时 `deploy.sh` 会自动列出「模板有、线上没有」的键（只列键名，不打印值）；
+4. 线上需要覆盖默认值时：`bash deploy/env_sync.sh --append-missing`，脚本先备份 env，
+   再把缺失键以注释形式追加，填好后执行 `bash deploy.sh`；
+5. 发布门禁可用 `STRICT_ENV_CHECK=true bash deploy.sh`，存在缺失键即失败。
+
+真实 `.env.production`、`deploy/.env.production` 永不入包，也不会覆盖已有部署的配置。
 
 ## 7. 打包后自检
 
@@ -269,6 +284,7 @@ cd d:\pyproject\dewu-feature-platform-assistant
 
 | 日期 | 变更 |
 | --- | --- |
+| 2026-12-11 | 新增 `deploy/env_sync.sh` 与 `deploy.sh` 缺失键提示：模板新增键会在部署时列出，可一键追加注释行；`STRICT_ENV_CHECK=true` 作为发布门禁；真实 `.env.production` 仍不入包 |
 | 2026-12-09 | `knowledge_base` 检索子集 vendored 到 `deploy/knowledge_base/kb_src`；打包与 Windows 启动器默认改用仓库内路径，`--kb-root` 变为可选兜底；ruff 排除 vendored 目录 |
 | 2026-12-08 | 补齐外部访问边界：nginx 8080 只反代 bind / eval / diagnostics / healthz；新增部署失败排查表、dist 保留策略、deploy 脚本 ruff 检查 |
 | 2026-12-08 | 补充端口绑定漂移排查：服务器手工把 app 端口改成非回环地址会导致 `deploy.sh` 读不到 `/healthz` 版本；明确部署后 `ps` 自检与 nginx 8080 边界 |

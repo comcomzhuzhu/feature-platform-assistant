@@ -88,6 +88,7 @@ RAG_DEPLOY_FILES = (
 DEPLOY_FILES = (
     "build_package.py",
     "build_deploy_zip.py",
+    "env_sync.sh",
     "prometheus/prometheus.yml",
 )
 EXCLUDE_PARTS = {

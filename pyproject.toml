@@ -34,6 +34,8 @@ tmp_path_retention_policy = "none"
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+# vendored knowledge_base 检索源码按上游原样保留，不参与本项目风格检查。
+extend-exclude = ["deploy/knowledge_base/kb_src"]
 
 [tool.ruff.lint]
 select = ["E", "F"]

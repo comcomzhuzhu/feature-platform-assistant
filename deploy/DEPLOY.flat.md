@@ -54,11 +54,13 @@ RAG_RETRIEVAL_TOKEN=<与 Windows RAG 一致>
 
 ## 3. Windows 侧启动 RAG（GPU）
 
-在装有 CUDA torch、BGE-M3 模型和 knowledge_base 代码的 Windows 机器上执行。
-使用 knowledge_base 现有 venv，跑最小入口，不加载 Mongo/Neo4j/LangGraph。
+在装有 CUDA torch 与 BGE-M3 模型的 Windows 机器上执行。检索代码已 vendored 到
+`deploy/knowledge_base/kb_src`，**不再需要外部 knowledge_base 仓库**；启动器优先
+使用本项目 `.venv`，缺依赖时依次回退 `deploy/knowledge_base/.venv` 和旧
+`knowledge_base/.venv`。
 
-**配置覆盖注意**：`knowledge_base/com/shizhuang/kb/config/config.py` 会用
-`override=True` 加载 `D:\pyproject\knowledge_base\.env`。本入口在其后再次应用
+**配置覆盖注意**：vendored 的 `kb_src/com/shizhuang/kb/config/config.py` 会用
+`override=True` 加载 `kb_src/.env`；该文件不应存在。本入口在其后再次应用
 部署 env 中的共享项，因此可以直接以 `deploy/.env.product.txt` 为准：
 
 - 自动探测：当前目录、上一级（`deploy/`）、上两级（项目根）下的
@@ -68,20 +70,23 @@ RAG_RETRIEVAL_TOKEN=<与 Windows RAG 一致>
   `FEATURE_QUALIFIER_PREFIXES`、`LOG_LEVEL`；
 - Windows 专用：`RAG_MILVUS_URL`、`RAG_BGE_M3_PATH`、`RAG_BGE_DEVICE`、
   `RAG_BGE_FP16`，避免误用 Linux builtin 的 `MILVUS_URL=host.docker.internal`
-  和 `BGE_DEVICE=cpu`；这些专用键为空时沿用 knowledge_base `.env`；
+  和 `BGE_DEVICE=cpu`；这些专用键为空时沿用进程环境 / 部署 env；
 - 启动日志 `[RAG启动]` 会打印实际生效的配置来源、集合、Milvus、BGE 路径、
   device 和 token 是否配置，不打印 token 内容。
 
-启动命令：
+启动命令（脚本自动设置 `PYTHONPATH` 与 RAG 环境变量，不需要手工拼 uvicorn）：
 
 ```powershell
-cd D:\pyproject\dewu-feature-platform-assistant\deploy\knowledge_base
-$env:PYTHONPATH = "D:\pyproject\knowledge_base"
-$env:RAG_ENV_FILE = "D:\pyproject\dewu-feature-platform-assistant\deploy\.env.product.txt"
-$env:LOG_LEVEL = "INFO"
-D:\pyproject\knowledge_base\.venv\Scripts\python.exe -m uvicorn `
-  feature_rag_main:app --host 0.0.0.0 --port 8009
+cd <项目目录>\deploy\knowledge_base
+python start_rag_windows.py
 ```
+
+常用参数：
+
+- `--token <64位hex>`：临时指定 `RAG_RETRIEVAL_TOKEN`；
+- `--env-file <路径>`：共享部署 env，默认 `deploy/knowledge_base/rag_windows.env`；
+- `--knowledge-root <路径>`：检索源码根目录，默认本目录 `kb_src`；
+- `--python <python.exe>`：显式指定包含 RAG 依赖的解释器。
 
 停止旧进程后再启动，确保加载新代码；不要同时保留两个监听 8009 的进程。
 放通 Windows 防火墙 8009（管理员 PowerShell）：
@@ -124,7 +129,25 @@ bash deploy.sh
 ```
 
 `unzip -o` 只覆盖包内源码与脚本，不会覆盖已有 `.env.production`（该文件不在 zip 内）。
-若新代码引入了配置项，先对照 `.env.production.example` 补齐，再执行部署。
+若新代码引入了配置项，按下面流程处理（不会覆盖现网已有值）：
+
+```bash
+# 1) 部署时自动提示缺失键（只列键名，不打印值）
+bash deploy.sh
+
+# 2) 需要覆盖默认值时：备份并把缺失键以注释追加到 env 末尾
+bash deploy/env_sync.sh --append-missing
+
+# 3) 编辑 .env.production，取消注释并填值，然后重新部署
+bash deploy.sh
+
+# 可选：发布门禁，存在缺失键时直接失败
+STRICT_ENV_CHECK=true bash deploy.sh
+```
+
+- `.env.production.example` 是唯一随包分发的模板；代码新增配置项必须同时写入它。
+- 真实 `.env.production` 不在 zip 内，`unzip -o` 不会覆盖；`env_sync.sh` 只追加缺失键，不动已有值。
+- 只新增了带默认值的可选配置项时，可以跳过第 2 步，直接部署（使用代码默认值）。
 
 只改配置、不重新构建镜像时：
 
@@ -288,7 +311,7 @@ BGE_FP16=False
 | `BGE_MODEL_HOST_PATH` | 仅 builtin 使用；宿主机模型目录 |
 | `BGE_DEVICE` / `BGE_FP16` | builtin 默认 CPU / False |
 | `RAG_ENV_FILE` | 仅 Windows 启动前设置，显式指定共享部署 env；文件不存在会启动失败 |
-| `RAG_MILVUS_URL` / `RAG_BGE_*` | 仅 Windows external RAG 使用；为空时沿用 knowledge_base `.env` |
+| `RAG_MILVUS_URL` / `RAG_BGE_*` | 仅 Windows external RAG 使用；为空时沿用进程环境 / 部署 env |
 | `PG_DATA_DIR` | PostgreSQL 数据目录，默认 `/opt/feature-assistant/pgdata` |
 | `KB_LOG_DIR` | 仅 builtin 使用的 RAG 日志目录 |
 
