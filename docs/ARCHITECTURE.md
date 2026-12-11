@@ -23,7 +23,7 @@
                 ▼
 ┌──────────────────────────────────────────────┐
 │ AI-Service：ai_service                        │
-│ 意图、Workflow、Phase Driver、目录/RAG 工具    │
+│ LLM 理解、确定性策略、目录/RAG 工具        │
 │ 结构化模型、claims、renderer、事件上报          │
 │ 不连接业务数据库                               │
 └───────┬───────────────────┬───────────────────┘
@@ -81,19 +81,16 @@ RunWorker.run_once（同 app 进程，单实例）
   ▼
 AI-Service execute
   ├─ 内部 Bearer 鉴权 + 进程内 attempt 防重 + Session 租约/归属预检
-  ├─ RuleBasedIntentClassifier.classify(本轮 question)
-  ├─ validate_compatibility + 静态 WorkflowRegistry
-  ├─ 必要时 query_feature（目录）；存在性问法在目录后短路
-  ├─ search_knowledge（RAG /retrieve）；唯一候选可带 key/resource 二次检索
-  ├─ 聚合特征候选、状态/资源过滤、歧义澄清
-  ├─ OpenAI 兼容模型生成 AnswerDraft（普通事实回答）
-  ├─ verify_outcome：证据、版本、可见性、trust、存在性语义、claim 兼容
-  ├─ 有限修复（最多 1 次）或 CLARIFY / DEGRADED / DECLINE
-  └─ render_outcome：服务端模板 + 已验证 claims 生成最终文本
+  ├─ LLM 结构化理解（一次调用；resolved_query 只用于检索 query）
+  ├─ 确定性策略：scope、风险、aspects、模板与步骤白名单 → ExecutionPlan
+  ├─ 按计划执行只读工具：catalog（可选前缀）/ rag；EXISTENCE 只跑 catalog 并短路
+  ├─ CONSULTATION 且执行 OK 有证据时生成结构化 claims（repair ≤1）
+  ├─ verify_outcome：证据子集/版本/可见性/trust/存在断言门禁
+  ├─ 校验失败/生成失败 → DEGRADED；否则确定性 renderer 生成最终文本（[S#] 由 renderer 生成）
   │
-  ├─ 执行中 PHASE/TOOL/RAG/MODEL/VALIDATION 事件经 NDJSON 上报
+  ├─ 执行中 UNDERSTANDING/PLAN/TOOL/MODEL/VERIFICATION/RENDER 事件经 NDJSON 上报
   │     → /internal/v1/agent/events → run_events；durable ack 后才继续
-  └─ 返回 AgentExecutionResult（outcome 或 failure 恰好一个）
+  └─ 返回 AgentExecuteResponse（outcome 或 failure 恰好一个）
   │
   ▼
 RunService.finish_attempt（短事务、Run 行锁、校验 lease/attempt）
@@ -107,11 +104,11 @@ RunService.finish_attempt（短事务、Run 行锁、校验 lease/attempt）
 ### 2.2 与上述简图的差异
 
 1. **评测不是直接复用任意 `chat_id`**：先 `POST /internal/v1/eval/sessions`，或由 `messages` 内部幂等确保 `eval:<eval_session_id>` 会话存在；它复用 `feishu_group` 的收集、串行和历史语义，但绕过工单绑定。评测环境不配置飞书凭据以抑制真实出站。
-2. **不是每轮都调用目录**：`query_feature` 受 `AGENT_QUERY_FEATURE_ENABLED` 和明确名称/存在性意图约束。目录未启用时直接进入 RAG 分支。
-3. **不是每轮都调用模型**：问候、部分澄清、存在性固定模板、目录未找到提醒和直接 decline 可绕过回答模型。
+2. **不是每轮都调用目录**：`catalog` 仅在策略层判定可用（`catalog_available` + `feature_ref` + scope 允许）时作为可选前缀；目录未配置时只走 RAG。
+3. **不是每轮都调用模型**：EXISTENCE 短路、SOP、CLARIFY/DECLINE/HANDOFF/SMALLTALK、执行未就绪或无证据时生成层 `skipped`，模型零调用。
 4. **事件不是最终业务结算**：事件只用于轨迹和诊断；最终答案、claim、状态仍由 `finish_attempt` 一次性结算。
 5. **AI-Service 不直接投递飞书**：它只返回 outcome 和上报事件；投递属于 Session。
-6. **历史不是检索改写**：`history` 进入 AgentRequest 并主要供回答模型使用；规则分类器和首轮 RAG query 仍只看本轮问题与提取出的 `feature_ref`。跨轮继承在 [EVAL_SYSTEM.md](EVAL_SYSTEM.md) 中仍是待实现项。
+6. **历史不是检索改写**：`history` 只用于理解层指代消解；`resolved_query` 只影响检索 query，不覆盖原始 `question` 与输入快照。
 
 ## 3. 入口与接口
 
@@ -190,16 +187,19 @@ AI-Service 对外仅有内部执行、健康与指标等少量入口，详见 [A
 | `contracts/` | Request / Understanding / ExecutionPlan / Evidence / Claim / Outcome / Event / Response 唯一真源 | 不含业务逻辑；Session 只重导出 |
 | `understanding/` | LLM 结构化理解、schema 与禁止项校验、重试与降级 | 网络/超时/5xx 重试 1 次；JSON/schema/禁止项不重试 |
 | `policy/` | Understanding → ExecutionPlan；scope、风险、aspects、澄清/拒绝/handoff、模板白名单 | 纯确定性；模型不参与步骤与工具选择 |
-| `tools/` | 只读 `catalog` / `rag`；coverage 三态；SOP 受控查询 | 模型不能给任意 URL/SQL；401/403 不等同空结果；RAG 空结果不推出不存在 |
+| `policy/precondition.py` | 渠道 / 人群 / 时段前置门控规则与原因码 | 默认空规则不拦截；app 尚未传入规则函数 |
+| `policy/sop.py` | 理解层 SOP 场景 ↔ 手册 `scenario` 的显式映射 | 不做相似度匹配；未映射返回 `None` |
+| `tools/` | 只读 `catalog` / `rag`；coverage 三态 | 模型不能给任意 URL/SQL；401/403 不等同空结果；RAG 空结果不推出不存在 |
 | `execution/engine.py` | 按 plan 顺序执行、deadline、EXISTENCE 短路、证据聚合 | 不改变计划；空范围 fail-closed |
-| `execution/generation.py` | 回答模型 → AnswerDraft；repair ≤1 | 只产 claims；不写用户文案、不选证据 |
+| `execution/sop_source.py` | SOP 本地手册供给（按 scenario 精确读取） | 不发起外部 RAG；未命中 `EMPTY` → `DEGRADED(SOP_NOT_FOUND)` |
+| `execution/generation.py` | 回答模型 → AnswerDraft；repair ≤1 | 只产 claims；不写用户文案、不选证据；拒绝引用标记与 Markdown |
 | `verification/` | claims × evidence 判定、存在断言文本门禁 | 不触发第二次生成；失败直接 DEGRADED |
-| `render/` | 确定性模板、引用上限、错误码文案 | 不引入新事实 |
-| `runtime/agent_runtime.py` | 三态薄状态机、预算、租约检查点、六段事件 | 事件失败即终止；不是第二套状态机 |
+| `render/` | 确定性模板、引用上限、错误码文案 | 不引入新事实；`[S#]` 只由 renderer 生成 |
+| `runtime/agent_runtime.py` | 三态薄状态机、租约检查点、六段事件 | 事件失败即终止；不是第二套状态机 |
 | `observability/` | NDJSON durable ack、有界指标 + histogram、trace | 不把 question/run_id 等作为指标标签 |
 | `http_clients.py` | lifespan 级共享 httpx 连接池（模型/RAG/目录/内部） | 只复用连接，不改变各请求超时、鉴权与重试 |
 | `gateway_probe.py` | 模型网关能力探针；默认离线自检 | `--live` 才发真实请求；报告不含密钥/正文 |
-| `cancellation.py` | 租约查询与取消判断 | 无法确认租约时按不可继续处理 |
+| `cancellation.py` | 租约快照查询（`HttpLeaseChecker`） | 不可确认/失效按停止执行处理 |
 | `attempt_registry.py` | 单进程同 run 并发防护 | 不是跨重启/跨实例的权威 |
 | `utils.py` | naive UTC / ID 生成等基础设施 | 无业务逻辑 |
 
@@ -250,7 +250,7 @@ AI-Service 对外仅有内部执行、健康与指标等少量入口，详见 [A
 ## 8. 可观测、诊断与评测入口
 
 - **实时排障**：以 `trace_id / run_id / turn_id` 串联 app、worker、AI-Service、RAG 和目录日志。
-- **run 事件**：PHASE、TOOL、RAG_RETRIEVAL、MODEL_CALL、VALIDATION、CLAIM、EXECUTION 等。
+- **run 事件**：`UNDERSTANDING_FINISHED`、`PLAN_CREATED`、`TOOL_STARTED/TOOL_FINISHED`、`MODEL_CALL_FINISHED`、`VERIFICATION_FINISHED`、`RENDER_FINISHED`、`RUN_SETTLED`。
 - **内部诊断**：`/internal/v1/agent/diagnostics?run_id=...` 查看完整内部错误、过滤计数、候选与 coverage。
 - **公开 Web 投影**：只暴露稳定错误码和允许的澄清字段，不暴露原始异常、内部 ID、token 或完整 diagnostics。
 - **指标**：Session 为 `/api/v1/metrics`，AI-Service 为 `/metrics`；Prometheus 可选部署。

@@ -831,7 +831,7 @@ CSAT 时机、两段式超时与转人工桥接的源码级依据见
 
 当前事件类型全集（`ai_service/contracts/event.py` `EventType`）：
 `UNDERSTANDING_FINISHED`、`PLAN_CREATED`、`TOOL_STARTED`、`TOOL_FINISHED`、
-`RETRIEVAL_FINISHED`、`MODEL_CALL_FINISHED`、`VERIFICATION_FINISHED`、`RENDER_FINISHED`、
+`MODEL_CALL_FINISHED`、`VERIFICATION_FINISHED`、`RENDER_FINISHED`、
 `RUN_SETTLED`。
 
 1. 新增事件类型必须同时改：`EventType`、Session 侧 payload 校验、契约测试、本节。
@@ -920,7 +920,7 @@ reset() -> None
 
 1. 计数器 `<name>` → `<name>_total`（`# TYPE ... counter`）；
    数值样本 `<name>` → `<name>_count` + `<name>_sum`；summary 指标 `# TYPE ... summary`，
-   `agent_stage_seconds` / `agent_model_call_seconds` / `agent_tool_seconds`
+   `agent_stage_seconds`
    额外导出 `<name>_bucket{le="..."}`（含 `le="+Inf"`），`# TYPE ... histogram`。
 2. **不导出** min/max 与派生比率：比率必须由原始计数器在时序库侧重算，避免两处口径。
 3. 标签值转义 `\` / `"` / 换行；无维度时不输出空花括号；无样本时返回空串。
@@ -932,13 +932,13 @@ AI-Service 侧指标（`ai_service/observability/metrics.py`，不依赖 Session
 | 指标 | 类型 | 维度 |
 | --- | --- | --- |
 | `agent_stage_seconds` | histogram | `stage` + `result` |
-| `agent_model_call_seconds` | histogram | `model` + `prompt_version` + `result` |
-| `agent_tool_seconds` | histogram | `tool` + `status` |
 | `agent_tool_calls` | counter | `tool` + `status` |
 | `agent_generation` | counter | `result`（`ok` / `skipped` / `error`） |
 | `agent_verification` | counter | `result` + `error_code`（含 `CLAIM_VERIFICATION_FAILED`） |
 | `agent_outcome` | counter | `outcome_type` |
 | `agent_stage_errors` | counter | `error_code` + `template`（含 `SOP_NOT_FOUND`） |
+| `agent_schema_failures` | counter | `stage` + `error_code`（理解/生成 schema 失败） |
+| `agent_sop_inconsistent` | counter | 无维度（SOP 结构化字段与 snippet 不一致，仅告警） |
 | `agent_dropped_claims` / `agent_truncated_citations` | counter | 无维度 |
 | `agent_render_citations` | 数值样本 | 无维度 |
 
@@ -1018,7 +1018,7 @@ pass^k 口径：固定评测集重复 k=3 次，要求 3 次均满足判定；�
 | 追问率 | 相对基线 | A0a `follow_up.rate`（30 分钟窗口，`turns`/`messages`） | 可查 |
 | 澄清率 | 相对基线 | `runs.outcome_type='CLARIFY' / 非 NULL outcome` | 可查 |
 | 理解/生成 P95 | 相对基线突增 | `agent_stage_seconds{stage="understanding"}` / `agent_stage_seconds{stage="generation"}` histogram bucket；不得把桶上界当精确 P95 | **可查**（需部署后抓取） |
-| 成本 | ≤2x 基线 | `agent_model_call_seconds_count` 与模型侧 token 统计；按 run 用同窗口 token 总量 ÷ Session 结算 run 数 | **可部分查**（token 维度需模型供应商侧；进程内指标不含 token） |
+| 成本 | ≤2x 基线 | `agent_stage_seconds_count{stage="generation"}` 与模型侧 token 统计；按 run 用同窗口 token 总量 ÷ Session 结算 run 数 | **可部分查**（token 维度需模型供应商侧；进程内指标不含 token） |
 
 #### 13.7.3 error_code 口径
 

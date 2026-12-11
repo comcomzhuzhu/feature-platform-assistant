@@ -12,7 +12,7 @@
 | 项目定位、快速启动、接口与数据模型速览 | [`README.md`](../README.md) |
 | 总体架构、渠道协议、状态机、数据表、安全与评测 | [`DESIGN.md`](DESIGN.md) |
 | **一条消息的完整链路、Session/渠道/Worker 模块职责、失败恢复** | [`ARCHITECTURE.md`](ARCHITECTURE.md) |
-| **AI-Service 模块、接口、Phase、工具、模型、claims、配置** | [`AI_SERVICE.md`](AI_SERVICE.md) |
+| **AI-Service 模块、接口、运行时、工具、模型、claims、配置** | [`AI_SERVICE.md`](AI_SERVICE.md) |
 | 已定结论、当前待办、已知坑、关键文件 | [`HANDOFF.md`](HANDOFF.md) |
 | 全部现行/历史文档 | [`CODE_GUIDE.md`](CODE_GUIDE.md) |
 | Linux + Windows RAG 部署、验收和日志命令 | [`deploy/DEPLOY.flat.md`](../deploy/DEPLOY.flat.md) |
@@ -62,7 +62,8 @@
 | LLM 结构化理解（唯一意图来源） | 已实现；重试 1 次、失败降级 | `understanding/` |
 | 确定性策略 `Understanding → ExecutionPlan` | 已实现；scope fail-closed、模板与步骤白名单 | `policy/` |
 | 只读工具与执行层 | 已实现；catalog/rag coverage 三态、EXISTENCE 短路 | `tools/`、`execution/engine.py` |
-| 回答生成（结构化 claims） | 已实现；仅 CONSULTATION 调用，repair ≤1 | `execution/generation.py` |
+| 回答生成（结构化 claims） | 已实现；仅 CONSULTATION 调用，repair ≤1，本地拒绝引用标记/Markdown | `execution/generation.py` |
+| SOP 本地手册供给 | 已实现；SOP 计划短路到本地手册，不调用 RagTool；真实 KB 未接入 | `execution/sop_source.py`、`policy/sop.py`、`render/renderer.py` |
 | Claim×Evidence 校验与确定性渲染 | 已实现；Session 不再二次校验/渲染 | `verification/`、`render/` |
 | 特征候选选择闭环 | Session 负责 HMAC token；AI-Service 消费已验签 `feature_selection` | `services/feature_selection.py`、`conversation_service.py`、`channels/feishu/events.py` |
 | NDJSON 事件、durable ack | 已实现；失败即终止执行 | `observability/events.py`、`routers/internal_agent.py` |
@@ -73,7 +74,7 @@
 | 有界指标 + histogram、Prometheus `/metrics` | 已实现；内部 token 鉴权；真实抓取未验证 | `observability/metrics.py`、`feature_assistant/common/metrics.py` |
 | CI 与 L1/L2/L3 评测工作流 | 保留；L3 回放已切新链路（6/6 通过） | `.github/workflows/*.yml`、`datasets/scripts/check_agent_replay.py`、`tests/test_understanding_eval.py` |
 | 失败轨迹脱敏 JSONL 导出 | 已实现只读 CLI；人工标注未规模化 | `feature_assistant/cli/export_eval_candidates.py` |
-| SOP 固定模板与未找到提醒 | 模板与 `rag + [SOP]` 受控查询已实现；真实 KB 内容未接入 | `tools/rag.py`、`render/templates.py` |
+| SOP 固定模板与未找到提醒 | 模板与本地手册供给已实现（不调用 RagTool）；真实 KB 内容未接入 | `execution/sop_source.py`、`policy/sop.py`、`render/templates.py` |
 | 需求草拟 workflow | 无独立需求草稿生成器；`feature_requirement` 走通用事实回答 | `policy/engine.py`、`execution/generation.py` |
 | FEATURE_GAP / FEATURE_CHANGE / 自由需求开发 | 未开放/明确禁止 | `contracts/claim.py`、`policy/engine.py` |
 | SSE 流式、delegation 用户 JWT、多 Agent | 未实施；仅见于早期提案 | 不要按历史提案当作当前能力 |
@@ -103,8 +104,8 @@
 | Windows RAG 共享部署 env、独立 Milvus/BGE 覆盖 | 已实现 | `deploy/knowledge_base/feature_rag_main.py` 的 `RAG_ENV_FILE`、`RAG_*` |
 | 平铺部署 zip、SHA256、不含真实 env | 已实现 | `deploy/build_deploy_zip.py`、`dist/` |
 | RAG→Web 问答→内部诊断验收脚本 | 已实现；用户请求使用 `VERIFY_BEARER_TOKEN`/token 文件提供的 JWT，内部诊断另用 internal token | `verify.sh` |
-| 关键链路文本日志与 trace/run 对齐 | 已实现 | app、`agent_client.py`、AI-Service Driver/retrieval、Windows RAG API |
-| `Evidence.observed_at` naive UTC 修复 | 已实现 | `contracts/agent.py`、[修复记录](../discuss/20261207-evidence-observed-at-utc.md) |
+| 关键链路文本日志与 trace/run 对齐 | 已实现 | app、`agent_client.py`、AI-Service（understanding/policy/execution/render）、Windows RAG API |
+| `Evidence.observed_at` naive UTC 修复 | 已实现 | `ai_service/contracts/evidence.py`、[修复记录](../discuss/20261207-evidence-observed-at-utc.md) |
 | Alembic 不再禁用应用 logger | 已实现 | `migrations/env.py`、[修复记录](../discuss/20261207-alembic-logging-fix.md) |
 
 ## 3. 本会话新增/整理内容
@@ -113,7 +114,7 @@
 
 1. **真实部署配置核对**：以开发机 `deploy/.env.product.txt` 为样本，但不把其中的 placeholder
    模型或 Linux builtin 地址当成线上最终值；线上以实际 `.env.production` 和启动日志为准。
-2. **关键节点日志**：补充问题入队、Session→AI HTTP、agent/intent/候选、RAG HTTP、
+2. **关键节点日志**：补充问题入队、Session→AI HTTP、理解/策略/候选、RAG HTTP、
    claim 校验、降级错误码、Windows RAG 检索起止与启动配置摘要。
 3. **部署兼容**：`deploy.sh`/`verify.sh` 支持 `.env.production`、`.env.product`、
    `.env.product.txt`；compose 使用 `APP_ENV_FILE`。
@@ -137,11 +138,12 @@
   → HttpAgentServiceClient
   → AI-Service execute
       → 租约预检
-      → intent/workflow
-      → query_feature（可选）
-      → RAG /retrieve（Windows 或 builtin）
-      → OpenAI 兼容模型（可选）
-      → claim 校验/修复
+      → LLM 理解（resolved_query 只用于检索 query）
+      → 确定性策略（scope / 风险 / 模板与步骤白名单）
+      → 按计划执行 catalog（可选）/ rag；EXISTENCE 短路
+      → 结构化 claims 生成（仅 CONSULTATION，repair ≤1）
+      → 校验（证据子集/版本/可见性/trust/存在断言门禁）
+      → 确定性 renderer（[S#] 由 renderer 生成）
   → AgentExecutionResult
   → Session finish_attempt 短事务
       → answer message + citations + answer_claims + claim_citations
@@ -177,11 +179,11 @@ curl -fsS "http://127.0.0.1:8000/internal/v1/agent/diagnostics?run_id=<run_id>" 
 | --- | --- | --- |
 | 静态检查 | `ruff check feature_assistant ai_service tests` 通过 | 不等于业务正确性 |
 | 单元/契约/定向回归 | 2026-12-08 R19 判定 `pass`：意图/claims/目录编排/Session 零落库核心四文件 `290 passed`，claims 单文件 `171 passed`；Ruff 通过 | 冷僻同义措辞与真实语料误报率归入独立评测任务，不再作为本规格阻塞项；详见 20261208 变更记录 |
-| 全量 pytest | 2026-12-08 沙箱外完整 `pytest -q`：**745 passed / 0 failed**（临时 SQLite + 真实 Alembic 迁移建表，约 64 秒） | 沙箱内仍会报 `no such table`，需沙箱外执行；Windows 打包清理、PostgreSQL 专项与真实外部服务仍单独验证 |
+| 全量 pytest | 2026-12-11 沙箱外完整 `pytest -q`：**581 passed / 0 failed**（临时 SQLite + 真实 Alembic 迁移建表） | 沙箱内仍会报 `no such table`，需沙箱外执行；Windows 打包清理、PostgreSQL 专项与真实外部服务仍单独验证 |
 | 真实 RAG/模型/PostgreSQL | 真实链路已跑通；曾修复 observed_at 结算问题 | 知识覆盖和回答质量不是“跑通”即可证明 |
 | 飞书 | 用户反馈联调评测已调通、初步体验正常 | 全部按钮、权限异常、群生命周期、复杂多轮/跨线程待覆盖 |
 | Docker/部署 | 本机无 Docker，未执行真实镜像构建；脚本/YAML/zip 已检查 | Linux 构建与运行结果以部署机为准 |
-| 评测集 | 有样例、smoke/retrieval cases 和失败轨迹导出；2026-12-08 新增意图混淆基线（64 条问法 + 7 条陈述句，`datasets/scripts/eval_intent_confusion.py`） | 意图样本以合成与历史回归为主，不代表真实线上误报率；尚无 50–100 条真实人工标注集与持续 Recall@5/正确率看板 |
+| 评测集 | 有样例、smoke/retrieval cases 和失败轨迹导出；LLM 理解评测使用 `datasets/scripts/eval_understanding.py`，存在断言门禁用 `eval_existence_gate.py`，L3 回放用 `check_agent_replay.py` | 意图样本以合成与历史回归为主，不代表真实线上误报率；尚无 50–100 条真实人工标注集与持续 Recall@5/正确率看板 |
 
 ## 6. 待办优先级（从功能地图角度）
 

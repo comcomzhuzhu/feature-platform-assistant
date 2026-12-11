@@ -182,10 +182,6 @@ class AgentRuntime:
         stop = await self._checkpoint(request, lease_checker)
         if stop is not None:
             return await self._stopped(stop, events)
-        if len(plan.steps) > self._budget.max_tool_calls:
-            return await self._degraded(
-                "TOOL_BUDGET_EXHAUSTED", events, template=plan.template
-            )
 
         if plan.steps:
             await events.emit(

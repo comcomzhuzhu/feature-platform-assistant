@@ -409,27 +409,27 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
 
 ### 1.9 Agent Runtime / 独立 AI-Service（2026-12-03）
 
-- 新增独立部署单元 `ai_service/`：`POST /v1/agent/execute`、`/healthz`、Phase Driver、规则意图、静态 Workflow、具名工具、Claim×Evidence 校验。
+- 新增独立部署单元 `ai_service/`：`POST /v1/agent/execute`、`/healthz`、Phase Driver、规则意图、静态 Workflow、具名工具、Claim×Evidence 校验（**Phase Driver / 规则意图 / 静态 Workflow 已由 R7 删除；现行实现见 [AI_SERVICE.md](AI_SERVICE.md)**）。
 - 契约唯一真源 `ai_service/contracts/`（`request/understanding/plan/evidence/claim/outcome/event/response`）；`feature_assistant/schemas/agent_runtime.py` 只重导出，`Outcome.outcome_type` 与 `runs.outcome_type` 同名。
 - 事件跨服务：AI-Service 以 NDJSON `POST /internal/v1/agent/events` 上报，Session Service 逐条落库并在 COMMIT 后返回 ack；`GET /internal/v1/agent/runs/{run_id}/lease` 提供取消/租约检查。
 - 内部接口统一 `Authorization: Bearer INTERNAL_SERVICE_TOKEN`；生产环境缺失 token 拒绝启动。
 - 新增迁移 `e1a2b3c4d5f6`：`run_events` / `answer_claims` / `claim_citations` / `handoff_outbox`，以及 `runs` / `citations` 扩展。
 - `RunService.finish_attempt` 与 `mark_dispatched`：lease fencing、outcome/failure 二选一、终态事件、HANDOFF outbox；旧 `RunService.finish` 已删除。
-- Worker 只调用 `HttpAgentServiceClient`，不再 import `AgentDriver`、不再直接写 `run_events`；超时/5xx 不重发同一 attempt，等待租约收敛；`200` 但响应不符合契约按 `AgentServiceProtocolError` 不可重试结算。
+- Worker 只调用 `HttpAgentServiceClient`，不再 import `AgentDriver`（已删除）、不再直接写 `run_events`；超时/5xx 不重发同一 attempt，等待租约收敛；`200` 但响应不符合契约按 `AgentServiceProtocolError` 不可重试结算。
 - AI-Service 不导入任何 `feature_assistant.*` 模块（配置/时间工具/检索端口自有）；事件端点拒绝已终结 attempt 的迟到事件，租约过期由 Session 写 `RUN_FAILED`/`RUN_CANCELLED` 权威终态事件。
-- execute 入口先读取租约快照，核对 `run/turn/conversation/attempt` 归属；不一致返回 `422 REQUEST_IDENTITY_MISMATCH`，`active=false`/租约不可用直接按 `LEASE_INVALID`/`LEASE_CHECK_UNAVAILABLE` 失败收敛，不进入 Driver。
+- execute 入口先读取租约快照，核对 `run/turn/conversation/attempt` 归属；不一致返回 `422 REQUEST_IDENTITY_MISMATCH`，`active=false`/租约不可用直接按 `LEASE_INVALID`/`LEASE_CHECK_UNAVAILABLE` 失败收敛，不进入 Driver（已删除）。
 - 最终文案服务端渲染：ANSWER 只拼接已验证 claims，非白名单 closing 丢弃；DEGRADED/DECLINE/HANDOFF 使用固定模板并忽略模型自由文案；`[S#]`/URL 被移除。finish 前校验 `source_type` 枚举与列宽。
 - handoff outbox 用 `PROCESSING + attempts` 做 fencing；旧执行者晚到的成功/失败不会覆盖新执行者。事件端点增加总字节上限与固定 payload 字段校验。
 - 生产启动拒绝空值/`CHANGE_ME_*` 的 `INTERNAL_SERVICE_TOKEN`、`JWT_SECRET`、`DATABASE_URL`，并强制 `JWT_ISSUE_ENABLED=false`；`list_events` 仍是内部读取，用户投影白名单待后续。
 - 证据门禁：`Evidence` 含 `source_type/visibility`；事实 claim 必须有稳定 `source_version`，`RESTRICTED` 不进入回答；Session 注入 `permission_codes`/`allowed_source_types`，`citations` 按证据元数据落库，不再用 `UNVERSIONED`/固定 `INTERNAL`。
-- 开关：`AGENT_HANDOFF_ENABLED=false`、`AGENT_SEARCH_KNOWLEDGE_ENABLED=false`；`search_knowledge` disabled 时 Driver 稳定返回 DEGRADED。
+- 开关：`AGENT_HANDOFF_ENABLED=false`、`AGENT_SEARCH_KNOWLEDGE_ENABLED=false`；`search_knowledge` disabled 时 Driver（已删除）稳定返回 DEGRADED。
 - 当时未接入真实结构化模型/RAG，也未做生产端到端验证；`EXISTENCE`、`FEATURE_GAP`、`FEATURE_CHANGE` 在 MVP 拒绝。该历史状态已被后续真实 RAG/模型与 2026-12-08 确定性 EXISTENCE 路径取代；`FEATURE_GAP/FEATURE_CHANGE` 仍拒绝。
 
 ### 1.10 特征消歧与失败评测候选（2026-12-05）
 
 - knowledge_base 增加名称 NFKC/点号/表前缀规范化、`feature_id/display_name/status/feature_key`、候选聚合和显式 key 硬过滤；旧 Milvus 集合必须换新名称重建，不能原地兼容。
 - AI-Service 只对精确名称/别名命中的真实候选消歧：多 key/resource、ACTIVE+DEPRECATED 冲突、非历史意图下的唯一 DEPRECATED 均在事实生成前 CLARIFY；冲突展开为两个状态选项，历史问法只用 DEPRECATED 证据。唯一候选二次严格过滤，选择首轮即严格过滤，status 与资源白名单均不能被绕过。
-- Session 用 `INTERNAL_SERVICE_TOKEN` 派生 HMAC 选择 token（默认 600 秒），绑定会话/原 turn/用户/候选摘要；无新迁移。选择恢复原问题，以受控 JSON 存 Message.raw_payload，并经 ClaimedRun/AgentRequest 传给 Driver。
+- Session 用 `INTERNAL_SERVICE_TOKEN` 派生 HMAC 选择 token（默认 600 秒），绑定会话/原 turn/用户/候选摘要；无新迁移。选择恢复原问题，以受控 JSON 存 Message.raw_payload，并经 ClaimedRun/AgentRequest 传给 Driver（已删除）。
 - Web 通过 turn 详情获取候选和 token，再提交 `feature_selection`；飞书使用最多 5 个按钮的候选卡。重复选择按 token 摘要幂等，非原提问人/伪造/过期/跨会话被拒绝；Web 只使用认证 user_id，不信任请求体 sender_ref。基础飞书问答与 PostgreSQL 链路后续已跑通，但候选按钮全场景与复杂歧义样本仍需专项验收。
 - 新增只读 `feature_assistant.cli.export_eval_candidates`：导出 DEGRADED/CLARIFY/HANDOFF/DOWN 等轨迹，脱敏、规则预分类、JSONL PENDING；不是自动标准答案或完整评测平台。
 - 2026-12-05 Qoder 评审整改（详见 `discuss/20261205-qoder-review-remediation.md`）：状态冲突固定顺序展开、导出候选与检索摘要字段对齐、诊断接口掩码选择 token、AI-Service 补 `clean_text` 空值语义、`candidate_count` 纳入事件校验、token 移除 `CONFLICT`、发起人优先排序不再把 NULL 当发起人、`sender_union_id` 长度校验、`tickets.requester_union_id` 索引迁移 `a1c2d3e4f5b6`。
@@ -518,7 +518,7 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
 - 金标资产已生成：`datasets/gold/feature_inventory.csv|.md`（37 行特征总表，23 行可评测）、
   `gold_qa.candidates.csv|.jsonl`（80 条候选）、`feature_aliases.json`（别名初版）、
   `LABELING.md`（标注说明）；复核后用 `merge_gold_candidates.py` 合并为 `gold_qa.jsonl`。
-- 中文/口语名称已可进入权威目录（2026-12-08）：`intent.py` 提取有界中文名称，
+- 中文/口语名称已可进入权威目录（2026-12-08）：`intent.py`（已删除）提取有界中文名称，
   单条命中走固定「存在」、空结果走否定、多条返回 `CLARIFY` 并列出全部变体候选；
   代词/泛称/多名称仍澄清。中文否定的 `catalog-coverage` 证据使用 ASCII 摘要作为 `source_id`。
 - 一键评测 `datasets/scripts/run_eval_suite.py` 已实现：接口驱动提交/轮询/诊断，
@@ -656,7 +656,7 @@ Ticket: OPEN -> IN_PROGRESS -> WAITING_USER -> RESOLVED -> CLOSED
       租约 EXPIRED、web 作废、引用校验/落库、工单状态机、归属、飞书发起人免@/多人标注/
       结束与 /收集/投递、会话生命周期、迁移一致性、CORS；Agent Runtime 契约/双端 schema、导入边界、
       NDJSON 边界、跨服务 execute/事件/租约、finish 分支、outbox、证据安全门禁与迁移往返。
-    - 2026-12-05 新增特征规范化之外的 Driver 消歧、HMAC token、Web/飞书选择和评测导出定向测试；
+    - 2026-12-05 新增特征规范化之外的 Driver（已删除）消歧、HMAC token、Web/飞书选择和评测导出定向测试；
       因沙箱限制，新增 DB 流程测试用内存 SQLite 而非 Alembic，完整数量不能与旧 281 直接相加宣称全量通过。
     - 2026-12-05 沙箱外完整 `pytest`：420 passed / 0 failed（含 Qoder 整改新增回归）。
     - 2026-12-07 沙箱外完整 `pytest`：451 passed（`observed_at` 修复记录）。

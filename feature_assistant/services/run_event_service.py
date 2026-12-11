@@ -37,7 +37,6 @@ _PAYLOAD_RULES: dict[str, dict[str, str]] = {
     "PLAN_CREATED": {"template": "str"},
     "TOOL_STARTED": {"steps": "nonnegative_int", "template": "str"},
     "TOOL_FINISHED": {"status": "str", "coverage": "str"},
-    "RETRIEVAL_FINISHED": {"status": "str"},
     "MODEL_CALL_FINISHED": {"status": "str"},
     "VERIFICATION_FINISHED": {"outcome_type": "str"},
     "RENDER_FINISHED": {"outcome_type": "str"},

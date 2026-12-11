@@ -55,7 +55,7 @@
 | 网页聊天窗口、SSO/JWT | JWT 已支持；完整 Web UI/SSO 对接未开始 |
 | 告警/Grafana、完整评测平台、审计 | 未建设；已有 Prometheus 导出、L1/L2/L3 评测、CI 工作流与诊断/候选导出 |
 
-质量门禁：`ruff` 全绿；2026-12-11 沙箱外全量 `pytest` **524 passed**。
+质量门禁：`ruff` 全绿；2026-12-11 沙箱外全量 `pytest` **581 passed**。
 CI 工作流已实跑通过：2026-12-08 Ruff/Pytest/L2 × Python 3.12/3.13 六个矩阵组合全绿，
 L1 检索评测在自托管 Milvus runner 上 success；L3 Agent 回放每日定时运行。
 真实环境已完成基础飞书问答联调；“有没有用户分享特征 / 分享视频的”降级案例仍待按
@@ -264,6 +264,11 @@ dewu-feature-platform-assistant/
 │   ├── AI_SERVICE.md              # AI-Service 当前态设计与契约
 │   ├── FEATURES.md                # 功能地图与代码入口
 │   ├── HANDOFF.md                 # 交接：结论、待办、替换点、已知坑
+│   ├── agent-runtime-selection.md # AI-Service 架构唯一设计文档
+│   ├── PACKAGING.md               # 打包与部署包自检
+│   ├── EVAL_SYSTEM.md             # 接口驱动评测（设计待开发）
+│   ├── OBSERVABILITY_FRONTEND.md  # 可观测前端（设计待开发）
+│   ├── MODEL_HARDENING.md         # 模型加固（设计待开发）
 │   └── CODE_GUIDE.md              # 文档索引
 ├── discuss/                       # 历史变更与调研（append-only）
 │   ├── 2026112x-*.md              # 变更记录
@@ -271,6 +276,7 @@ dewu-feature-platform-assistant/
 ├── ai_service/                    # 独立 AI-Service（单 attempt 执行与事件上报）
 │   ├── main.py                    # uvicorn 入口（8100）
 │   ├── app.py                     # /v1/agent/execute、/healthz、/metrics
+│   ├── settings.py                # 模型/RAG/目录、超时/token、工具上限与租约配置
 │   ├── contracts/                 # 唯一契约真源：Request / Understanding / Plan / Evidence / Claim / Outcome / Event / Response
 │   ├── understanding/             # LLM 结构化理解（prompt、schema/禁止项校验、重试、降级）
 │   ├── policy/                    # 确定性策略：scope、precondition、SOP 映射、计划模板
@@ -513,8 +519,8 @@ python -m pytest
 | --- | --- |
 | 渠道/人群前置门控 | 装配已支持 `StaticSignalProvider.precondition_gate`，但 `ai_service/app.py` **未传规则函数**，默认不拦截；渠道白名单 / 停用人群 / 服务时段规则表待运营提供 |
 | JSON mode / structured outputs | **未启用**；仅做离线可达性验证（拒答/降级路径可达），未接真实模型网关 |
-| 结构化 SOP 证据字段 | 契约已加，但 `LocalSopSource` 仍只写 `snippet`，渲染仍消费固定标签；字段尚未被生产 |
+| 结构化 SOP 证据字段 | 契约已加并由 `LocalSopSource` 生产（S6）；renderer 结构化优先、`Evidence.title` 优先、缺失回退 snippet；当前数据仍是本地占位手册 |
 | 真实权威目录 | **未接入**；当前联调使用 `datasets/mock_catalog`（`feature_set` / `qps` 为 SYNTHETIC） |
-| SOP 真实 KB | **未接入**；当前为本地手册供给（`datasets/sop/*.jsonl`），占位集合 `kb_sop_chunks_placeholder` 仍在 |
+| SOP 真实 KB | **未接入**；当前为本地手册供给（`datasets/sop/*.jsonl`），运行链路不调用 RagTool；`datasets/scripts/import_sop.py` 的默认导入集合名仍是占位 `kb_sop_chunks_placeholder` |
 | 门控原因码可追溯 | **未写入** `ExecutionPlan` / 事件，仅用于门控函数诊断与测试 |
 | `deploy/.env.full.example` | 不含 `AGENT_ALLOWED_SOURCE_TYPES`；部署以 `.env.example` / `.env.production.example` 为准 |

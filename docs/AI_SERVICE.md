@@ -33,17 +33,21 @@ AI-Service 是独立 FastAPI 执行单元，负责单次 run attempt 的
 
 | 模块 | 作用 |
 | --- | --- |
+| `main.py` | uvicorn 启动入口（默认 `:8100`）；生产启动前检查内部 token |
 | `app.py` | `POST /v1/agent/execute`、`/healthz`、`/metrics`；Bearer、attempt 防重、租约预检、身份四元组校验、trace 上下文 |
-| `settings.py` | 模型/RAG/目录、理解与生成超时/token、预算与租约配置；生产 fail-closed |
+| `settings.py` | 模型/RAG/目录、理解与生成超时/token、工具上限与租约配置；生产 fail-closed |
 | `contracts/` | 唯一契约真源：`request` / `understanding` / `plan` / `evidence` / `claim` / `outcome` / `event` / `response` / `common` |
 | `understanding/` | LLM 结构化理解：prompt、schema/禁止项校验、独立超时与 token、重试与降级 |
 | `policy/` | 确定性 `Understanding → ExecutionPlan`：scope、风险、aspects 过滤、澄清/拒绝/域外/handoff、模板与步骤白名单 |
-| `tools/` | 只读适配器：`catalog`（目录记录/覆盖证据、快照、not_found 严格判定）、`rag`（coverage 三态、SOP 受控查询） |
+| `policy/precondition.py` | 渠道 / 人群 / 时段前置门控规则与原因码；默认空规则不拦截，app 尚未传入规则 |
+| `policy/sop.py` | 理解层 SOP 场景 → 模板查询词与本地手册 `scenario` 的显式映射 |
+| `tools/` | 只读适配器：`catalog`（目录记录/覆盖证据、快照、not_found 严格判定）、`rag`（coverage 三态） |
 | `execution/engine.py` | 按 plan 顺序执行、deadline、EXISTENCE 短路、证据聚合 |
+| `execution/sop_source.py` | SOP 本地手册供给：按 `scenario` 精确读取，不发起外部 RAG |
 | `execution/generation.py` | 回答模型 → `AnswerDraft`；repair ≤1；本地拒绝禁止内容与未知 evidence id |
 | `verification/` | claims × evidence 判定；存在断言文本门禁 `existence_gate.py` |
 | `render/` | 固定模板与引用上限 5；`templates.py` 收纳全部错误码文案 |
-| `runtime/agent_runtime.py` | 三态薄状态机、预算、四处租约检查点、六段事件 |
+| `runtime/agent_runtime.py` | 三态薄状态机、四处租约检查点、六段事件 |
 | `observability/` | `events.py`（NDJSON durable ack）、`metrics.py`（有界维度 + histogram）、`trace.py`（ContextVar） |
 | `http_clients.py` | lifespan 级共享 httpx 连接池（模型/RAG/目录/内部） |
 | `cancellation.py` | `LeaseSnapshot` 与 `HttpLeaseChecker`；租约不可确认即停止 |
@@ -119,6 +123,10 @@ AI-Service 是独立 FastAPI 执行单元，负责单次 run attempt 的
 执行层不改变计划、不自行增删来源；`EXISTENCE` 只跑 catalog 并短路（RAG 零调用）；
 无步骤计划不调工具；空范围 `DENIED(SCOPE_EMPTY)` 且零调用；deadline 先于工具调用。
 
+SOP 不走 `rag` 工具：计划仍是 `[rag] + source_types=[SOP]`（契约不变），但执行层短路到
+`execution/sop_source.py` 读取 `datasets/sop/feature_platform_sop.jsonl`，**不发起外部 RAG**；
+未命中返回 `EMPTY` → `DEGRADED(SOP_NOT_FOUND)`，不伪造流程内容。
+
 ## 8. 生成、校验与渲染
 
 **generation**（`execution/generation.py`）
@@ -126,7 +134,8 @@ AI-Service 是独立 FastAPI 执行单元，负责单次 run attempt 的
 - 只在 `CONSULTATION` + 执行 OK + 有证据时调用；EXISTENCE 短路、SOP、CLARIFY/DECLINE/
   HANDOFF/SMALLTALK、执行未就绪、无证据 → `skipped` 且模型零调用；
 - 只产 `claims(kind, text, evidence_ids)`；本地拒绝 `kind=existence`、URL、SQL、工具名、
-  存在性结论、未知 evidence id；
+  存在性结论、引用标记（`[S#]` / `[S\d+]`）、结构性 Markdown（标题/列表/链接/代码围栏）、
+  未知 evidence id；
 - repair 上限 1 次；失败码 `MODEL_INVALID_OUTPUT` / `MODEL_UNAVAILABLE`；
 - `AGENT_GENERATION_TIMEOUT_SECONDS=12`、`AGENT_GENERATION_MAX_TOKENS=1024`。
 
@@ -142,21 +151,25 @@ AI-Service 是独立 FastAPI 执行单元，负责单次 run attempt 的
 
 **render**
 
-- ANSWER 只拼接已验证 claims，`[S#]` 由 renderer 生成；引用上限 5，超出截断并记录
+- ANSWER 只拼接已验证 claims，`[S#]` 由 renderer 生成；拼接前兜底剥离模型自造的引用标记
+  与结构性 Markdown，保证最终文本里的引用编号只来自 renderer；引用上限 5，超出截断并记录
   `truncated_citations`；引用被截断且 claim 无保留引用的整条丢弃并记录 `dropped_claims`；
 - DEGRADED / DECLINE / HANDOFF / CLARIFY 全部固定模板；每个错误码都有固定文案；
-- 存在性模板输出查询对象、快照版本、结论范围与下一步；SOP 按行编号，无命中明确
-  「暂无流程记录」，不拼接其他来源。
+- 存在性模板输出查询对象、快照版本、结论范围与下一步；SOP 结构化字段优先（`Evidence.title`
+  优先，缺失回退 snippet 标题，再回退 `source_id`），缺失结构化字段时回退 snippet 解析；
+  无命中明确「暂无流程记录」，不拼接其他来源。
 
 ## 9. Runtime 与事件
 
 - 只有「进行中 / 已结算 / 已取消」三态；阶段语义由 `ExecutionPlan` 表达；
-- 预算：理解 1 次 + 生成 1 次模型调用，各自独立超时；repair ≤1 且只归生成层；
-  工具调用上限 ≥2（catalog + rag）；耗尽即降级；
+- 模型调用：理解 1 次 + 生成 1 次，各自独立超时；repair ≤1 且只归生成层；
+- 工具调用：计划契约封闭 `steps ≤ 2`（`catalog` + `rag`）；`RuntimeBudget.max_tool_calls`
+  只声明下限 ≥2，运行时无不覆盖的可达耗尽分支；**若放宽 `ExecutionPlan.steps` 上限或下调
+  `max_tool_calls`，必须恢复工具预算检查**；
 - 租约检查点：理解前、工具前、生成前、结算前；不可确认即停止；
 - 事件：NDJSON + durable ack，失败即终止执行；事件不是第二套状态机；
 - 事件类型（`contracts/event.py`）：`UNDERSTANDING_FINISHED`、`PLAN_CREATED`、
-  `TOOL_STARTED/TOOL_FINISHED`、`RETRIEVAL_FINISHED`、`MODEL_CALL_FINISHED`、
+  `TOOL_STARTED/TOOL_FINISHED`、`MODEL_CALL_FINISHED`、
   `VERIFICATION_FINISHED`、`RENDER_FINISHED`、`RUN_SETTLED`；
 - attempt 防重：进程内 registry + Session 侧 dispatch marker。
 
@@ -164,11 +177,13 @@ AI-Service 是独立 FastAPI 执行单元，负责单次 run attempt 的
 
 - 指标有界维度：`stage/result/error_code/template/outcome_type/tool/status/sop_found/
   reason/model/prompt_version/direction`；禁止 run/turn/question/用户标识；
-- histogram 指标：`agent_stage_seconds`、`agent_model_call_seconds`、`agent_tool_seconds`；
+- histogram 指标：`agent_stage_seconds`；
   桶上界 ≠ 精确 P95，取数必须同时写明 bucket 配置与进程内限制；
 - 关键计数：`agent_tool_calls`、`agent_generation`、`agent_verification`（含
   `error_code=CLAIM_VERIFICATION_FAILED`）、`agent_outcome`、`agent_dropped_claims`、
-  `agent_truncated_citations`、`agent_stage_errors`（含 `SOP_NOT_FOUND`）；
+  `agent_truncated_citations`、`agent_stage_errors`（含 `SOP_NOT_FOUND`）、
+  `agent_schema_failures`、`agent_sop_inconsistent`（SOP 结构化字段与 snippet 不一致，
+  仅告警不拦截）；
 - trace 通过 `X-Trace-ID/X-Run-ID/X-Turn-ID/X-Attempt-No` 传播到模型/RAG/目录，
   不含 principal 或权限信息。
 
@@ -183,8 +198,8 @@ AI-Service 是独立 FastAPI 执行单元，负责单次 run attempt 的
 | `AI_SERVICE_HOST/PORT` | `0.0.0.0:8100` |
 | `SESSION_SERVICE_URL` | 默认 `http://app:8000` |
 | `INTERNAL_SERVICE_TOKEN` | 与 Session 必须一致 |
-| `AGENT_RUN_BUDGET_SECONDS` | 24；整轮 deadline |
-| `AGENT_MAX_TOOL_CALLS` | 4；运行时至少按 2 校验 |
+| `AGENT_RUN_BUDGET_SECONDS` | 24；Session 侧整轮预算，AI-Service 不读取（deadline 由 `Request.deadline_at` 传入） |
+| `AGENT_MAX_TOOL_CALLS` | 4；仅用于装配 `RuntimeBudget`（计划契约 `steps ≤ 2`） |
 | `AGENT_UNDERSTAND_TIMEOUT_SECONDS / MAX_TOKENS` | 3 / 512 |
 | `AGENT_GENERATION_TIMEOUT_SECONDS / MAX_TOKENS` | 12 / 1024 |
 | `AGENT_SEARCH_KNOWLEDGE_ENABLED` / `RAG_BASE_URL` / `RAG_RETRIEVAL_TOKEN` | RAG 开关与连接；启用时必填 |
@@ -214,7 +229,9 @@ AI-Service 是独立 FastAPI 执行单元，负责单次 run attempt 的
 
 1. 权威目录仍是待联调 HTTP 契约；真实平台字段、完整 coverage、稳定 snapshot_version
    与用户级 ACL 未验证；
-2. SOP 使用占位集合 `kb_sop_chunks_placeholder`，真实 KB 内容未接入；
+2. SOP 由 `execution/sop_source.py` 读取本地手册供给，**不调用 RagTool / 外部 RAG**；
+   真实 SOP KB 未接入，`datasets/scripts/import_sop.py` 的默认导入集合名仍是占位
+   `kb_sop_chunks_placeholder`（仅导出脚本使用，不在运行链路）；
 3. 429 无退避；未启用 JSON mode / structured outputs；非确定性输出按分布回归；
 4. LLM 理解评测需要真实模型网关；本仓库只提供脚本与离线回放，真实模型下的
    分维度指标尚未在本卡执行；
