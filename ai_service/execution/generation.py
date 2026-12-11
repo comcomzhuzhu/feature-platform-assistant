@@ -10,7 +10,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 import time
@@ -28,6 +27,7 @@ from ai_service.execution.engine import ExecutionResult
 from ai_service.observability import metrics
 from ai_service.settings import AIServiceSettings
 from ai_service.tools.base import ToolStatus
+from ai_service.utils import load_first_json_object
 
 logger = logging.getLogger(__name__)
 
@@ -215,6 +215,9 @@ class ClaimGenerator:
                         run_id,
                         turn_id,
                         detail=exc.detail,
+                        prompt_tokens=prompt_tokens,
+                        completion_tokens=completion_tokens,
+                        preview=call.content,
                     )
                 repairs += 1
                 previous = (call.content or "")[:MAX_PREVIOUS_OUTPUT_CHARS]
@@ -243,6 +246,9 @@ class ClaimGenerator:
                         run_id,
                         turn_id,
                         detail=retry_exc.detail,
+                        prompt_tokens=prompt_tokens,
+                        completion_tokens=completion_tokens,
+                        preview=call.content,
                     )
 
             latency_ms = _elapsed_ms(started)
@@ -349,6 +355,9 @@ class ClaimGenerator:
         turn_id: str,
         *,
         detail: str = "",
+        prompt_tokens: int | None = None,
+        completion_tokens: int | None = None,
+        preview: str | None = None,
     ) -> GenerationResult:
         latency_ms = _elapsed_ms(started)
         if failure in (
@@ -362,7 +371,8 @@ class ClaimGenerator:
             )
         logger.warning(
             "generation_finished run=%s turn=%s status=degraded attempts=%d repairs=%d "
-            "reason=%s detail=%s latency_ms=%d",
+            "reason=%s detail=%s latency_ms=%d prompt_tokens=%s completion_tokens=%s "
+            "preview=%s",
             run_id,
             turn_id,
             attempts,
@@ -370,6 +380,9 @@ class ClaimGenerator:
             failure.value,
             detail,
             latency_ms,
+            prompt_tokens,
+            completion_tokens,
+            _preview(preview),
         )
         return GenerationResult(
             draft=None,
@@ -379,8 +392,8 @@ class ClaimGenerator:
             attempts=attempts,
             repairs=repairs,
             latency_ms=latency_ms,
-            prompt_tokens=None,
-            completion_tokens=None,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
             model=self._model,
         )
 
@@ -439,10 +452,11 @@ def _skip_reason(execution: ExecutionResult) -> SkipReason | None:
 
 
 def _parse_draft(content: str, available: set[str]) -> AnswerDraft:
-    try:
-        decoded = json.loads(_strip_fence(content))
-    except json.JSONDecodeError as exc:
-        raise _InvalidOutput(GenerationFailure.INVALID_JSON, "json_decode_failed") from exc
+    decoded = load_first_json_object(content)
+    if decoded is None:
+        raise _InvalidOutput(
+            GenerationFailure.INVALID_JSON, "json_object_not_found"
+        )
     try:
         draft = AnswerDraft.model_validate(decoded)
     except ValidationError as exc:
@@ -516,14 +530,13 @@ def _repair_instruction(exc: _InvalidOutput) -> str:
     )
 
 
-def _strip_fence(text: str) -> str:
-    stripped = text.strip()
-    if not stripped.startswith("```"):
-        return stripped
-    body = stripped.strip("`")
-    if body.startswith("json"):
-        body = body[4:]
-    return body.strip()
+def _preview(text: str | None, limit: int = 240) -> str:
+    """把模型原文压成单行短预览，便于定位解析失败原因（截断/前后说明）。"""
+
+    if not text:
+        return "-"
+    compact = " ".join(text.split())
+    return compact[:limit] + ("…" if len(compact) > limit else "")
 
 
 def _usage(response: httpx.Response) -> tuple[int | None, int | None]:

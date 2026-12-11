@@ -11,7 +11,7 @@ from typing import Sequence
 
 from ai_service.contracts.request import HistoryMessage
 
-PROMPT_VERSION = "understanding-v1"
+PROMPT_VERSION = "understanding-v2"
 
 # prompt 只带最近若干条消息做指代消解，并截断单条长度，避免上下文无界。
 MAX_HISTORY_MESSAGES = 4
@@ -26,7 +26,9 @@ _SYSTEM_PROMPT = (
     "- aspects：数组，可多选，取值 definition / unit / source / version / lookup / "
     "usage / lineage / quality / existence\n"
     "- feature_mentions：数组，每项包含 text、resolved_name（未知时为 null）、"
-    "source（current 或 history）\n"
+    "source（current 或 history）；用户用中文描述特征或指标时同样要提取，"
+    "例如“用户搜索词序列”应输出 "
+    "{\"text\":\"用户搜索词序列\",\"resolved_name\":null,\"source\":\"current\"}\n"
     "- resolved_query：仅用于检索的自包含改写；结合历史消解指代，但不要复述历史；"
     "可以为空字符串；不得覆盖原始问题\n"
     "- sop_scenario：register_feature / change_definition / request_permission / "
@@ -48,7 +50,11 @@ _SYSTEM_PROMPT = (
     "feature_requirement/definition_lookup）、URL、SQL 语句或权限码。\n"
     "5. 缺少查询主体、一次提到多个名称、存在性与属性混合提问时，"
     "needs_clarification=true 并给出 clarification_reason。\n"
-    "6. 不要编造特征名；不确定时 resolved_name 用 null。"
+    "6. 不要编造特征名；不确定时 resolved_name 用 null。\n"
+    "7. 问题中指代特征或指标的中文名词短语（如“用户搜索词序列”“社区内容点击特征”"
+    "“搜索词列表”）必须提取为 feature_mentions（text 用原文），不能因为没有下划线"
+    "字段名或不在已知列表就置空；只有完全省略主体（如只说“这个怎么算？”）且历史无法"
+    "消解时，才 needs_clarification=true、clarification_reason=missing_subject。"
 )
 
 

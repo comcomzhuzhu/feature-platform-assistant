@@ -13,7 +13,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import time
 from dataclasses import dataclass
@@ -28,6 +27,7 @@ from ai_service.contracts.understanding import Understanding
 from ai_service.observability import metrics
 from ai_service.settings import AIServiceSettings
 from ai_service.understanding.prompt import PROMPT_VERSION, build_messages
+from ai_service.utils import load_first_json_object
 
 logger = logging.getLogger(__name__)
 
@@ -228,9 +228,8 @@ class UnderstandingService:
                         prompt_tokens,
                         completion_tokens,
                     )
-                try:
-                    decoded = json.loads(self._strip_fence(content))
-                except json.JSONDecodeError:
+                decoded = load_first_json_object(content)
+                if decoded is None:
                     return self._degraded(
                         UnderstandingFailure.INVALID_JSON,
                         attempts,
@@ -239,6 +238,7 @@ class UnderstandingService:
                         turn_id,
                         prompt_tokens,
                         completion_tokens,
+                        preview=content,
                     )
                 try:
                     understanding = Understanding.model_validate(decoded)
@@ -256,6 +256,7 @@ class UnderstandingService:
                         turn_id,
                         prompt_tokens,
                         completion_tokens,
+                        preview=content,
                     )
 
                 latency_ms = self._elapsed_ms(started)
@@ -317,6 +318,7 @@ class UnderstandingService:
         completion_tokens: int | None = None,
         *,
         http_status: int | None = None,
+        preview: str | None = None,
     ) -> UnderstandingResult:
         latency_ms = self._elapsed_ms(started)
         metrics.incr(
@@ -335,7 +337,7 @@ class UnderstandingService:
             )
         logger.warning(
             "understanding_finished run=%s turn=%s status=degraded attempts=%d "
-            "reason=%s error_code=%s http_status=%s latency_ms=%d",
+            "reason=%s error_code=%s http_status=%s latency_ms=%d preview=%s",
             run_id,
             turn_id,
             attempts,
@@ -343,6 +345,7 @@ class UnderstandingService:
             UNDERSTANDING_UNAVAILABLE,
             http_status if http_status is not None else "-",
             latency_ms,
+            _preview(preview),
         )
         return UnderstandingResult(
             understanding=None,
@@ -372,15 +375,14 @@ class UnderstandingService:
         )
 
     @staticmethod
-    def _strip_fence(text: str) -> str:
-        stripped = text.strip()
-        if not stripped.startswith("```"):
-            return stripped
-        body = stripped.strip("`")
-        if body.startswith("json"):
-            body = body[4:]
-        return body.strip()
-
-    @staticmethod
     def _elapsed_ms(started: float) -> int:
         return max(0, int((time.perf_counter() - started) * 1000))
+
+
+def _preview(text: str | None, limit: int = 240) -> str:
+    """把模型原文压成单行短预览，便于定位解析失败原因（截断/前后说明）。"""
+
+    if not text:
+        return "-"
+    compact = " ".join(text.split())
+    return compact[:limit] + ("…" if len(compact) > limit else "")

@@ -53,7 +53,7 @@ AI-Service 是独立 FastAPI 执行单元，负责单次 run attempt 的
 | `cancellation.py` | `LeaseSnapshot` 与 `HttpLeaseChecker`；租约不可确认即停止 |
 | `attempt_registry.py` | 进程内同 `run_id` 并发防护；不是跨重启权威 |
 | `gateway_probe.py` | 模型网关能力探针；默认离线自检，`--live` 才发真实请求 |
-| `utils.py` | `utcnow()` / `new_id()` 等基础设施 |
+| `utils.py` | `utcnow()` / `new_id()` / `load_first_json_object()`（模型 JSON 容错提取） |
 
 ## 3. HTTP 接口
 
@@ -99,6 +99,10 @@ AI-Service 是独立 FastAPI 执行单元，负责单次 run attempt 的
   - 最终失败 → `DEGRADED(UNDERSTANDING_UNAVAILABLE)`，不落半可信答案、不抛未捕获异常。
 - 独立超时/token：`AGENT_UNDERSTAND_TIMEOUT_SECONDS=3`、`AGENT_UNDERSTAND_MAX_TOKENS=512`。
 - 禁止项命中直接判非法：URL、SQL、工具/Workflow 名、权限码、存在/不存在结论。
+- 模型输出用 `utils.load_first_json_object()` 解析：容忍代码围栏与 JSON 前后的说明文字，
+  被截断的对象（含内部残片）不解析，仍判 `INVALID_JSON` 且不重试；失败日志带原文
+  `preview`。理解层 prompt（`understanding-v2`）明确「中文名词短语也要进
+  `feature_mentions`」，避免“用户搜索词序列是什么”这类无下划线问法被误判为缺少主体。
 - 已知限制：429 无退避；未启用供应商 JSON mode / structured outputs。
 
 ## 6. 策略层
@@ -152,6 +156,9 @@ SOP 不走 `rag` 工具：计划仍是 `[rag] + source_types=[SOP]`（契约不�
   存在性结论、引用标记（`[S#]` / `[S\d+]`）、结构性 Markdown（标题/列表/链接/代码围栏）、
   未知 evidence id；
 - repair 上限 1 次；失败码 `MODEL_INVALID_OUTPUT` / `MODEL_UNAVAILABLE`；
+- 解析同样用 `utils.load_first_json_object()`：容忍围栏与前后说明，不改 schema 与禁止项；
+  失败日志记录 `prompt_tokens` / `completion_tokens` / `preview`，用于区分“被 max_tokens
+  截断”与“只多了说明文字”；`GenerationResult` 失败时也保留用量；
 - `AGENT_GENERATION_TIMEOUT_SECONDS=12`、`AGENT_GENERATION_MAX_TOKENS=1024`。
 
 **verification**

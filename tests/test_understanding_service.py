@@ -195,6 +195,28 @@ async def test_invalid_json_does_not_retry_and_degrades() -> None:
     assert result.error_code == UNDERSTANDING_UNAVAILABLE
 
 
+async def test_fenced_json_with_prose_still_parses() -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {"message": {"content": "```json\n" + _content() + "\n```\n以上。"}}
+                ]
+            },
+        )
+
+    service, client = _service(handler)
+    try:
+        result = await service.understand("user_gender 的口径是什么？")
+    finally:
+        await client.aclose()
+
+    assert result.ok
+    assert result.attempts == 1
+    assert result.understanding is not None
+
+
 async def test_malformed_envelope_degrades_without_retry() -> None:
     calls = 0
 

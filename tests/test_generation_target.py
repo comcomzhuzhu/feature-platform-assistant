@@ -288,6 +288,50 @@ async def test_non_generative_cases_skip_without_model(
     assert result.attempts == 0
 
 
+async def test_json_with_fence_or_prose_still_parses() -> None:
+    contents = [
+        "好的，结果如下：\n```json\n" + _draft_content() + "\n```\n以上。",
+        "以下是结构化结果：\n" + _draft_content() + "\n如需调整请告知。",
+    ]
+
+    for content in contents:
+        def handler(_: httpx.Request, content: str = content) -> httpx.Response:
+            return _response(content)
+
+        generator, client = _generator(handler)
+        try:
+            result = await generator.generate(_execution(), _request())
+        finally:
+            await client.aclose()
+
+        assert result.ok, content
+        assert result.attempts == 1
+        assert result.repairs == 0
+        assert result.draft is not None
+        assert len(result.draft.claims) == 1
+
+
+async def test_truncated_json_repairs_then_degrades_with_usage() -> None:
+    truncated = _draft_content()[:-25]
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return _response(truncated)
+
+    generator, client = _generator(handler)
+    try:
+        result = await generator.generate(_execution(), _request())
+    finally:
+        await client.aclose()
+
+    assert result.ok is False
+    assert result.failure is GenerationFailure.INVALID_JSON
+    assert result.attempts == 2
+    assert result.repairs == 1
+    # 失败也要保留用量，便于判断是否被 max_tokens 截断。
+    assert result.prompt_tokens == 11
+    assert result.completion_tokens == 7
+
+
 async def test_invalid_json_repairs_once_then_succeeds() -> None:
     calls = 0
     captured: list[httpx.Request] = []
