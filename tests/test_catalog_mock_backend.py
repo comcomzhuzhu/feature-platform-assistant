@@ -88,7 +88,7 @@ def test_resource_and_domain_filters_apply_before_matching() -> None:
 async def test_tool_hits_content_click_list_via_mock_backend() -> None:
     tool, client = _tool(create_app())
     try:
-        result = await tool.resolve("user_click_list", _scope())
+        result = await tool.resolve("user_content_click_list", _scope())
     finally:
         await client.aclose()
 
@@ -103,11 +103,27 @@ async def test_tool_hits_content_click_list_via_mock_backend() -> None:
     assert "SYNTHETIC" in records[0].snippet
 
 
-async def test_exact_name_and_multiple_candidates() -> None:
+async def test_partial_name_is_not_found_under_authoritative_resolve() -> None:
+    """权威核验只认全等命中：token 重叠不得被当作「目录命中」。"""
+
+    tool, client = _tool(create_app())
+    try:
+        partial = await tool.resolve("user_click_list", _scope())
+    finally:
+        await client.aclose()
+
+    assert partial.status is ToolStatus.EMPTY
+    assert partial.not_found is True
+    assert partial.error_code is None
+    assert [item.kind for item in partial.evidence] == [
+        EvidenceKind.CATALOG_COVERAGE
+    ]
+
+
+async def test_exact_name_and_include_similar_candidates() -> None:
     tool, client = _tool(create_app())
     try:
         exact = await tool.resolve("order_pay_amount_1d", _scope())
-        multiple = await tool.resolve("user_content_click", _scope())
     finally:
         await client.aclose()
 
@@ -116,13 +132,18 @@ async def test_exact_name_and_multiple_candidates() -> None:
     ]
     assert exact_records[0].source_id == "F_TRADE_PAY_AMT_1D"
 
-    multiple_ids = {
-        item.source_id
-        for item in multiple.evidence
-        if item.kind is EvidenceKind.CATALOG_RECORD
+    app = create_app()
+    async with _client(app) as similar_client:
+        response = await similar_client.post(
+            "/api/v1/catalog/features/resolve",
+            json={"refs": ["user_content_click"], "include_similar": True},
+        )
+    assert response.status_code == 200
+    similar_ids = {
+        item["feature_id"] for item in response.json()["resolved"]
     }
-    assert "F_USER_CONTENT_CLICK_LIST" in multiple_ids
-    assert "F_USER_CONTENT_CLICK_CNT_1D" in multiple_ids
+    assert "F_USER_CONTENT_CLICK_LIST" in similar_ids
+    assert "F_USER_CONTENT_CLICK_CNT_1D" in similar_ids
 
 
 async def test_complete_empty_is_not_found() -> None:

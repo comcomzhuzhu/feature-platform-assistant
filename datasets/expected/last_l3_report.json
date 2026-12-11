@@ -1,6 +1,6 @@
 {
-  "total": 6,
-  "passed": 6,
+  "total": 65,
+  "passed": 65,
   "failed": 0,
   "cases": [
     {
@@ -8,13 +8,14 @@
       "passed": true,
       "checks": {
         "outcome": true,
-        "claim_kinds": true,
-        "evidence_kinds": true,
         "rag_calls": true,
         "catalog_calls": true,
-        "rendered": true
+        "rendered": true,
+        "claim_kinds": true,
+        "evidence_kinds": true
       },
       "outcome_type": "ANSWER",
+      "template": "CONSULTATION",
       "claims": [
         "definition"
       ],
@@ -22,20 +23,22 @@
         "RAG_CHUNK"
       ],
       "rag_calls": 1,
-      "catalog_calls": 0
+      "catalog_calls": 1,
+      "catalog_check": "not_found"
     },
     {
       "id": "L3-02",
       "passed": true,
       "checks": {
         "outcome": true,
-        "claim_kinds": true,
-        "evidence_kinds": true,
         "rag_calls": true,
         "catalog_calls": true,
-        "rendered": true
+        "rendered": true,
+        "claim_kinds": true,
+        "evidence_kinds": true
       },
       "outcome_type": "ANSWER",
+      "template": "EXISTENCE",
       "claims": [
         "existence"
       ],
@@ -44,20 +47,22 @@
         "CATALOG_RECORD"
       ],
       "rag_calls": 0,
-      "catalog_calls": 1
+      "catalog_calls": 1,
+      "catalog_check": null
     },
     {
       "id": "L3-03",
       "passed": true,
       "checks": {
         "outcome": true,
-        "claim_kinds": true,
-        "evidence_kinds": true,
         "rag_calls": true,
         "catalog_calls": true,
-        "rendered": true
+        "rendered": true,
+        "claim_kinds": true,
+        "evidence_kinds": true
       },
       "outcome_type": "ANSWER",
+      "template": "EXISTENCE",
       "claims": [
         "existence"
       ],
@@ -65,37 +70,40 @@
         "CATALOG_COVERAGE"
       ],
       "rag_calls": 0,
-      "catalog_calls": 1
+      "catalog_calls": 1,
+      "catalog_check": null
     },
     {
       "id": "L3-04",
       "passed": true,
       "checks": {
         "outcome": true,
-        "claim_kinds": true,
-        "evidence_kinds": true,
         "rag_calls": true,
         "catalog_calls": true,
-        "rendered": true
+        "rendered": true,
+        "answer_excludes": true
       },
       "outcome_type": "DEGRADED",
+      "template": "EXISTENCE",
       "claims": [],
       "evidence": [],
       "rag_calls": 0,
-      "catalog_calls": 1
+      "catalog_calls": 1,
+      "catalog_check": null
     },
     {
       "id": "L3-05",
       "passed": true,
       "checks": {
         "outcome": true,
-        "claim_kinds": true,
-        "evidence_kinds": true,
         "rag_calls": true,
         "catalog_calls": true,
-        "rendered": true
+        "rendered": true,
+        "claim_kinds": true,
+        "evidence_kinds": true
       },
       "outcome_type": "ANSWER",
+      "template": "EXISTENCE",
       "claims": [
         "existence"
       ],
@@ -104,24 +112,1360 @@
         "CATALOG_RECORD"
       ],
       "rag_calls": 0,
-      "catalog_calls": 1
+      "catalog_calls": 1,
+      "catalog_check": null
     },
     {
       "id": "L3-06",
       "passed": true,
       "checks": {
         "outcome": true,
-        "claim_kinds": true,
-        "evidence_kinds": true,
         "rag_calls": true,
         "catalog_calls": true,
         "rendered": true
       },
       "outcome_type": "DEGRADED",
+      "template": "CONSULTATION",
       "claims": [],
       "evidence": [],
       "rag_calls": 1,
-      "catalog_calls": 0
+      "catalog_calls": 1,
+      "catalog_check": "not_found"
+    },
+    {
+      "id": "C01-catalog-hit",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "claim_kinds": true,
+        "evidence_kinds": true,
+        "template": true,
+        "catalog_check": true,
+        "answer_contains": true,
+        "answer_excludes": true,
+        "citations_max": true
+      },
+      "outcome_type": "ANSWER",
+      "template": "CONSULTATION",
+      "claims": [
+        "definition"
+      ],
+      "evidence": [
+        "RAG_CHUNK"
+      ],
+      "rag_calls": 1,
+      "catalog_calls": 1,
+      "catalog_check": "hit"
+    },
+    {
+      "id": "C02-catalog-not_found",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "claim_kinds": true,
+        "evidence_kinds": true,
+        "template": true,
+        "catalog_check": true,
+        "answer_contains": true,
+        "answer_excludes": true,
+        "citations_max": true
+      },
+      "outcome_type": "ANSWER",
+      "template": "CONSULTATION",
+      "claims": [
+        "definition"
+      ],
+      "evidence": [
+        "RAG_CHUNK"
+      ],
+      "rag_calls": 1,
+      "catalog_calls": 1,
+      "catalog_check": "not_found"
+    },
+    {
+      "id": "C03-catalog-insufficient_coverage",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "claim_kinds": true,
+        "evidence_kinds": true,
+        "template": true,
+        "catalog_check": true,
+        "answer_contains": true,
+        "answer_excludes": true,
+        "citations_max": true
+      },
+      "outcome_type": "ANSWER",
+      "template": "CONSULTATION",
+      "claims": [
+        "definition"
+      ],
+      "evidence": [
+        "RAG_CHUNK"
+      ],
+      "rag_calls": 1,
+      "catalog_calls": 1,
+      "catalog_check": "unverifiable"
+    },
+    {
+      "id": "C04-catalog-not_configured",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "claim_kinds": true,
+        "evidence_kinds": true,
+        "template": true,
+        "catalog_check": true,
+        "answer_contains": true,
+        "answer_excludes": true,
+        "citations_max": true
+      },
+      "outcome_type": "ANSWER",
+      "template": "CONSULTATION",
+      "claims": [
+        "definition"
+      ],
+      "evidence": [
+        "RAG_CHUNK"
+      ],
+      "rag_calls": 1,
+      "catalog_calls": 0,
+      "catalog_check": "unverifiable"
+    },
+    {
+      "id": "C05-catalog-timeout",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "claim_kinds": true,
+        "evidence_kinds": true,
+        "template": true,
+        "catalog_check": true,
+        "answer_contains": true,
+        "answer_excludes": true,
+        "citations_max": true
+      },
+      "outcome_type": "ANSWER",
+      "template": "CONSULTATION",
+      "claims": [
+        "definition"
+      ],
+      "evidence": [
+        "RAG_CHUNK"
+      ],
+      "rag_calls": 1,
+      "catalog_calls": 1,
+      "catalog_check": "unverifiable"
+    },
+    {
+      "id": "C06-catalog-denied",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "claim_kinds": true,
+        "evidence_kinds": true,
+        "template": true,
+        "catalog_check": true,
+        "answer_contains": true,
+        "answer_excludes": true,
+        "citations_max": true
+      },
+      "outcome_type": "ANSWER",
+      "template": "CONSULTATION",
+      "claims": [
+        "definition"
+      ],
+      "evidence": [
+        "RAG_CHUNK"
+      ],
+      "rag_calls": 1,
+      "catalog_calls": 1,
+      "catalog_check": "unverifiable"
+    },
+    {
+      "id": "C07-catalog-failed",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "claim_kinds": true,
+        "evidence_kinds": true,
+        "template": true,
+        "catalog_check": true,
+        "answer_contains": true,
+        "answer_excludes": true,
+        "citations_max": true
+      },
+      "outcome_type": "ANSWER",
+      "template": "CONSULTATION",
+      "claims": [
+        "definition"
+      ],
+      "evidence": [
+        "RAG_CHUNK"
+      ],
+      "rag_calls": 1,
+      "catalog_calls": 1,
+      "catalog_check": "unverifiable"
+    },
+    {
+      "id": "C08-catalog-invalid_input",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "claim_kinds": true,
+        "evidence_kinds": true,
+        "template": true,
+        "catalog_check": true,
+        "answer_contains": true,
+        "answer_excludes": true,
+        "citations_max": true
+      },
+      "outcome_type": "ANSWER",
+      "template": "CONSULTATION",
+      "claims": [
+        "definition"
+      ],
+      "evidence": [
+        "RAG_CHUNK"
+      ],
+      "rag_calls": 1,
+      "catalog_calls": 1,
+      "catalog_check": "unverifiable"
+    },
+    {
+      "id": "C09-catalog-response_too_large",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "claim_kinds": true,
+        "evidence_kinds": true,
+        "template": true,
+        "catalog_check": true,
+        "answer_contains": true,
+        "answer_excludes": true,
+        "citations_max": true
+      },
+      "outcome_type": "ANSWER",
+      "template": "CONSULTATION",
+      "claims": [
+        "definition"
+      ],
+      "evidence": [
+        "RAG_CHUNK"
+      ],
+      "rag_calls": 1,
+      "catalog_calls": 1,
+      "catalog_check": "unverifiable"
+    },
+    {
+      "id": "C10-catalog-missing_snapshot",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "claim_kinds": true,
+        "evidence_kinds": true,
+        "template": true,
+        "catalog_check": true,
+        "answer_contains": true,
+        "answer_excludes": true,
+        "citations_max": true
+      },
+      "outcome_type": "ANSWER",
+      "template": "CONSULTATION",
+      "claims": [
+        "definition"
+      ],
+      "evidence": [
+        "RAG_CHUNK"
+      ],
+      "rag_calls": 1,
+      "catalog_calls": 1,
+      "catalog_check": "unverifiable"
+    },
+    {
+      "id": "C11-rag-empty",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "catalog_check": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "DEGRADED",
+      "template": "CONSULTATION",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 1,
+      "catalog_calls": 1,
+      "catalog_check": "hit"
+    },
+    {
+      "id": "C12-rag-coverage_not_reported",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "catalog_check": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "DEGRADED",
+      "template": "CONSULTATION",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 1,
+      "catalog_calls": 1,
+      "catalog_check": "hit"
+    },
+    {
+      "id": "C13-rag-incomplete",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "catalog_check": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "DEGRADED",
+      "template": "CONSULTATION",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 1,
+      "catalog_calls": 1,
+      "catalog_check": "hit"
+    },
+    {
+      "id": "C14-rag-timeout",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "catalog_check": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "DEGRADED",
+      "template": "CONSULTATION",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 1,
+      "catalog_calls": 1,
+      "catalog_check": "hit"
+    },
+    {
+      "id": "C15-rag-denied",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "catalog_check": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "DEGRADED",
+      "template": "CONSULTATION",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 1,
+      "catalog_calls": 1,
+      "catalog_check": "hit"
+    },
+    {
+      "id": "C16-rag-failed",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "catalog_check": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "DEGRADED",
+      "template": "CONSULTATION",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 1,
+      "catalog_calls": 1,
+      "catalog_check": "hit"
+    },
+    {
+      "id": "C17-rag-not_configured",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "catalog_check": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "DEGRADED",
+      "template": "CONSULTATION",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 0,
+      "catalog_calls": 1,
+      "catalog_check": "hit"
+    },
+    {
+      "id": "C18-notfound-rag-empty",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "catalog_check": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "DEGRADED",
+      "template": "CONSULTATION",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 1,
+      "catalog_calls": 1,
+      "catalog_check": "not_found"
+    },
+    {
+      "id": "C19-notfound-rag-timeout",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "catalog_check": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "DEGRADED",
+      "template": "CONSULTATION",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 1,
+      "catalog_calls": 1,
+      "catalog_check": "not_found"
+    },
+    {
+      "id": "C20-no-feature-ref",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "catalog_check": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "ANSWER",
+      "template": "CONSULTATION",
+      "claims": [
+        "definition"
+      ],
+      "evidence": [
+        "RAG_CHUNK"
+      ],
+      "rag_calls": 1,
+      "catalog_calls": 0,
+      "catalog_check": "not_applicable"
+    },
+    {
+      "id": "C21-clarify-missing-subject",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "answer_contains": true
+      },
+      "outcome_type": "CLARIFY",
+      "template": "CLARIFY",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 0,
+      "catalog_calls": 0,
+      "catalog_check": null
+    },
+    {
+      "id": "C22-catalog-scope-denied",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "catalog_check": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "ANSWER",
+      "template": "CONSULTATION",
+      "claims": [
+        "definition"
+      ],
+      "evidence": [
+        "RAG_CHUNK"
+      ],
+      "rag_calls": 1,
+      "catalog_calls": 1,
+      "catalog_check": "unverifiable"
+    },
+    {
+      "id": "C23-forbidden-existence-wording",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "catalog_check": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "DEGRADED",
+      "template": "CONSULTATION",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 1,
+      "catalog_calls": 1,
+      "catalog_check": "hit"
+    },
+    {
+      "id": "C24-forbidden-citation-marker",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "catalog_check": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "DEGRADED",
+      "template": "CONSULTATION",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 1,
+      "catalog_calls": 1,
+      "catalog_check": "hit"
+    },
+    {
+      "id": "C25-forbidden-markdown",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "catalog_check": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "DEGRADED",
+      "template": "CONSULTATION",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 1,
+      "catalog_calls": 1,
+      "catalog_check": "hit"
+    },
+    {
+      "id": "C26-forbidden-unknown-evidence",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "catalog_check": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "DEGRADED",
+      "template": "CONSULTATION",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 1,
+      "catalog_calls": 1,
+      "catalog_check": "hit"
+    },
+    {
+      "id": "C27-forbidden-existence-claim-kind",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "catalog_check": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "DEGRADED",
+      "template": "CONSULTATION",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 1,
+      "catalog_calls": 1,
+      "catalog_check": "hit"
+    },
+    {
+      "id": "C28-multi-aspect",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "catalog_check": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "ANSWER",
+      "template": "CONSULTATION",
+      "claims": [
+        "definition"
+      ],
+      "evidence": [
+        "RAG_CHUNK"
+      ],
+      "rag_calls": 1,
+      "catalog_calls": 1,
+      "catalog_check": "hit"
+    },
+    {
+      "id": "E01-hit",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "claim_kinds": true,
+        "evidence_kinds": true,
+        "template": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "ANSWER",
+      "template": "EXISTENCE",
+      "claims": [
+        "existence"
+      ],
+      "evidence": [
+        "CATALOG_COVERAGE",
+        "CATALOG_RECORD"
+      ],
+      "rag_calls": 0,
+      "catalog_calls": 1,
+      "catalog_check": null
+    },
+    {
+      "id": "E02-not_found",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "claim_kinds": true,
+        "evidence_kinds": true,
+        "template": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "ANSWER",
+      "template": "EXISTENCE",
+      "claims": [
+        "existence"
+      ],
+      "evidence": [
+        "CATALOG_COVERAGE"
+      ],
+      "rag_calls": 0,
+      "catalog_calls": 1,
+      "catalog_check": null
+    },
+    {
+      "id": "E03-insufficient_coverage",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "claim_kinds": true,
+        "evidence_kinds": true,
+        "template": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "DEGRADED",
+      "template": "EXISTENCE",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 0,
+      "catalog_calls": 1,
+      "catalog_check": null
+    },
+    {
+      "id": "E04-not_configured",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "claim_kinds": true,
+        "evidence_kinds": true,
+        "template": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "DEGRADED",
+      "template": "EXISTENCE",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 0,
+      "catalog_calls": 0,
+      "catalog_check": null
+    },
+    {
+      "id": "E05-timeout",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "claim_kinds": true,
+        "evidence_kinds": true,
+        "template": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "DEGRADED",
+      "template": "EXISTENCE",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 0,
+      "catalog_calls": 1,
+      "catalog_check": null
+    },
+    {
+      "id": "E06-denied",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "claim_kinds": true,
+        "evidence_kinds": true,
+        "template": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "DEGRADED",
+      "template": "EXISTENCE",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 0,
+      "catalog_calls": 1,
+      "catalog_check": null
+    },
+    {
+      "id": "E07-failed",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "claim_kinds": true,
+        "evidence_kinds": true,
+        "template": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "DEGRADED",
+      "template": "EXISTENCE",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 0,
+      "catalog_calls": 1,
+      "catalog_check": null
+    },
+    {
+      "id": "E08-invalid_input",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "claim_kinds": true,
+        "evidence_kinds": true,
+        "template": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "DEGRADED",
+      "template": "EXISTENCE",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 0,
+      "catalog_calls": 1,
+      "catalog_check": null
+    },
+    {
+      "id": "E09-response_too_large",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "claim_kinds": true,
+        "evidence_kinds": true,
+        "template": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "DEGRADED",
+      "template": "EXISTENCE",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 0,
+      "catalog_calls": 1,
+      "catalog_check": null
+    },
+    {
+      "id": "E10-missing_snapshot",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "claim_kinds": true,
+        "evidence_kinds": true,
+        "template": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "DEGRADED",
+      "template": "EXISTENCE",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 0,
+      "catalog_calls": 1,
+      "catalog_check": null
+    },
+    {
+      "id": "E11-scope-denied",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "DECLINE",
+      "template": "DECLINE",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 0,
+      "catalog_calls": 0,
+      "catalog_check": null
+    },
+    {
+      "id": "E12-missing-subject",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "answer_contains": true
+      },
+      "outcome_type": "CLARIFY",
+      "template": "CLARIFY",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 0,
+      "catalog_calls": 0,
+      "catalog_check": null
+    },
+    {
+      "id": "S01-register_feature",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "claim_kinds": true,
+        "evidence_kinds": true,
+        "template": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "ANSWER",
+      "template": "SOP",
+      "claims": [
+        "usage"
+      ],
+      "evidence": [
+        "SOP_RECORD"
+      ],
+      "rag_calls": 0,
+      "catalog_calls": 0,
+      "catalog_check": null
+    },
+    {
+      "id": "S02-change_definition",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "claim_kinds": true,
+        "evidence_kinds": true,
+        "template": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "ANSWER",
+      "template": "SOP",
+      "claims": [
+        "usage"
+      ],
+      "evidence": [
+        "SOP_RECORD"
+      ],
+      "rag_calls": 0,
+      "catalog_calls": 0,
+      "catalog_check": null
+    },
+    {
+      "id": "S03-request_permission",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "claim_kinds": true,
+        "evidence_kinds": true,
+        "template": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "ANSWER",
+      "template": "SOP",
+      "claims": [
+        "usage"
+      ],
+      "evidence": [
+        "SOP_RECORD"
+      ],
+      "rag_calls": 0,
+      "catalog_calls": 0,
+      "catalog_check": null
+    },
+    {
+      "id": "S04-oncall",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "claim_kinds": true,
+        "evidence_kinds": true,
+        "template": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "DEGRADED",
+      "template": "SOP",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 0,
+      "catalog_calls": 0,
+      "catalog_check": null
+    },
+    {
+      "id": "S05-other",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "claim_kinds": true,
+        "evidence_kinds": true,
+        "template": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "DEGRADED",
+      "template": "SOP",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 0,
+      "catalog_calls": 0,
+      "catalog_check": null
+    },
+    {
+      "id": "S06-scope-denied",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "answer_contains": true
+      },
+      "outcome_type": "DECLINE",
+      "template": "DECLINE",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 0,
+      "catalog_calls": 0,
+      "catalog_check": null
+    },
+    {
+      "id": "D01-clarify-missing_subject",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "answer_contains": true
+      },
+      "outcome_type": "CLARIFY",
+      "template": "CLARIFY",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 0,
+      "catalog_calls": 0,
+      "catalog_check": null
+    },
+    {
+      "id": "D02-clarify-multiple_names",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "answer_contains": true
+      },
+      "outcome_type": "CLARIFY",
+      "template": "CLARIFY",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 0,
+      "catalog_calls": 0,
+      "catalog_check": null
+    },
+    {
+      "id": "D03-clarify-mixed_aspects",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "answer_contains": true
+      },
+      "outcome_type": "CLARIFY",
+      "template": "CLARIFY",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 0,
+      "catalog_calls": 0,
+      "catalog_check": null
+    },
+    {
+      "id": "D04-clarify-ambiguous_ref",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "answer_contains": true
+      },
+      "outcome_type": "CLARIFY",
+      "template": "CLARIFY",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 0,
+      "catalog_calls": 0,
+      "catalog_check": null
+    },
+    {
+      "id": "D05-clarification-failed",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "answer_contains": true
+      },
+      "outcome_type": "HANDOFF",
+      "template": "HANDOFF",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 0,
+      "catalog_calls": 0,
+      "catalog_check": null
+    },
+    {
+      "id": "D06-decline-out-of-scope",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "DECLINE",
+      "template": "DECLINE",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 0,
+      "catalog_calls": 0,
+      "catalog_check": null
+    },
+    {
+      "id": "D07-decline-unsupported",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "DECLINE",
+      "template": "DECLINE",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 0,
+      "catalog_calls": 0,
+      "catalog_check": null
+    },
+    {
+      "id": "D08-decline-business-query",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "DECLINE",
+      "template": "DECLINE",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 0,
+      "catalog_calls": 0,
+      "catalog_check": null
+    },
+    {
+      "id": "D09-decline-scope-empty",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "DECLINE",
+      "template": "DECLINE",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 0,
+      "catalog_calls": 0,
+      "catalog_check": null
+    },
+    {
+      "id": "D10-handoff-explicit",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "HANDOFF",
+      "template": "HANDOFF",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 0,
+      "catalog_calls": 0,
+      "catalog_check": null
+    },
+    {
+      "id": "D11-handoff-precondition-blocked",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "HANDOFF",
+      "template": "HANDOFF",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 0,
+      "catalog_calls": 0,
+      "catalog_check": null
+    },
+    {
+      "id": "D12-handoff-high-risk-unavailable",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "template": true,
+        "answer_contains": true,
+        "answer_excludes": true
+      },
+      "outcome_type": "HANDOFF",
+      "template": "HANDOFF",
+      "claims": [],
+      "evidence": [],
+      "rag_calls": 0,
+      "catalog_calls": 0,
+      "catalog_check": null
+    },
+    {
+      "id": "D13-smalltalk",
+      "passed": true,
+      "checks": {
+        "outcome": true,
+        "rag_calls": true,
+        "catalog_calls": true,
+        "rendered": true,
+        "claim_kinds": true,
+        "evidence_kinds": true,
+        "template": true,
+        "answer_contains": true
+      },
+      "outcome_type": "ANSWER",
+      "template": "SMALLTALK",
+      "claims": [
+        "user_requirement"
+      ],
+      "evidence": [
+        "USER_INPUT"
+      ],
+      "rag_calls": 0,
+      "catalog_calls": 0,
+      "catalog_check": null
     }
   ]
 }

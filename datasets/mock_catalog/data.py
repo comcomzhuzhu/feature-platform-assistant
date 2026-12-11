@@ -155,13 +155,15 @@ def tokenize(value: str) -> tuple[str, ...]:
     )
 
 
-def _score(ref: str, entry: CatalogEntry) -> int:
+def _score(ref: str, entry: CatalogEntry, *, exact_only: bool = False) -> int:
     query = ref.strip().lower()
     if not query:
         return 0
     candidates = (entry.feature_name, entry.feature_id, *entry.aliases)
     if any(query == candidate.strip().lower() for candidate in candidates):
         return 100
+    if exact_only:
+        return 0
     query_tokens = set(tokenize(ref))
     if not query_tokens:
         return 0
@@ -187,8 +189,13 @@ def match_entries(
     resource_ids: tuple[str, ...] = (),
     feature_domains: tuple[str, ...] = (),
     limit: int = 20,
+    exact_only: bool = False,
 ) -> list[CatalogEntry]:
-    """按 token 匹配多个 refs；同一 feature_id 去重，按分数降序。"""
+    """按 token 匹配多个 refs；同一 feature_id 去重，按分数降序。
+
+    ``exact_only=True`` 只接受 feature_name / feature_id / 别名的全等命中，
+    是权威核验的默认口径：模糊命中不得被当作「目录命中」。
+    """
 
     allowed_resources = set(resource_ids)
     allowed_domains = set(feature_domains)
@@ -199,7 +206,7 @@ def match_entries(
                 continue
             if allowed_domains and entry.domain not in allowed_domains:
                 continue
-            score = _score(ref, entry)
+            score = _score(ref, entry, exact_only=exact_only)
             if score <= 0:
                 continue
             current = scored.get(entry.feature_id)

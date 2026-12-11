@@ -540,3 +540,93 @@ def test_consultation_catalog_unavailable_is_unverifiable_without_blocking() -> 
 
 def test_degraded_text_fallback_is_deterministic() -> None:
     assert degraded_text("SOMETHING_NEW") == degraded_text("ANOTHER_UNKNOWN")
+
+
+def test_degraded_consultation_still_renders_catalog_hit_section() -> None:
+    """RAG 降级不吞掉目录事实：目录命中仍以固定段输出。"""
+
+    record = _catalog_record()
+    execution = _execution(
+        _consultation_plan(),
+        evidence=(record,),
+        catalog_result=_catalog_tool(
+            evidence=(record,),
+            catalog_coverage=CatalogCoverage(
+                complete=True,
+                snapshot_version="snap_1",
+            ),
+        ),
+    )
+    outcome = Outcome(
+        outcome_type=OutcomeType.DEGRADED,
+        diagnostics={"template": "CONSULTATION", "error_code": "NO_EVIDENCE"},
+    )
+
+    rendered = AnswerRenderer().render(outcome, execution)
+
+    assert rendered.text.startswith(degraded_text("NO_EVIDENCE"))
+    assert "【目录核验】权威目录命中（快照 snap_1） [S1]" in rendered.text
+    assert rendered.outcome_type is OutcomeType.DEGRADED
+    assert rendered.diagnostics["catalog_check"] == "hit"
+    assert [item.evidence_id for item in rendered.citations] == ["ev_catalog_1"]
+
+
+def test_degraded_consultation_renders_unverifiable_section() -> None:
+    execution = _execution(
+        _consultation_plan(),
+        catalog_result=_catalog_tool(
+            status=ToolStatus.TIMEOUT,
+            coverage=CoverageState.NOT_REPORTED,
+            error_code="CATALOG_TIMEOUT",
+        ),
+    )
+    outcome = Outcome(
+        outcome_type=OutcomeType.DEGRADED,
+        diagnostics={"template": "CONSULTATION", "error_code": "MODEL_UNAVAILABLE"},
+    )
+
+    rendered = AnswerRenderer().render(outcome, execution)
+
+    assert "【目录核验】无法核验（目录查询超时）" in rendered.text
+    assert "不存在" not in rendered.text
+    assert rendered.diagnostics["catalog_check"] == "unverifiable"
+    assert rendered.citations == ()
+
+
+def test_degraded_consultation_without_catalog_result_has_no_section() -> None:
+    execution = _execution(_consultation_plan())
+    outcome = Outcome(
+        outcome_type=OutcomeType.DEGRADED,
+        diagnostics={"template": "CONSULTATION", "error_code": "NO_EVIDENCE"},
+    )
+
+    rendered = AnswerRenderer().render(outcome, execution)
+
+    assert rendered.text == degraded_text("NO_EVIDENCE")
+    assert "【目录核验】" not in rendered.text
+
+
+def test_degraded_existence_does_not_duplicate_catalog_section() -> None:
+    """存在性模板的降级文案本身就是目录结论，不再追加第二段。"""
+
+    coverage = _catalog_coverage()
+    execution = _execution(
+        _existence_plan(),
+        status=ToolStatus.FAILED,
+        evidence=(coverage,),
+        catalog_result=_catalog_tool(
+            status=ToolStatus.FAILED,
+            evidence=(coverage,),
+            coverage=CoverageState.INCOMPLETE,
+            error_code="INSUFFICIENT_COVERAGE",
+        ),
+    )
+    outcome = Outcome(
+        outcome_type=OutcomeType.DEGRADED,
+        diagnostics={"template": "EXISTENCE", "error_code": "INSUFFICIENT_COVERAGE"},
+    )
+
+    rendered = AnswerRenderer().render(outcome, execution)
+
+    assert rendered.text == degraded_text("INSUFFICIENT_COVERAGE")
+    assert "【目录核验】" not in rendered.text

@@ -65,7 +65,7 @@ class AnswerRenderer:
         if outcome.outcome_type is OutcomeType.HANDOFF:
             return self._handoff(outcome, execution)
         if outcome.outcome_type is OutcomeType.DEGRADED:
-            return self._degraded(outcome)
+            return self._degraded_with_catalog(outcome, execution)
         if template is PlanTemplate.SMALLTALK:
             return RenderedAnswer(
                 text=SMALLTALK_TEXT,
@@ -154,6 +154,30 @@ class AnswerRenderer:
             text=degraded_text(error_code),
             outcome_type=OutcomeType.DEGRADED,
             diagnostics={"error_code": error_code},
+        )
+
+    def _degraded_with_catalog(
+        self,
+        outcome: Outcome,
+        execution: ExecutionResult,
+    ) -> RenderedAnswer:
+        """降级时仍输出目录核验段：目录命中是事实证据，不随 RAG 故障消失。
+
+        只对 CONSULTATION 追加；EXISTENCE 的降级文案本身就是目录结论，不再重复。
+        """
+
+        rendered = self._degraded(outcome)
+        if execution.plan.template is not PlanTemplate.CONSULTATION:
+            return rendered
+        citations: list[RenderedCitation] = []
+        catalog_text, catalog_check = _catalog_check(execution, citations)
+        if not catalog_text:
+            return rendered
+        return RenderedAnswer(
+            text=f"{rendered.text}\n\n{catalog_text}",
+            outcome_type=rendered.outcome_type,
+            citations=tuple(citations),
+            diagnostics={**rendered.diagnostics, "catalog_check": catalog_check},
         )
 
     # ---------------------------------------------------------------- answer

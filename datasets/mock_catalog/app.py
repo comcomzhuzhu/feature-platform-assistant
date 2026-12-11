@@ -115,6 +115,7 @@ def create_app(
             resource_ids=resource_ids,
             feature_domains=feature_domains,
             limit=payload.top_k,
+            exact_only=not payload.include_similar,
         )
         scopes = ["feature_catalog", *resource_ids, *feature_domains]
         return {

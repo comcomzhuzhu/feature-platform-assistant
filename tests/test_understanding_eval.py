@@ -154,6 +154,9 @@ def test_existence_gate_flags_real_existence_assertion() -> None:
 
 @pytest.mark.asyncio
 async def test_new_chain_replay_passes_all_recorded_cases() -> None:
-    report = await check_agent_replay.evaluate(check_agent_replay.load_cases())
-    assert report["total"] == 6
+    cases = check_agent_replay.load_cases()
+    report = await check_agent_replay.evaluate(cases)
+    assert report["total"] == len(cases)
+    # P2 批量回放基线：6 条手写 L3-* + 规格矩阵用例。
+    assert report["total"] >= 60
     assert report["failed"] == 0, report
