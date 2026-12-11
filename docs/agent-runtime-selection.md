@@ -156,6 +156,9 @@ handoff / handoff_reason
 - **是否进入 AI 的前置门控**（参考 Chatwoot Audience/Schedule）：除权限与范围外，
   策略层可按人群/时段/渠道判定「本次不进入 AI」，直接转人工或固定提示
   （对应 `HandoffReason.PRECONDITION_BLOCKED`）。
+  **门控优先级最高**（R3 已实现：`precondition_blocked` 在 out_of_scope 与 SOP 之前判定）——
+  **门控命中时不返回 SOP 手册**，直接 HANDOFF；若产品要求「门控命中也给手册链接」，
+  必须显式改判定顺序并补回归。
 - **人工接管是一等决策**（契约 `HandoffReason` 四值）：显式请求 `EXPLICIT_REQUEST`、
   连续澄清失败 ≥2 `CLARIFICATION_FAILED`、高风险且目录与 RAG 均不可用 `HIGH_RISK_UNAVAILABLE`、
   前置门控拦截 `PRECONDITION_BLOCKED`。
@@ -184,6 +187,12 @@ handoff / handoff_reason
 不放宽 `not_found` / coverage 判定。联调用 mock 后端见 `datasets/mock_catalog/`
 （`python -m datasets.mock_catalog`），`feature_set` / `qps` 由 `feature_id` 哈希确定性生成
 并标注 SYNTHETIC，**不得当作真实业务口径对外输出**。
+
+**来源放行与部署配置必须一致**：`PrincipalContext.allowed_source_types` 由 **Session 侧**
+`feature_assistant/common/settings.py` 的 `agent_allowed_source_types` 注入（默认已含 `SOP`），
+但 `.env.example` / `.env.production.example` 的 `AGENT_ALLOWED_SOURCE_TYPES` 显式列了旧五类
+（不含 `SOP`）——**部署 env 显式设置会覆盖默认值，导致 SOP 计划 `DECLINE(PERMISSION_DENIED)`**。
+部署前必须同步该变量。
 
 **approved sources（参考 Zendesk）**：只有被允许的 `source_type` 与来源可作为回答证据；
 与 `visibility` / `trust` 叠加判断，不允许的来源即使召回也不得进入 claim。

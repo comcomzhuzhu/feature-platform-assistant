@@ -18,7 +18,7 @@
   git status --porcelain     # 只记录，不要求为空
   git rev-parse HEAD         # 只记录，不作为停手判据
   .\.venv\Scripts\python.exe -m ruff check feature_assistant ai_service tests datasets
-  .\.venv\Scripts\python.exe -m pytest -q    # 无 failed，当前基线 472 passed
+  .\.venv\Scripts\python.exe -m pytest -q    # 无 failed，当前基线 498 passed
 
 本卡会修改 R1 冻结的契约（Request / Evidence）——必须同步更新契约单测，
 不得破坏既有字段语义与已有断言。
@@ -31,7 +31,7 @@
 1. `git status --porcelain` —— **只记录**；硬要求是本会话不得修改白名单以外的文件。
 2. `git rev-parse HEAD` —— **只记录，不作为停手判据**。
 3. 跑基线门禁：`ruff check feature_assistant ai_service tests datasets`（期望 All checks passed）；
-   `pytest -q`（期望**无 failed**，用例数不低于 472）。
+   `pytest -q`（期望**无 failed**，用例数不低于 498）。
 
 停手条件：
 
@@ -67,25 +67,41 @@
   时段规则计算后注入；策略层仍只消费布尔值，**不自行实现业务规则**。
 - 提供一个**确定性的门控函数**（建议放 `ai_service/policy/`），输入 `Request`、输出是否 blocked +
   原因码；规则必须可枚举、可测试（例如：非白名单渠道、停用时段、只读人群）。
+- **门控优先级必须写死并测试**：`precondition_blocked` 优先于 `out_of_scope` 与 SOP 手册返回
+  （R3 现状：`policy/engine.py` 中门控判定在最前）；**门控命中时不返回 SOP 手册**，直接 HANDOFF。
+  若产品要求「门控命中也给手册链接」，属判定顺序变更，必须先裁定（§6）。
 - 验收断言：
   1. 新字段缺失时行为与现在一致（默认不 blocked）；
   2. 门控命中 → `HANDOFF` + `HandoffReason.PRECONDITION_BLOCKED`；
   3. 门控规则可枚举、有单测；不得由模型决定；
   4. `channel_context` 不得携带密钥/隐私（有长度与类型校验，且不进指标维度）。
 
-### T2 Evidence 结构化 SOP 字段
+### T2 Evidence 结构化 SOP 字段（**增强项，非阻塞**）
 
+- S2 已用**固定标签文本**完成手册渲染并可用；本任务是结构化增强，**不得破坏 S2 现有渲染**。
 - 在 `ai_service/contracts/evidence.py` 增加**可选**结构化字段（保持 `snippet` 兼容）：
   `sop_scenario` / `owner_role` / `entry_url` / `required_fields[]` / `steps[]` / `prerequisites[]` /
   `sop_status` / `sop_trust`。
+- **不得**给 Evidence 增加 `trust` / `visibility` 字段：S1 已在 `CatalogRecord` 加了可选
+  `trust` / `visibility`（审计用），Evidence 仍按 R1 契约固定 `authoritative` / `INTERNAL`。
 - 约束：字段仅对 `kind=SOP_RECORD` 有意义；其他 kind 必须为空；`entry_url` 必须是 http(s) 且有界；
   `steps` / `required_fields` 有条数与长度上限。
-- 校验与渲染层（R5）可读取这些字段渲染手册；**不得**因此放松既有 claim-evidence 校验。
 - 验收断言：
   1. 非 SOP 证据携带 SOP 字段 → 校验失败；
   2. `entry_url` 非 http(s) 或超长 → 校验失败；
-  3. 既有 evidence 断言不回归；
-  4. SOP 渲染能输出结构化步骤与链接（与 S2 协同，若 S2 未收口则只做契约与校验）。
+  3. **S2 现有 SOP 渲染断言全部不回归**（先读 `ai_service/policy/sop.py` 与渲染实现）；
+  4. 既有 evidence 断言不回归。
+
+### T4 部署来源放行同步（**SOP 阻塞项**）
+
+- 现状：`PrincipalContext.allowed_source_types` 由 **Session 侧**
+  `feature_assistant/common/settings.py` 的 `agent_allowed_source_types` 注入（默认已含 `SOP`）；
+  但 `.env.example` 与 `.env.production.example` 的 `AGENT_ALLOWED_SOURCE_TYPES` 显式列了旧五类
+  （`FEISHU_DOC` / `TICKET` / `CODE` / `SQL` / `MANUAL`），**不含 `SOP`**。
+- 后果：部署 env 显式设置会覆盖默认值 → SOP 计划 `DECLINE(PERMISSION_DENIED)`，手册返回不了。
+- 任务：把两个 env 模板的 `AGENT_ALLOWED_SOURCE_TYPES` 补上 `SOP`；**只改这一个变量**，
+  不得动其它配置；并在变更记录写明「Session 默认值与 env 模板必须一致」。
+- 验收断言：两个模板均含 `SOP`；Session 默认值与模板一致；不引入其它配置改动。
 
 ### T3 JSON mode / structured outputs 裁定与落实
 
@@ -111,6 +127,7 @@
 ## 5. 白名单 / 黑名单 / 预算
 
 白名单：`ai_service/contracts/request.py`、`ai_service/contracts/evidence.py`、
+`.env.example` 与 `.env.production.example`（**仅** `AGENT_ALLOWED_SOURCE_TYPES` 一个变量）、
 `ai_service/policy/**`、`ai_service/understanding/**`（仅 JSON mode 开关与失败率埋点）、
 `ai_service/execution/generation.py`（仅 JSON mode 开关与失败率埋点）、`tests/` 新增测试、
 `discuss/20261210-<本卡主题>.md`、`docs/CODE_GUIDE.md`（只新增登记行）、
@@ -128,10 +145,13 @@
 1. **JSON mode 是否启用**（推荐 A）：
    - A（推荐）**不启用**，记录理由与复评触发条件；理由：约束解码可能阻断拒答路径，而降级/拒答必须可达。
    - B 启用，但必须先证明拒答路径可达并补回归。
-2. **门控规则由谁定义**（推荐 A）：
+2. **门控命中时是否仍返回 SOP 手册**（推荐 A）：
+   - A（推荐）**不返回**，直接 HANDOFF；理由：门控是「本次不进入 AI」的安全边界。
+   - B 仍返回手册链接（只读信息，不进入 AI 生成）；需改判定顺序并补回归。
+3. **门控规则由谁定义**（推荐 A）：
    - A（推荐）本卡只提供确定性门控函数与枚举，规则表由甲方提供（渠道白名单、停用时段、只读人群）；
    - B 本卡按默认规则实现（可能与实际运营策略不符）。
-3. **渠道枚举取值**（推荐 A）：
+4. **渠道枚举取值**（推荐 A）：
    - A（推荐）`feishu_group` / `feishu_p2p` / `web` / `internal_eval`，后续按需扩；
    - B 由甲方给定完整枚举。
 
@@ -147,7 +167,7 @@
 
 1. 只读四类输入：本卡、白名单内文件、卡内点名的规格切片、AGENTS.md。不通读仓库、不读其他卡。
 2. 开卡三步必须真实执行并写进回报；**不得**因工作树非空或 HEAD 不符而停手。
-3. 基线双保险：pytest 无 failed + 用例数不低于 472；ruff 全绿。
+3. 基线双保险：pytest 无 failed + 用例数不低于 498；ruff 全绿。
 4. 交付门禁：ruff → pytest → 新增测试全绿 → 契约兼容断言通过 → 新增 `discuss` 变更记录 →
    `docs/CODE_GUIDE.md` 登记一行 → 回报五项。
 5. 哈希口径：不可改文件用给定值复核；可变文件与新产物实测后写入回报，**不许猜**。
