@@ -299,8 +299,9 @@ question, event_time, external_message_id=client_message_id)` 并调用
 - 单题：`gold.feature_ids` 与本次 run 实际检索证据前 5 条有交集。
   **事件来源已变更**：R7 重写后 AI-Service 不再上报 `RAG_RETRIEVAL_FINISHED`，
   检索结果只能从 `run_events` 的 `TOOL_FINISHED`（`payload.tool=rag`）与
-  落库的 `citations` / `answer_claims` 反推；`run_event_service` 里残留的
-  `RAG_RETRIEVAL_FINISHED` 规则当前不可达。按现事件重写取数逻辑前，本指标无法计算。
+  落库的 `citations` / `answer_claims` 反推。`run_eval_suite.py` **已改为从落库 claims 的
+  引用证据前 5 条反推**（`_retrieved_evidence`），口径是**引用召回**而非完整检索候选；
+  报告 `metric_notes.recall_at_5_basis=cited_evidence` 会标明该限制。
 - 多消息题使用合并后的 `merged_question`；历史题使用继承后的 `feature_ref`。
 - 汇总：`Recall@5 = 命中题数 / 参与判定题数`，按 `group` 分组；同时输出 `Recall@1` 与 `MRR`。
 - `OBSERVE`/`ERROR` 单列，不进分母。
@@ -346,6 +347,12 @@ question, event_time, external_message_id=client_message_id)` 并调用
 .\.venv\Scripts\python.exe datasets\scripts\run_eval_suite.py --dry-run
 
 # 实跑（内部 token；评测环境不要配置飞书凭据）
+# 最简：先跑 5 条确认链路，再全量
+.\.venv\Scripts\python.exe datasets\scripts\run_eval_suite.py `
+  --base-url http://127.0.0.1:8000 `
+  --internal-token $env:INTERNAL_SERVICE_TOKEN `
+  --limit 5
+# 全量
 .\.venv\Scripts\python.exe datasets\scripts\run_eval_suite.py `
   --base-url http://127.0.0.1:8000 `
   --internal-token $env:INTERNAL_SERVICE_TOKEN `

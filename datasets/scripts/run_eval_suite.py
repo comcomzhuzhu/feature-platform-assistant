@@ -29,6 +29,18 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_GOLD = REPO_ROOT / "datasets" / "gold" / "gold_qa.jsonl"
 DEFAULT_REPORT = REPO_ROOT / "datasets" / "expected" / "last_eval_suite.json"
 
+try:
+    from ai_service import CONTRACT_VERSION as _CONTRACT_VERSION
+except Exception:  # pragma: no cover - 独立运行时允许缺省
+    _CONTRACT_VERSION = "unknown"
+
+try:
+    from ai_service.execution.generation import (
+        GENERATION_PROMPT_VERSION as _GENERATION_PROMPT_VERSION,
+    )
+except Exception:  # pragma: no cover
+    _GENERATION_PROMPT_VERSION = "generation-claims-v1"
+
 TERMINAL_TURN_STATUS = {"COMPLETED", "FAILED", "CANCELLED"}
 FACTUAL_CLAIM_KINDS = {
     "definition",
@@ -165,27 +177,38 @@ def _recall_hit(
 ) -> bool | None:
     gold_ids = {item.lower() for item in gold.get("feature_ids") or [] if item}
     gold_names = {item.lower() for item in gold.get("feature_names") or [] if item}
-    if not gold_ids and not gold_names:
+    gold_source_ids = {
+        item.lower() for item in gold.get("source_ids") or [] if item
+    }
+    targets = gold_ids | gold_names | gold_source_ids
+    if not targets:
         return None
     for candidate in candidates[:5]:
-        feature_id = str(candidate.get("feature_id") or "").lower()
-        feature_name = str(candidate.get("feature_name") or "").lower()
-        if feature_id and feature_id in gold_ids:
-            return True
-        if feature_name and feature_name in gold_names:
+        haystack = " ".join(
+            str(candidate.get(key) or "")
+            for key in ("feature_id", "feature_name", "source_id", "title")
+        ).lower()
+        if any(item and item in haystack for item in targets):
             return True
     return False
 
 
-def _rag_candidates(run: dict[str, Any]) -> list[dict[str, Any]]:
-    for event in run.get("events") or []:
-        if event.get("event_type") != "RAG_RETRIEVAL_FINISHED":
-            continue
-        payload = event.get("payload") or {}
-        candidates = payload.get("candidates")
-        if isinstance(candidates, list):
-            return [item for item in candidates if isinstance(item, dict)]
-    return []
+def _retrieved_evidence(run: dict[str, Any]) -> list[dict[str, Any]]:
+    """当前链路不再上报 RAG_RETRIEVAL_FINISHED；从落库 claims 的证据反推前 5 条。"""
+
+    items: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    for claim in run.get("claims") or []:
+        for evidence in claim.get("evidence") or []:
+            key = (
+                str(evidence.get("source_id") or ""),
+                str(evidence.get("doc_version") or ""),
+            )
+            if key in seen:
+                continue
+            seen.add(key)
+            items.append(evidence)
+    return items
 
 
 def _citation_supports(evidence: dict[str, Any], gold: dict[str, Any]) -> bool:
@@ -204,7 +227,7 @@ def _evaluate_case(
     latest = runs[-1] if runs else {}
     gold = case.get("gold") or {}
 
-    candidates = _rag_candidates(latest)
+    candidates = _retrieved_evidence(latest)
     recall = _recall_hit(candidates, gold)
 
     claims = [
@@ -431,9 +454,16 @@ def main(argv: list[str] | None = None) -> int:
             "collection": "not_applicable",
             "source_version": "not_applicable",
             "model": "agent-runtime",
-            "prompt_version": "structured-claims-v1",
-            "contract_version": "2026-12-08",
+            "prompt_version": _GENERATION_PROMPT_VERSION,
+            "contract_version": _CONTRACT_VERSION,
             "reproducible": True,
+        },
+        "metric_notes": {
+            "recall_at_5_basis": "cited_evidence",
+            "recall_at_5_note": (
+                "当前链路不再上报 RAG_RETRIEVAL_FINISHED；Recall@5 由落库 claims 的"
+                "引用证据前 5 条反推，口径是「引用召回」而非完整检索候选。"
+            ),
         },
         "summary": summary,
         "cases": records,
