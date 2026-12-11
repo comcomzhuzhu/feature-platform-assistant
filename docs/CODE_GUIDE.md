@@ -52,6 +52,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261210-s7-hard-constraints-and-contract.md](../discuss/20261210-s7-hard-constraints-and-contract.md) | S7 执行：生成层禁止项补引用标记 `[S#]`/`[S\d+]` 与结构性 Markdown，renderer 兜底剥离（合法 `[S1]` 仍由 renderer 生成、不误伤 `[注]`）；`CONTRACT_VERSION` 收敛到 `contracts/common.py` 单一真源（`2026-12-10`）；`Evidence.title` 可选 ≤255（仅 SOP_RECORD，renderer 优先 title、回退 snippet）；`sop_inconsistent` 新增 `agent_sop_inconsistent_total` 指标（仅告警不拦截）；新增 13 个测试函数（19 例），全量 548 passed |
 | [20261210-task-card-s10-doc-sync.md](../discuss/20261210-task-card-s10-doc-sync.md) | 任务卡 S10（待执行）：文档同步——AI_SERVICE.md（SOP 口径/事件/指标/模块表）、README.md（LocalSopSource 已生产、目录树）、FEATURES.md（指向已删模块）、ARCHITECTURE.md §5、HANDOFF 标注；不改代码与设计文档 |
 | [20261210-task-card-s9-test-coverage.md](../discuss/20261210-task-card-s9-test-coverage.md) | 任务卡 S9（待执行）：测试补齐——HttpEventSink（NDJSON/ack/重试/部分 ack）、HttpLeaseChecker、SharedHttpClients 零测试；runtime 理解降级→DEGRADED；§13.3 resolved_query 不覆盖 question/输入快照；只补测试不改生产代码 |
 | [20261210-task-card-s8-dead-code-cleanup.md](../discuss/20261210-task-card-s8-dead-code-cleanup.md) | 任务卡 S8（待执行）：死代码与残留清理——tools/rag.py 的 sop_mode（含占位常量与连带测试/脚本）、从不 emit 的 RETRIEVAL_FINISHED、无调用方的 is_cancelled/log_fields、从不 observe 的两个 histogram、无消费者配置、残留测试文件名；删除前必须 grep 复核 |

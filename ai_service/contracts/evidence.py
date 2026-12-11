@@ -62,6 +62,8 @@ class Evidence(ContractModel):
     trust: Trust
     observed_at: datetime
     snippet: str = Field(min_length=1, max_length=12000)
+    # 可选标题：仅 SOP_RECORD 使用；缺失时渲染回退 snippet 解析。
+    title: str | None = Field(default=None, max_length=255)
     # 结构化 SOP 字段：仅 SOP_RECORD 可用；snippet 保留以兼容既有渲染。
     sop_scenario: str | None = Field(default=None, max_length=64)
     owner_role: str | None = Field(default=None, max_length=255)
@@ -113,6 +115,7 @@ class Evidence(ContractModel):
         has_sop_fields = any(
             item is not None
             for item in (
+                self.title,
                 self.sop_scenario,
                 self.owner_role,
                 self.entry_url,

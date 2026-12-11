@@ -11,12 +11,14 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 from ai_service.contracts.evidence import Evidence, EvidenceKind
 from ai_service.contracts.outcome import Outcome, OutcomeType
 from ai_service.contracts.plan import DenyReason, PlanTemplate
 from ai_service.execution.engine import ExecutionResult
+from ai_service.observability import metrics
 from ai_service.render.templates import (
     MAX_CITATIONS,
     SMALLTALK_TEXT,
@@ -219,8 +221,8 @@ class AnswerRenderer:
         structured = _has_structured_sop(record)
         if structured:
             sections = _sop_sections_from_evidence(record)
-            # 契约没有标题字段；标题仍从 snippet 取，缺失时用 source_id 兜底。
-            title = next(
+            # 优先用结构化 title；缺失时回退 snippet 标题，再回退 source_id。
+            title = record.title or next(
                 (item for item in snippet_sections.get("标题", []) if item),
                 "",
             )
@@ -229,9 +231,13 @@ class AnswerRenderer:
             body = _format_sop_sections(sections, url)
             step_count = len(record.steps)
             inconsistent = _sop_inconsistent(record, snippet_sections)
+            if inconsistent:
+                metrics.incr("agent_sop_inconsistent")
             source_kind = "structured"
         else:
             sections = snippet_sections
+            if record.title:
+                sections["标题"] = [record.title]
             url = _sop_entry_url(sections)
             if sections:
                 body = _format_sop_sections(sections, url)
@@ -306,7 +312,11 @@ class AnswerRenderer:
             if not claim_markers:
                 dropped_claims += 1
                 continue
-            lines.append(claim.text + " " + "".join(claim_markers))
+            text = _strip_model_markup(claim.text)
+            if not text:
+                dropped_claims += 1
+                continue
+            lines.append(text + " " + "".join(claim_markers))
 
         if not lines:
             return RenderedAnswer(
@@ -333,6 +343,31 @@ class AnswerRenderer:
                 "citation_count": len(citations),
             },
         )
+
+
+_CITATION_MARKER_RE = re.compile(r"\[\s*S\s*(?:#|\d+)\s*\]", re.IGNORECASE)
+_CODE_FENCE_RE = re.compile(r"^\s*```.*$", re.MULTILINE)
+_HEADING_RE = re.compile(r"^\s{0,3}#{1,6}\s*", re.MULTILINE)
+_BULLET_RE = re.compile(r"^\s*[-*+]\s+", re.MULTILINE)
+_LINK_RE = re.compile(r"\[([^\]\n]+)\]\([^)\n]+\)")
+_SPACES_RE = re.compile(r"[ \t]{2,}")
+
+
+def _strip_model_markup(text: str) -> str:
+    """兜底剥离模型自造引用标记与结构性 Markdown。
+
+    「引用标记只由 renderer 生成」必须在最终文本上成立：即使生成层被绕过，
+    这里也要去掉 ``[S9]`` / ``[S#]`` 与标题、列表、链接、代码围栏；
+    不匹配 ``[注]`` 等正常方括号文本。
+    """
+
+    cleaned = _CODE_FENCE_RE.sub("", text)
+    cleaned = _HEADING_RE.sub("", cleaned)
+    cleaned = _BULLET_RE.sub("", cleaned)
+    cleaned = _LINK_RE.sub(r"\1", cleaned)
+    cleaned = _CITATION_MARKER_RE.sub("", cleaned)
+    cleaned = _SPACES_RE.sub(" ", cleaned)
+    return "\n".join(line.strip() for line in cleaned.splitlines()).strip()
 
 
 _SOP_LABELS = (
@@ -454,6 +489,11 @@ def _sop_inconsistent(
     snippet_url = _sop_entry_url(snippet_sections)
     if evidence.entry_url and snippet_url:
         comparisons.append(evidence.entry_url == snippet_url)
+    snippet_title = next(
+        (item for item in snippet_sections.get("标题", []) if item), ""
+    )
+    if evidence.title and snippet_title:
+        comparisons.append(evidence.title == snippet_title)
     return any(not matched for matched in comparisons)
 
 

@@ -408,6 +408,19 @@ _FORBIDDEN_CLAIM_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
             r"已登记|存在于"
         ),
     ),
+    (
+        # 引用标记只能由 renderer 生成；模型自造 [S1] / [S#] 一律拒绝。
+        "CITATION_MARKER",
+        re.compile(r"\[\s*S\s*(?:#|\d+)\s*\]", re.IGNORECASE),
+    ),
+    (
+        # 结构性 Markdown 最小集合：标题、列表、链接、代码围栏。
+        "MARKDOWN",
+        re.compile(
+            r"```|^#{1,6}\s+|\[[^\]\n]+\]\([^)\n]+\)|^\s*[-*+]\s+",
+            re.MULTILINE,
+        ),
+    ),
 )
 
 
