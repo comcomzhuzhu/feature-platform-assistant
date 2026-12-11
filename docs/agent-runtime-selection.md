@@ -1,7 +1,8 @@
 # ai-service 运行时设计（目标态）
 
-> **状态：目标态设计（待实施）**。本文是 ai-service 架构的唯一设计文档，不描述当前实现；
-> 当前实现与本文的差异见 §11，实施计划见 [discuss/20261210-llm-replaces-rule-intent.md](../discuss/20261210-llm-replaces-rule-intent.md)。
+> **状态：目标态设计，R1–R7 + S1–S6 已实施**（2026-12-10，门禁 529 passed）。
+> 本文是 ai-service 架构的唯一设计文档；**已知遗留与文档漂移见 §11 与任务卡 S7**。
+> 实施计划见 [discuss/20261210-llm-replaces-rule-intent.md](../discuss/20261210-llm-replaces-rule-intent.md)。
 > 设计依据：2026-12-03 三层路由选型（`discuss/20261203-agent-routing-research.md §4.1`）、
 > 2026-12-09 服务台/内部聊天架构调研（附录 B）、本项目实测。
 
@@ -68,6 +69,11 @@ POST /v1/agent/execute
 | `render/` | 确定性文案 | 引入新事实 |
 | `runtime/` | 预算、取消、租约、attempt 防重、事件 | 业务分支 |
 | `observability/` | 事件、有界指标、trace | 把问题正文/用户标识放进指标维度 |
+| `execution/sop_source.py` | 本地 SOP 手册供给（按 `scenario` 精确取记录，产出 `SOP_RECORD` 证据） | 发起外部检索、伪造手册内容 |
+| `policy/sop.py` | `SopScenario → 手册 scenario` 显式映射与模板查询词 | 靠字符串相似度猜场景 |
+| `policy/precondition.py` | 渠道/人群前置门控规则（**当前未启用**，扩展点保留） | 由模型决定是否放行 |
+| `render/templates.py` | 各错误码与场景的固定文案模板 | 引入新事实 |
+| `contracts/response.py` | HTTP 响应契约（`Citation` / `AgentFailure` / `AgentExecuteResponse`） | 业务逻辑 |
 
 ## 4. 契约
 
@@ -112,7 +118,10 @@ handoff / handoff_reason
 ### 4.3 `Evidence` / `Claim` / `Outcome`
 
 - `Evidence`：`evidence_id`、`kind`（`RAG_CHUNK` / `CATALOG_RECORD` / `CATALOG_COVERAGE` / `SOP_RECORD` / `USER_INPUT`）、
-  `source_type`、`source_id`、`source_version`、`visibility`、`trust`、`observed_at`（naive UTC）、`snippet`。
+  `source_type`、`source_id`、`source_version`、`visibility`、`trust`、`observed_at`（naive UTC）、`snippet`；
+  **S3/S6 已加可选结构化 SOP 字段**：`sop_scenario` / `owner_role` / `entry_url` / `required_fields[]` /
+  `steps[]` / `prerequisites[]` / `sop_status` / `sop_trust`（仅 `kind=SOP_RECORD` 有意义）。
+  **已知缺口**：契约**无 `title` 字段**，SOP 标题仍从 `snippet` 解析（见 S7）。
 - `Claim`：`claim_id`、`kind`、`text`、`evidence_ids[]`。
 - `Outcome`：`outcome_type`（ANSWER / CLARIFY / DECLINE / HANDOFF / DEGRADED）+ `draft`（可选）+
   `evidence[]` + `handoff_reason` + `diagnostics`。**非事实 outcome 不得携带 draft/evidence。**
@@ -305,9 +314,9 @@ deadline 检查先于工具调用；`EXISTENCE` 模板只跑 catalog 并短路�
 - 评测分层：L1 检索、L2 目录、L3 端到端回放、L4 SOP；
   指标按 task / aspects / feature_ref / 澄清 / 域外 / 存在性高危**分别**统计，不合并成单一准确率。
 
-## 11. 实施状态（R1–R6 已交付，R7 收口）
+## 11. 实施状态（R1–R7 + S1–S6 已交付）
 
-| 维度 | 旧实现（待 R7 删除） | 目标态 | 状态 |
+| 维度 | 旧实现（R7 已删除） | 目标态 | 状态 |
 | --- | --- | --- | --- |
 | 意图来源 | 规则分类器（831 行）+ 默认关闭的 LLM 理解 | **LLM 唯一来源**，规则整体移除 | ✅ R2/R3 |
 | 编排 | 八阶段 Phase FSM，driver 2205 行 | 薄状态机 + 显式 `ExecutionPlan` | ✅ R6 |
