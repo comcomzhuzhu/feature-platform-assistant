@@ -103,6 +103,7 @@ async def test_success_returns_full_understanding_and_usage() -> None:
     assert payload["model"] == "test-model"
     assert payload["temperature"] == 0
     assert payload["max_tokens"] == 128
+    assert "response_format" not in payload
     assert len(payload["messages"]) == 2
     assert requests[0].headers["Authorization"] == "Bearer test-key"
 
@@ -193,6 +194,34 @@ async def test_invalid_json_does_not_retry_and_degrades() -> None:
     assert result.attempts == 1
     assert result.failure is UnderstandingFailure.INVALID_JSON
     assert result.error_code == UNDERSTANDING_UNAVAILABLE
+
+
+async def test_json_mode_sends_response_format_when_enabled() -> None:
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return _success_response()
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    service = UnderstandingService(
+        base_url="http://model.invalid/v1",
+        api_key="test-key",
+        model="test-model",
+        timeout_seconds=1.0,
+        max_tokens=128,
+        json_mode=True,
+        client=client,
+    )
+    try:
+        result = await service.understand("user_gender 的口径是什么？")
+    finally:
+        await client.aclose()
+
+    assert result.ok
+    assert json.loads(captured[0].content)["response_format"] == {
+        "type": "json_object"
+    }
 
 
 async def test_fenced_json_with_prose_still_parses() -> None:

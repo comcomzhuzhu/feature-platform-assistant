@@ -70,6 +70,7 @@ class GenerationResult:
     prompt_version: str = GENERATION_PROMPT_VERSION
     failure_detail: str | None = None
     failure_preview: str | None = None
+    failure_finish_reason: str | None = None
 
     @property
     def ok(self) -> bool:
@@ -99,11 +100,13 @@ class _ModelCall:
         failure: GenerationFailure | None = None,
         prompt_tokens: int | None = None,
         completion_tokens: int | None = None,
+        finish_reason: str | None = None,
     ) -> None:
         self.content = content
         self.failure = failure
         self.prompt_tokens = prompt_tokens
         self.completion_tokens = completion_tokens
+        self.finish_reason = finish_reason
 
 
 class ClaimGenerator:
@@ -118,6 +121,7 @@ class ClaimGenerator:
         timeout_seconds: float,
         max_tokens: int,
         trust_env_proxy: bool = False,
+        json_mode: bool = False,
         client: httpx.AsyncClient | None = None,
     ) -> None:
         normalized = base_url.strip().rstrip("/")
@@ -137,6 +141,7 @@ class ClaimGenerator:
         self._timeout = httpx.Timeout(timeout_seconds, connect=min(1.0, timeout_seconds))
         self._max_tokens = max_tokens
         self._trust_env_proxy = trust_env_proxy
+        self._json_mode = json_mode
         self._client = client
 
     @classmethod
@@ -155,6 +160,7 @@ class ClaimGenerator:
             timeout_seconds=settings.agent_generation_timeout_seconds,
             max_tokens=settings.agent_generation_max_tokens,
             trust_env_proxy=settings.ai_model_trust_env_proxy,
+            json_mode=settings.ai_model_json_mode_enabled,
             client=client,
         )
 
@@ -214,7 +220,15 @@ class ClaimGenerator:
             completion_tokens = call.completion_tokens
             if call.failure is not None:
                 return self._failed(
-                    call.failure, attempts, repairs, started, run_id, turn_id
+                    call.failure,
+                    attempts,
+                    repairs,
+                    started,
+                    run_id,
+                    turn_id,
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    finish_reason=call.finish_reason,
                 )
 
             try:
@@ -231,6 +245,7 @@ class ClaimGenerator:
                         detail=exc.detail,
                         prompt_tokens=prompt_tokens,
                         completion_tokens=completion_tokens,
+                        finish_reason=call.finish_reason,
                         preview=call.content,
                     )
                 repairs += 1
@@ -247,7 +262,15 @@ class ClaimGenerator:
                     completion_tokens = call.completion_tokens
                 if call.failure is not None:
                     return self._failed(
-                        call.failure, attempts, repairs, started, run_id, turn_id
+                        call.failure,
+                        attempts,
+                        repairs,
+                        started,
+                        run_id,
+                        turn_id,
+                        prompt_tokens=prompt_tokens,
+                        completion_tokens=completion_tokens,
+                        finish_reason=call.finish_reason,
                     )
                 try:
                     draft = _parse_draft(call.content or "", available)
@@ -262,6 +285,7 @@ class ClaimGenerator:
                         detail=retry_exc.detail,
                         prompt_tokens=prompt_tokens,
                         completion_tokens=completion_tokens,
+                        finish_reason=call.finish_reason,
                         preview=call.content,
                     )
 
@@ -300,12 +324,14 @@ class ClaimGenerator:
         client: httpx.AsyncClient,
         messages: list[dict[str, str]],
     ) -> _ModelCall:
-        payload = {
+        payload: dict[str, object] = {
             "model": self._model,
             "messages": messages,
             "temperature": 0,
             "max_tokens": self._max_tokens,
         }
+        if self._json_mode:
+            payload["response_format"] = {"type": "json_object"}
         try:
             response = await client.post(
                 self._url,
@@ -326,23 +352,29 @@ class ClaimGenerator:
         prompt_tokens, completion_tokens = _usage(response)
         try:
             envelope = response.json()
-            content = envelope["choices"][0]["message"]["content"]
+            choice = envelope["choices"][0]
+            content = choice["message"]["content"]
         except (ValueError, KeyError, IndexError, TypeError):
             return _ModelCall(
                 failure=GenerationFailure.INVALID_JSON,
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
             )
+        finish_reason = choice.get("finish_reason")
+        if not isinstance(finish_reason, str):
+            finish_reason = None
         if not isinstance(content, str) or not content.strip():
             return _ModelCall(
                 failure=GenerationFailure.INVALID_JSON,
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
+                finish_reason=finish_reason,
             )
         return _ModelCall(
             content=content,
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
+            finish_reason=finish_reason,
         )
 
     def _skipped(self, reason: SkipReason) -> GenerationResult:
@@ -371,6 +403,7 @@ class ClaimGenerator:
         detail: str = "",
         prompt_tokens: int | None = None,
         completion_tokens: int | None = None,
+        finish_reason: str | None = None,
         preview: str | None = None,
     ) -> GenerationResult:
         latency_ms = _elapsed_ms(started)
@@ -386,7 +419,7 @@ class ClaimGenerator:
         logger.warning(
             "generation_finished run=%s turn=%s status=degraded attempts=%d repairs=%d "
             "reason=%s detail=%s latency_ms=%d prompt_tokens=%s completion_tokens=%s "
-            "preview=%s",
+            "finish_reason=%s preview=%s",
             run_id,
             turn_id,
             attempts,
@@ -396,6 +429,7 @@ class ClaimGenerator:
             latency_ms,
             prompt_tokens,
             completion_tokens,
+            finish_reason or "-",
             _preview(preview),
         )
         return GenerationResult(
@@ -411,6 +445,7 @@ class ClaimGenerator:
             model=self._model,
             failure_detail=detail or None,
             failure_preview=_preview(preview) if preview else None,
+            failure_finish_reason=finish_reason,
         )
 
 

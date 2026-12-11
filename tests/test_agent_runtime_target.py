@@ -64,11 +64,14 @@ def _draft_content() -> str:
     )
 
 
-def _model_response(content: str) -> httpx.Response:
+def _model_response(content: str, *, finish_reason: str | None = None) -> httpx.Response:
+    choice: dict = {"message": {"content": content}}
+    if finish_reason is not None:
+        choice["finish_reason"] = finish_reason
     return httpx.Response(
         200,
         json={
-            "choices": [{"message": {"content": content}}],
+            "choices": [choice],
             "usage": {"prompt_tokens": 10, "completion_tokens": 5},
         },
     )
@@ -304,7 +307,7 @@ async def test_unverified_evidence_only_degrades_without_generation() -> None:
 
 async def test_generation_failure_detail_is_emitted_in_model_call_event() -> None:
     chain = _build_chain(
-        generation_handler=lambda _: _model_response("这不是 JSON"),
+        generation_handler=lambda _: _model_response("这不是 JSON", finish_reason="length"),
     )
     sink = InMemoryEventSink()
     request = _request()
@@ -327,6 +330,7 @@ async def test_generation_failure_detail_is_emitted_in_model_call_event() -> Non
     assert payload["error_code"] == "MODEL_INVALID_OUTPUT"
     assert payload["error_detail"] == "json_object_not_found"
     assert payload["error_preview"] == "这不是 JSON"
+    assert payload["error_finish_reason"] == "length"
 
 
 async def test_tool_failure_degrades_without_generation() -> None:

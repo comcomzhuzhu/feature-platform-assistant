@@ -46,6 +46,9 @@ class AIServiceSettings(BaseSettings):
     model_name: str = "gpt-4o-mini"
     ai_model_timeout_seconds: float = 12.0
     ai_model_trust_env_proxy: bool = False
+    # 供应商 JSON mode（response_format=json_object）：只保证输出是合法 JSON，
+    # 不保证 schema；仍由本地 schema/禁止项校验兜底。网关不支持时保持 false。
+    ai_model_json_mode_enabled: bool = False
 
     # LLM 理解：一次调用，独立超时/token，不占回答生成预算。
     agent_understand_timeout_seconds: float = 3.0

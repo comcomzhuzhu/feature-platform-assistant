@@ -169,11 +169,20 @@ def _request() -> Request:
     )
 
 
-def _response(content: str, *, prompt_tokens: int = 11, completion_tokens: int = 7):
+def _response(
+    content: str,
+    *,
+    prompt_tokens: int = 11,
+    completion_tokens: int = 7,
+    finish_reason: str | None = None,
+):
+    choice: dict = {"message": {"content": content}}
+    if finish_reason is not None:
+        choice["finish_reason"] = finish_reason
     return httpx.Response(
         200,
         json={
-            "choices": [{"message": {"content": content}}],
+            "choices": [choice],
             "usage": {
                 "prompt_tokens": prompt_tokens,
                 "completion_tokens": completion_tokens,
@@ -223,6 +232,7 @@ async def test_success_returns_structured_draft_only() -> None:
     payload = json.loads(captured[0].content)
     assert payload["max_tokens"] == 128
     assert payload["temperature"] == 0
+    assert "response_format" not in payload
     assert captured[0].headers["Authorization"] == "Bearer test-key"
     user = payload["messages"][1]["content"]
     assert "user_gender 的定义是什么？" in user
@@ -368,7 +378,7 @@ async def test_truncated_json_repairs_then_degrades_with_usage() -> None:
     truncated = _draft_content()[:-25]
 
     def handler(_: httpx.Request) -> httpx.Response:
-        return _response(truncated)
+        return _response(truncated, finish_reason="length")
 
     generator, client = _generator(handler)
     try:
@@ -386,6 +396,7 @@ async def test_truncated_json_repairs_then_degrades_with_usage() -> None:
     assert result.failure_detail == "json_object_not_found"
     assert result.failure_preview is not None
     assert result.failure_preview.startswith('{"claims"')
+    assert result.failure_finish_reason == "length"
 
 
 async def test_invalid_json_repairs_once_then_succeeds() -> None:
@@ -576,6 +587,34 @@ async def test_from_settings_uses_generation_budget() -> None:
     assert generator.timeout_seconds == 2.5
     assert generator.max_tokens == 256
     assert json.loads(captured[0].content)["max_tokens"] == 256
+
+
+async def test_json_mode_sends_response_format_when_enabled() -> None:
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return _response(_draft_content())
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    generator = ClaimGenerator(
+        base_url="http://model.invalid/v1",
+        api_key="test-key",
+        model="test-model",
+        timeout_seconds=1.0,
+        max_tokens=128,
+        json_mode=True,
+        client=client,
+    )
+    try:
+        result = await generator.generate(_execution(), _request())
+    finally:
+        await client.aclose()
+
+    assert result.ok
+    assert json.loads(captured[0].content)["response_format"] == {
+        "type": "json_object"
+    }
 
 
 def test_constructor_validates_bounds() -> None:

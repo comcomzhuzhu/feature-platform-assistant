@@ -276,6 +276,7 @@ class AgentRuntime:
             # 失败细节进事件，诊断端点无需再翻服务端日志即可定位。
             model_call_payload["error_detail"] = generation.failure_detail
             model_call_payload["error_preview"] = generation.failure_preview
+            model_call_payload["error_finish_reason"] = generation.failure_finish_reason
         await events.emit(EventType.MODEL_CALL_FINISHED, model_call_payload)
 
         stop = await self._checkpoint(request, lease_checker)

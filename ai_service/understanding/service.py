@@ -79,6 +79,7 @@ class UnderstandingService:
         timeout_seconds: float,
         max_tokens: int,
         trust_env_proxy: bool = False,
+        json_mode: bool = False,
         client: httpx.AsyncClient | None = None,
         max_attempts: int = MAX_ATTEMPTS,
     ) -> None:
@@ -101,6 +102,7 @@ class UnderstandingService:
         self._timeout = httpx.Timeout(timeout_seconds, connect=min(1.0, timeout_seconds))
         self._max_tokens = max_tokens
         self._trust_env_proxy = trust_env_proxy
+        self._json_mode = json_mode
         self._client = client
         self._max_attempts = max_attempts
 
@@ -120,6 +122,7 @@ class UnderstandingService:
             timeout_seconds=settings.agent_understand_timeout_seconds,
             max_tokens=settings.agent_understand_max_tokens,
             trust_env_proxy=settings.ai_model_trust_env_proxy,
+            json_mode=settings.ai_model_json_mode_enabled,
             client=client,
         )
 
@@ -146,12 +149,14 @@ class UnderstandingService:
         """调用一次模型并返回结构化结果；任何失败都转为降级结果。"""
 
         started = time.perf_counter()
-        payload = {
+        payload: dict[str, object] = {
             "model": self._model,
             "messages": build_messages(question, history),
             "temperature": 0,
             "max_tokens": self._max_tokens,
         }
+        if self._json_mode:
+            payload["response_format"] = {"type": "json_object"}
         close_client = self._client is None
         client = self._client or httpx.AsyncClient(
             timeout=self._timeout, trust_env=self._trust_env_proxy
@@ -207,7 +212,8 @@ class UnderstandingService:
                 prompt_tokens, completion_tokens = self._usage(response)
                 try:
                     envelope = response.json()
-                    content = envelope["choices"][0]["message"]["content"]
+                    choice = envelope["choices"][0]
+                    content = choice["message"]["content"]
                 except (ValueError, KeyError, IndexError, TypeError):
                     return self._degraded(
                         UnderstandingFailure.INVALID_JSON,
@@ -218,6 +224,9 @@ class UnderstandingService:
                         prompt_tokens,
                         completion_tokens,
                     )
+                finish_reason = choice.get("finish_reason")
+                if not isinstance(finish_reason, str):
+                    finish_reason = None
                 if not isinstance(content, str) or not content.strip():
                     return self._degraded(
                         UnderstandingFailure.INVALID_JSON,
@@ -227,6 +236,7 @@ class UnderstandingService:
                         turn_id,
                         prompt_tokens,
                         completion_tokens,
+                        finish_reason=finish_reason,
                     )
                 decoded = load_first_json_object(content)
                 if decoded is None:
@@ -238,6 +248,7 @@ class UnderstandingService:
                         turn_id,
                         prompt_tokens,
                         completion_tokens,
+                        finish_reason=finish_reason,
                         preview=content,
                     )
                 try:
@@ -256,6 +267,7 @@ class UnderstandingService:
                         turn_id,
                         prompt_tokens,
                         completion_tokens,
+                        finish_reason=finish_reason,
                         preview=content,
                     )
 
@@ -318,6 +330,7 @@ class UnderstandingService:
         completion_tokens: int | None = None,
         *,
         http_status: int | None = None,
+        finish_reason: str | None = None,
         preview: str | None = None,
     ) -> UnderstandingResult:
         latency_ms = self._elapsed_ms(started)
@@ -337,7 +350,8 @@ class UnderstandingService:
             )
         logger.warning(
             "understanding_finished run=%s turn=%s status=degraded attempts=%d "
-            "reason=%s error_code=%s http_status=%s latency_ms=%d preview=%s",
+            "reason=%s error_code=%s http_status=%s latency_ms=%d finish_reason=%s "
+            "preview=%s",
             run_id,
             turn_id,
             attempts,
@@ -345,6 +359,7 @@ class UnderstandingService:
             UNDERSTANDING_UNAVAILABLE,
             http_status if http_status is not None else "-",
             latency_ms,
+            finish_reason or "-",
             _preview(preview),
         )
         return UnderstandingResult(
