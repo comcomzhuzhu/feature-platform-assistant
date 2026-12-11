@@ -52,6 +52,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261210-s5-integration-and-ops.md](../discuss/20261210-s5-integration-and-ops.md) | S5 执行：T4 打包 zip 实际构建（266 文件，SHA256 `e147e1…`，含新模块、无真实 env/密钥）；T3 静态核对 Prometheus 抓取配置（双 job、credentials_file）与本地 `/metrics` 401/200 冒烟，未接真实 Prometheus、告警阈值待甲方；T1/T2 因缺少 Session/准生产与飞书测试群权限停手；发现生产 `.env.production` 的 `AGENT_ALLOWED_SOURCE_TYPES` 不含 SOP（未改，需授权） |
 | [20261210-s6-sop-structured-evidence.md](../discuss/20261210-s6-sop-structured-evidence.md) | S6 执行：`LocalSopSource._evidence()` 填充 `sop_scenario/owner_role/entry_url/required_fields/steps/prerequisites/sop_status/sop_trust`（保留 snippet）；renderer 结构化优先、缺失回退 snippet，诊断 `sop_source`/`sop_inconsistent`；按用户裁定未接线门控；新增 5 条测试，全量 529 passed |
 | [20261210-task-card-s6-gate-wiring-and-sop-evidence.md](../discuss/20261210-task-card-s6-gate-wiring-and-sop-evidence.md) | 任务卡 S6（待执行，纯代码）：T1 门控接线（app 传 precondition_gate + 可配置规则表结构，规则内容留空待运营，不得编造）；T2 结构化 SOP 字段生产（LocalSopSource 填充 + 渲染结构化优先/snippet 回退，S2 渲染断言不得回归）；T3 门控原因码可追溯（可延后） |
 | [20261210-s4-readme-sync.md](../discuss/20261210-s4-readme-sync.md) | S4 执行：README 架构/目录树/链路/接口/配置同步到目标态（理解→策略→执行→生成→校验→渲染→结算）；补 mock 目录启动、SOP 来源与现役配置；新增 §11.1 七项「未接线/未验证」；相对链接核对 52/52 存在；只改文档，pytest 仍 524 passed |
