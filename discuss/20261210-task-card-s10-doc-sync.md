@@ -67,6 +67,11 @@ README.md 可能有其他会话的未提交改动：先 git diff 确认，冲突
 - tools 行仍写「SOP 受控查询」→ 改为本地手册供给；
 - `cancellation.py` 行写「取消判断」→ 按实际职责与 S8 结果对齐。
 
+### `docs/DESIGN.md`（必须改，S8 反馈新增）
+
+- 仍描述已删符号（S8 反馈定位）：`:834` / `:923` / `:935-936` / `:1021`；
+- 逐处先读代码确认事实再改；不改写历史结论，只把指向已删实现的描述改为当前事实。
+
 ### `docs/HANDOFF.md`（建议改）
 
 - 历史轮次记录中指向已删除实现的条目，标注「已删除」而非直接改写历史（`discuss/` append-only 原则同理）。
@@ -96,7 +101,7 @@ README.md 可能有其他会话的未提交改动：先 git diff 确认，冲突
 
 | 项 | 内容 |
 | --- | --- |
-| 消费点 | `docs/AI_SERVICE.md`、`README.md`、`docs/FEATURES.md`、`docs/ARCHITECTURE.md`、`docs/HANDOFF.md`（仅标注） |
+| 消费点 | `docs/AI_SERVICE.md`、`README.md`、`docs/FEATURES.md`、`docs/ARCHITECTURE.md`、`docs/DESIGN.md`、`docs/HANDOFF.md`（仅标注） |
 | 失败码 | 不适用（文档卡） |
 | 验收断言 | 见 T1–T3；每处改动有代码依据、链接核对有结论、不得把未验证写成已实现 |
 | 预期哈希 | **不变**：全部代码与数据文件。**允许变**：上述文档 |
@@ -107,7 +112,8 @@ README.md 可能有其他会话的未提交改动：先 git diff 确认，冲突
 ## 5. 白名单 / 黑名单 / 预算
 
 白名单：`docs/AI_SERVICE.md`、`README.md`（**仅**目录树/链路/接口/配置/状态段落）、
-`docs/FEATURES.md`、`docs/ARCHITECTURE.md`、`docs/HANDOFF.md`（**仅**加「已删除」标注）、
+`docs/FEATURES.md`、`docs/ARCHITECTURE.md`、`docs/DESIGN.md`（**仅**指向已删符号的描述）、
+`docs/HANDOFF.md`（**仅**加「已删除」标注）、
 `discuss/20261210-<本卡主题>.md`、`docs/CODE_GUIDE.md`（只新增登记行）。
 
 黑名单：`ai_service/**`、`feature_assistant/**`、`tests/**`、`datasets/**`、`migrations/**`、
