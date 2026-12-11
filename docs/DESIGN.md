@@ -86,7 +86,7 @@ routers ── dependencies ── services（auth / conversation / run / agent_
 
 | 组件 | 职责 |
 | --- | --- |
-| `channels/feishu/*`（已实现） | 事件接收与幂等、工单群绑定闸门、requester union 免 @ / 其他人 @、COLLECTING 轮次维护、回复与卡片发送、卡片回调 | 已实现文本回复、退避重试、空闲单卡与 `card.action.trigger`；剩余真实租户联调与流式更新 |
+| `channels/feishu/*`（已实现） | 事件接收与幂等、工单群绑定闸门、requester union 免 @ / 其他人 @、COLLECTING 轮次维护、回复与卡片发送、卡片回调；已实现文本回复、退避重试、空闲单卡与 `card.action.trigger`；剩余真实租户联调与流式更新 |
 | `services/conversation` | 创建/复用会话、入站消息落库、轮次收集与提交、web 插话作废、解决归属 |
 | `services/run` | run attempt 领取（CAS + 租约 + available_at）、失败重试、EXPIRED、结算；`finish_attempt` 落库回答消息、answer_claims 与 citations |
 | `services/agent_client` | 通过 HTTP 调用独立 AI-Service，映射超时与 4xx/5xx，不持有检索/模型实现 |
@@ -94,7 +94,7 @@ routers ── dependencies ── services（auth / conversation / run / agent_
 | `services/ticket_group` | 工单群 PENDING 收敛、回调绑定、卡片/群事件关单 |
 | `services/csat` | 满意度调查发起与提交（工单群本阶段关闭）；`services/reminder` 负责空闲单卡 |
 | `worker` | 轮询领取、恢复过期租约、超时提醒、触发投递重试；通过 HTTP 调用独立 AI-Service |
-| `ai_service/*`（独立进程） | 规则意图、静态 Workflow、Phase Driver、RAG/目录工具、结构化模型、claim 校验与事件上报；不连接业务数据库。详见 [AI_SERVICE.md](AI_SERVICE.md) |
+| `ai_service/*`（独立进程） | LLM 理解、确定性策略、catalog/RAG 工具、结构化模型、claim 校验与事件上报；不连接业务数据库。详见 [AI_SERVICE.md](AI_SERVICE.md) |
 | `infrastructure` | 数据库会话与连接（`db.py`）；检索与模型实现已全部迁至 AI-Service，Session 侧不再保留旧 provider |
 
 ### 3.3 运行时与并发
