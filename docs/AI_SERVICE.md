@@ -142,7 +142,9 @@ SOP 不走 `rag` 工具：计划仍是 `[rag] + source_types=[SOP]`（契约不�
 **verification**
 
 - EXISTENCE claim 只能绑 `CATALOG_RECORD`（肯定）/ `CATALOG_COVERAGE`（否定）；
-- 非 EXISTENCE claim 过存在断言文本门禁（归一化、剥引用标记/URL、英文否定缩约展开）；
+- 非 EXISTENCE claim 的存在断言文本门禁由 `AGENT_EXISTENCE_TEXT_GATE_ENABLED` 控制，
+  **按 2026-12-11 用户裁定默认关闭**（`false`）：关闭后不再拦截“存在/不存在”等措辞；
+  `EXISTENCE` claim 仍必须绑定 `CATALOG_RECORD` / `CATALOG_COVERAGE`，不受该开关影响；
 - 证据子集、`source_version`、visibility（RESTRICTED 拒绝）、trust、approved sources、
   字段级类型/长度；
 - 正确区分 R4 状态：`FAILED` 不当空结果、`COVERAGE_NOT_REPORTED` 不当完整覆盖、
@@ -202,6 +204,7 @@ SOP 不走 `rag` 工具：计划仍是 `[rag] + source_types=[SOP]`（契约不�
 | `AGENT_MAX_TOOL_CALLS` | 4；仅用于装配 `RuntimeBudget`（计划契约 `steps ≤ 2`） |
 | `AGENT_UNDERSTAND_TIMEOUT_SECONDS / MAX_TOKENS` | 3 / 512 |
 | `AGENT_GENERATION_TIMEOUT_SECONDS / MAX_TOKENS` | 12 / 1024 |
+| `AGENT_EXISTENCE_TEXT_GATE_ENABLED` | `false`；非 EXISTENCE 的存在断言文本门禁（2026-12-11 用户裁定关闭；EXISTENCE 仍只认目录） |
 | `AGENT_SEARCH_KNOWLEDGE_ENABLED` / `RAG_BASE_URL` / `RAG_RETRIEVAL_TOKEN` | RAG 开关与连接；启用时必填 |
 | `AGENT_QUERY_FEATURE_ENABLED` / `CATALOG_BASE_URL` / `CATALOG_READ_TOKEN` | 目录开关与连接；启用时必填 |
 | `MODEL_BASE_URL / MODEL_NAME / MODEL_API_KEY` | 必需；不可为占位值 |

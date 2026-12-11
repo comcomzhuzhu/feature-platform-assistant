@@ -29,6 +29,7 @@ from ai_service.contracts.plan import (
 from ai_service.contracts.request import PrincipalContext, Request
 from ai_service.contracts.understanding import Aspect
 from ai_service.execution import ExecutionResult, GenerationFailure, GenerationResult, SkipReason
+from ai_service.settings import AIServiceSettings
 from ai_service.tools import ToolStatus
 from ai_service.tools.base import CatalogCoverage, CoverageState
 from ai_service.verification import ClaimVerifier
@@ -448,6 +449,23 @@ def test_non_existence_claim_with_existence_assertion_is_rejected() -> None:
 
     assert outcome.outcome_type is OutcomeType.DEGRADED
     assert outcome.diagnostics["detail"] == "EXISTENCE_TEXT_ASSERTION"
+
+
+def test_existence_text_gate_can_be_disabled() -> None:
+    outcome = ClaimVerifier(existence_text_gate=False).verify(
+        _execution(_consultation_plan()),
+        _generation(_draft("user_gender 不存在。")),
+        _request(),
+    )
+
+    assert outcome.outcome_type is OutcomeType.ANSWER
+    assert outcome.diagnostics["verified"] is True
+    assert outcome.draft is not None
+
+
+def test_production_settings_disable_existence_text_gate() -> None:
+    # 2026-12-11 用户裁定：非 EXISTENCE 的存在断言文本门禁默认关闭。
+    assert AIServiceSettings().agent_existence_text_gate_enabled is False
 
 
 def test_non_factual_templates_have_no_draft_or_evidence() -> None:

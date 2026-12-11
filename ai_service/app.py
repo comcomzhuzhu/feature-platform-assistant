@@ -134,7 +134,9 @@ def build_runtime(
         generator=ClaimGenerator.from_settings(
             settings, client=clients.model if clients else None
         ),
-        verifier=ClaimVerifier(),
+        verifier=ClaimVerifier(
+            existence_text_gate=settings.agent_existence_text_gate_enabled
+        ),
         renderer=AnswerRenderer(),
         signals=StaticSignalProvider(
             catalog_available=catalog_available,

@@ -52,6 +52,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261211-disable-existence-text-gate.md](../discuss/20261211-disable-existence-text-gate.md) | 联调裁定：关闭非 EXISTENCE claim 的存在断言文本门禁——`ClaimVerifier(existence_text_gate=...)` + `AGENT_EXISTENCE_TEXT_GATE_ENABLED`（默认 `false`），app 装配与 replay 对齐；`EXISTENCE` 目录绑定、证据校验、生成层禁止项不变；新增 2 例测试，定向 45 passed |
 | [20261211-understanding-http-status-log.md](../discuss/20261211-understanding-http-status-log.md) | 联调支撑：理解层 `understanding_finished` 降级日志补 `http_status`（5xx 重试耗尽与非 2xx 分支），用于区分 401/402/429/400/3xx；行为、错误码、重试与契约不变；新增 5 例日志断言（400/401/402/429/503），定向 32 passed |
 | [20261210-s10-doc-sync.md](../discuss/20261210-s10-doc-sync.md) | S10 收口执行：六份文档同步（AI_SERVICE 模块/事件/指标/config/SOP 本地供给与 S7 禁止项；README 状态/目录树/§11.1；FEATURES 删已删模块引用与链路图；ARCHITECTURE 时序/§5/事件；DESIGN 删两个已删 histogram 与 RETRIEVAL_FINISHED；HANDOFF 历史条目加「已删除」）；删除 Session 侧 `RETRIEVAL_FINISHED` 死规则与 `TOOL_BUDGET_EXHAUSTED` 不可达分支（保留 `RAG_RETRIEVAL_FINISHED`）；两个生产 `.env.production` 各删 `AI_MODEL_MAX_RESPONSE_BYTES=200000`、`AI_MODEL_JSON_MODE_ENABLED=true` 两行；6 份文档 147 个相对链接 0 断链，全量 581 passed |
 | [20261210-s9-test-coverage.md](../discuss/20261210-s9-test-coverage.md) | S9 执行：新增 3 个测试文件 / 34 例——`HttpEventSink`（NDJSON、durable ack、部分 ack、4xx 不重试/5xx 与超时重试、幂等键）、`HttpLeaseChecker`（有效/404/未激活/5xx/坏 JSON/超时）、`SharedHttpClients`（trust_env 边界、统一 close、单错不阻断）22 例；runtime 理解失败→`DEGRADED(UNDERSTANDING_UNAVAILABLE)`、工具 FAILED/DENIED/TIMEOUT 降级、§13.3 resolved_query 只影响检索、repair/tool/deadline 预算 10 例；S7 引用标记 runtime 回归 2 例；生产代码零改动，全量 581 passed |

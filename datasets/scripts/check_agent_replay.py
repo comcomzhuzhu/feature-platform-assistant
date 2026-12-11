@@ -285,7 +285,10 @@ async def replay_case(case: dict[str, Any]) -> dict[str, Any]:
     plan = PolicyEngine().decide(understanding, request, signals=signals)
     execution = await ExecutionEngine(catalog=catalog, rag=rag).execute(plan, request)
     generation = await _Generator(case.get("draft")).generate(execution, request)
-    outcome = ClaimVerifier().verify(execution, generation, request)
+    # 与生产装配保持一致：存在断言文本门禁默认关闭（2026-12-11 用户裁定）。
+    outcome = ClaimVerifier(existence_text_gate=False).verify(
+        execution, generation, request
+    )
     rendered = AnswerRenderer().render(outcome, execution)
 
     expect = case.get("expect") or {}

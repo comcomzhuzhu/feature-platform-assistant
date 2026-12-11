@@ -55,6 +55,10 @@ class AIServiceSettings(BaseSettings):
     agent_generation_timeout_seconds: float = 12.0
     agent_generation_max_tokens: int = 1024
 
+    # 非 EXISTENCE claim 的存在断言文本门禁；按用户 2026-12-11 裁定默认关闭。
+    # EXISTENCE claim 仍必须绑定权威目录证据，不受此开关影响。
+    agent_existence_text_gate_enabled: bool = False
+
 
 @lru_cache
 def get_ai_settings() -> AIServiceSettings:

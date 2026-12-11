@@ -255,6 +255,8 @@ deadline 检查先于工具调用；`EXISTENCE` 模板只跑 catalog 并短路�
   - `EXISTENCE` 正向绑定 `CATALOG_RECORD`，**完整未命中**绑定 `CATALOG_COVERAGE`；
     `FAILED` / `DENIED` / `TIMEOUT` **全部降级，不当作不存在**；
   - 非 `EXISTENCE` claim 有**存在断言文本门禁**（归一化后检查谓词，含引用标记与 URL 剥离）；
+  该门禁可用 `AGENT_EXISTENCE_TEXT_GATE_ENABLED` 关闭（**2026-12-11 用户裁定默认关闭**）；
+  `EXISTENCE` claim 的目录绑定校验不受影响；
   - 证据子集、版本、可见性（RESTRICTED 不进回答）、trust、approved sources、字段级类型与长度校验；
   - **必须区分 R4 的状态语义**：`FAILED`（含 `INSUFFICIENT_COVERAGE` / `CATALOG_MISSING_SNAPSHOT`）
     **不得当作空结果**；`COVERAGE_NOT_REPORTED` **不得当作完整覆盖**；`DENIED`（`SCOPE_EMPTY` /

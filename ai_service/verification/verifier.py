@@ -45,7 +45,15 @@ class _VerificationFailure(Exception):
 
 
 class ClaimVerifier:
-    """确定性校验器；同一输入永远得到同一 Outcome。"""
+    """确定性校验器；同一输入永远得到同一 Outcome。
+
+    ``existence_text_gate`` 控制非 EXISTENCE claim 的存在断言文本门禁：
+    默认开启；按用户 2026-12-11 裁定，生产装配默认关闭（见 ``AIServiceSettings``）。
+    关闭后仍保留证据子集/版本/可见性/trust/来源与 EXISTENCE claim 的目录绑定校验。
+    """
+
+    def __init__(self, *, existence_text_gate: bool = True) -> None:
+        self._existence_text_gate = existence_text_gate
 
     def verify(
         self,
@@ -314,7 +322,7 @@ class ClaimVerifier:
                 execution,
                 generation.draft,
                 request,
-                text_gate=True,
+                text_gate=self._existence_text_gate,
             )
         except _VerificationFailure as exc:
             return self._degraded(
