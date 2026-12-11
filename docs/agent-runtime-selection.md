@@ -163,6 +163,10 @@ handoff / handoff_reason
 - **是否进入 AI 的前置门控**（参考 Chatwoot Audience/Schedule）：除权限与范围外，
   策略层可按人群/时段/渠道判定「本次不进入 AI」，直接转人工或固定提示
   （对应 `HandoffReason.PRECONDITION_BLOCKED`）。
+  **当前未启用**（用户裁定 2026-12-10：所有渠道/人群/时段均可使用，无门控需求）：
+  `StaticSignalProvider.precondition_gate` 保持 `None` → `precondition_blocked` 恒为 `False`；
+  `policy/precondition.py` 与 `HandoffReason.PRECONDITION_BLOCKED` 作为**未启用扩展点保留**，
+  不接线、不配规则；未来出现真实门控需求时再另开卡接线。
   **门控优先级最高**（R3 已实现：`precondition_blocked` 在 out_of_scope 与 SOP 之前判定）——
   **门控命中时不返回 SOP 手册**，直接 HANDOFF；若产品要求「门控命中也给手册链接」，
   必须显式改判定顺序并补回归。

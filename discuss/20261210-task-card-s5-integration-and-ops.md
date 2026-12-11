@@ -50,6 +50,13 @@
   Session 侧 dispatch marker 与新 app 的配合未实测；未在真实模型/RAG/目录网关下实测时延与预算余量。
 - R7 未验证：打包 zip 未实际构建，仅静态同步了清单与文档。
 - 目录与 SOP 仍是 mock/占位（S1/S2 负责），本卡联调时按当时状态记录，**不得**把占位当真实后端。
+- **门控默认全放行**（用户裁定：所有渠道/人群/时段均可使用）：`StaticSignalProvider.precondition_gate`
+  为 `None`，`precondition_blocked` 恒为 `False`；联调时**不得**把「未拦截」误判为故障，
+  也不得自行接线或编造门控规则。
+- **JSON mode 未启用**（仅离线可达性验证）；联调记录须注明，供应商/模型版本未实测。
+- **env 口径**：`AGENT_ALLOWED_SOURCE_TYPES` 以 `.env.example` / `.env.production.example` 为准
+  （已含 `SOP`）；`deploy/.env.full.example` **不含**该变量——T4 打包核对须写明这一差异，
+  不得据此判定配置缺失。
 
 ## 3. 任务
 
