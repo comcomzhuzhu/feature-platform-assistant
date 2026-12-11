@@ -215,21 +215,30 @@ class AnswerRenderer:
             )
         record = sop[0]
         citation = _make_citation("[S1]", record)
-        steps = [line.strip() for line in record.snippet.splitlines() if line.strip()]
-        if steps:
+        sections = _parse_sop_sections(record.snippet)
+        url = _sop_entry_url(sections)
+        if sections:
+            body = _format_sop_sections(sections, url)
+            step_count = len(
+                [item for item in sections.get("步骤", []) if item]
+            )
+        else:
+            lines = [
+                line.strip()
+                for line in record.snippet.splitlines()
+                if line.strip()
+            ]
             numbered = [
                 f"{index}. {line}"
-                for index, line in enumerate(steps[:30], start=1)
+                for index, line in enumerate(lines[:30], start=1)
             ]
-            if len(steps) > 30:
+            if len(lines) > 30:
                 numbered.append("……")
-            body = "\n".join(numbered)
-        else:
-            body = record.snippet
+            body = "【流程说明】\n" + "\n".join(numbered) if numbered else (
+                "【流程说明】\n" + record.snippet
+            )
+            step_count = min(len(lines), 30)
         text = (
-            "【流程说明】\n"
-            f"来源：{record.source_id}（版本 {record.source_version}）\n"
-            "步骤/要点：\n"
             f"{body}\n"
             "以上内容来自受控 SOP 记录，如需进一步确认请联系值班同学。\n"
             f"依据：{citation.marker}"
@@ -241,7 +250,8 @@ class AnswerRenderer:
             diagnostics={
                 "template": PlanTemplate.SOP.value,
                 "sop_found": True,
-                "step_count": min(len(steps), 30),
+                "step_count": step_count,
+                "handbook_url": url,
             },
         )
 
@@ -303,6 +313,74 @@ class AnswerRenderer:
                 "citation_count": len(citations),
             },
         )
+
+
+_SOP_LABELS = (
+    "标题",
+    "场景",
+    "前置条件",
+    "必填项",
+    "步骤",
+    "入口链接",
+    "负责人角色",
+    "备注",
+)
+
+
+def _parse_sop_sections(snippet: str) -> dict[str, list[str]]:
+    """解析执行层生成的 SOP 证据；只识别固定标签，不推断新事实。"""
+
+    sections: dict[str, list[str]] = {}
+    current: str | None = None
+    for raw in snippet.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        matched: str | None = None
+        value = ""
+        for label in _SOP_LABELS:
+            prefix = f"{label}："
+            if line.startswith(prefix):
+                matched = label
+                value = line[len(prefix) :].strip()
+                break
+        if matched is not None:
+            current = matched
+            sections.setdefault(matched, []).append(value)
+        elif current is not None:
+            sections[current].append(line)
+    return sections
+
+
+def _sop_entry_url(sections: dict[str, list[str]]) -> str | None:
+    """链接只来自 SOP 证据；非 http(s) 一律不展示。"""
+
+    values = [item for item in sections.get("入口链接", []) if item]
+    if not values:
+        return None
+    url = values[0]
+    return url if url.startswith(("http://", "https://")) else None
+
+
+def _format_sop_sections(
+    sections: dict[str, list[str]],
+    url: str | None,
+) -> str:
+    title = next((item for item in sections.get("标题", []) if item), "")
+    lines = [f"【流程说明】{title}".rstrip()]
+    scenario = next((item for item in sections.get("场景", []) if item), "")
+    if scenario:
+        lines.append(f"场景：{scenario}")
+    for label in ("前置条件", "必填项", "步骤"):
+        values = [item for item in sections.get(label, []) if item]
+        if values:
+            lines.append(f"{label}：")
+            lines.extend(values)
+    lines.append(f"飞书手册：{url}" if url else "飞书手册：暂无入口链接")
+    owner = next((item for item in sections.get("负责人角色", []) if item), "")
+    if owner:
+        lines.append(f"负责人角色：{owner}")
+    return "\n".join(lines)
 
 
 def _feature_ref(execution: ExecutionResult) -> str:

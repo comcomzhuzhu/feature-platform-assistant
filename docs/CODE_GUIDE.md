@@ -52,6 +52,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261210-s2-sop-handbook.md](../discuss/20261210-s2-sop-handbook.md) | S2 执行：SOP 数据补 `entry_url`/`ACTIVE`/`sop-20261210`/`trusted`；新增 `policy/sop.py` 显式映射（REGISTER_FEATURE→REGISTER_EXISTING 等）与 `execution/sop_source.py` 本地手册供给（SOP 步骤零外部 RAG、未命中 EMPTY→SOP_NOT_FOUND）；策略层 SOP 优先于 EXISTENCE、跳过高风险不可用；renderer 输出场景/前置/必填项/步骤/飞书链接；新增 `import_sop.py` 每 scenario 一 chunk；Session 默认 allowed_source_types 加 SOP；新增 11 条测试 + 调整 1 条既有 SOP 空命中用例，全量 498 passed |
 | [20261210-s1-catalog-contract-and-mock-backend.md](../discuss/20261210-s1-catalog-contract-and-mock-backend.md) | S1 执行：`CatalogRecord` 新增可选 `description/feature_set/qps/resource_id/granularity/window/data_type/unit/doc_url/trust/visibility`（缺失不影响旧契约）；新增 `datasets/mock_catalog/` mock 权威后端（token 模糊匹配、快照/coverage 场景可注入、401/延迟）；新增 15 条联调测试；`not_found`/coverage/失败码语义未改 |
 | [20261210-task-card-s5-integration-and-ops.md](../discuss/20261210-task-card-s5-integration-and-ops.md) | 任务卡 S5（待执行，需真实环境）：Session↔AI-Service 联调、飞书入口验证、指标接 Prometheus 与告警线（桶上界≠精确 P95）、打包 zip 实际构建；生产只读优先，写操作/配置/重启/放量逐项授权；不放量 |
 | [20261210-task-card-s4-readme-sync.md](../discuss/20261210-task-card-s4-readme-sync.md) | 任务卡 S4（待执行）：README 目录树/链路/接口/配置同步到目标态架构（理解→策略→执行含生成→校验→渲染→结算），删除指向已删文件的引用；README 有他人未提交改动，冲突需停手 |

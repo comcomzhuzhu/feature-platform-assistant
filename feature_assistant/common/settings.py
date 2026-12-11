@@ -73,6 +73,8 @@ class Settings(BaseSettings):
         "CODE",
         "SQL",
         "MANUAL",
+        # SOP 为受控内部手册；校验层按 allowed_source_types 放行 SOP_RECORD。
+        "SOP",
     ]
     # 业务域/资源范围；空列表表示不限制，非空时检索侧 fail closed。
     agent_feature_domains: list[str] = []

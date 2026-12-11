@@ -8,18 +8,24 @@ from ai_service.policy.engine import (
     MAX_FEATURE_REF_LENGTH,
     MAX_QUERY_LENGTH,
     MIN_CONFIDENCE,
-    SOP_QUERY_BY_SCENARIO,
     PolicyEngine,
     PolicySignals,
 )
 from ai_service.policy.scope import KnowledgeScope, resolve_knowledge_scope
+from ai_service.policy.sop import (
+    SOP_HANDBOOK_SCENARIO_BY_SOP,
+    SOP_QUERY_BY_SCENARIO,
+    SOP_SCENARIO_BY_QUERY,
+)
 
 __all__ = [
     "DEFAULT_TOP_K",
     "MAX_FEATURE_REF_LENGTH",
     "MAX_QUERY_LENGTH",
     "MIN_CONFIDENCE",
+    "SOP_HANDBOOK_SCENARIO_BY_SOP",
     "SOP_QUERY_BY_SCENARIO",
+    "SOP_SCENARIO_BY_QUERY",
     "KnowledgeScope",
     "PolicyEngine",
     "PolicySignals",

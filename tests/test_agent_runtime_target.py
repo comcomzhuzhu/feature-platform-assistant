@@ -357,7 +357,7 @@ async def test_sop_not_found_degrades_with_fixed_template() -> None:
                 aspects=[],
                 feature_mentions=[],
                 resolved_query="",
-                sop_scenario="register_feature",
+                sop_scenario="oncall",
             )
         ),
         rag_handler=lambda _: httpx.Response(

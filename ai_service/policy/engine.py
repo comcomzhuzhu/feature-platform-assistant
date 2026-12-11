@@ -37,6 +37,7 @@ from ai_service.policy.scope import (
     KnowledgeScope,
     resolve_knowledge_scope,
 )
+from ai_service.policy.sop import SOP_QUERY_BY_SCENARIO
 
 MIN_CONFIDENCE = 0.35
 DEFAULT_TOP_K = 5
@@ -88,14 +89,6 @@ _CLARIFICATION_BY_REASON: dict[ClarificationReason, ClarificationQuestion] = {
     ClarificationReason.MIXED_ASPECTS: ClarificationQuestion.MIXED_ASPECTS,
     ClarificationReason.AMBIGUOUS_REF: ClarificationQuestion.AMBIGUOUS_REFERENCE,
     ClarificationReason.OTHER: ClarificationQuestion.MISSING_SUBJECT,
-}
-
-SOP_QUERY_BY_SCENARIO: dict[SopScenario, str] = {
-    SopScenario.REGISTER_FEATURE: "注册特征SOP",
-    SopScenario.CHANGE_DEFINITION: "修改特征定义SOP",
-    SopScenario.REQUEST_PERMISSION: "申请特征权限SOP",
-    SopScenario.ONCALL: "值班SOP",
-    SopScenario.OTHER: "特征流程SOP",
 }
 
 _EXPLICIT_HANDOFF_HINTS = (
@@ -169,12 +162,16 @@ class PolicyEngine:
             return _clarify(clarification, risk, aspects)
 
         template = _template(understanding)
-        kept, filtered = _filter_aspects(
-            aspects,
-            template,
-            confidence=understanding.confidence,
-            scope=scope,
-        )
+        if template is PlanTemplate.SOP:
+            # SOP 不使用 aspects；不按目录来源做权限过滤，避免误判为目录权限不足。
+            kept, filtered = [], _filtered_all(aspects)
+        else:
+            kept, filtered = _filter_aspects(
+                aspects,
+                template,
+                confidence=understanding.confidence,
+                scope=scope,
+            )
         if aspects and not kept and all(
             item.reason is FilterReason.SCOPE_RESTRICTED for item in filtered
         ):
@@ -213,10 +210,12 @@ class PolicyEngine:
                 )
 
         if (
-            risk is RiskTier.HIGH
+            template is not PlanTemplate.SOP
+            and risk is RiskTier.HIGH
             and not signals.catalog_available
             and not signals.retrieval_available
         ):
+            # SOP 是本地受控手册，不依赖目录/RAG 可用性，不因高风险转人工。
             return _handoff(HandoffReason.HIGH_RISK_UNAVAILABLE, risk, aspects)
 
         if template is PlanTemplate.EXISTENCE:
@@ -292,10 +291,11 @@ def _risk_tier(understanding: Understanding) -> RiskTier:
 
 
 def _template(understanding: Understanding) -> PlanTemplate:
-    if Aspect.EXISTENCE in understanding.aspects:
-        return PlanTemplate.EXISTENCE
+    # 注册/新增特征等流程咨询优先返回手册，不先查目录。
     if understanding.sop_scenario is not None:
         return PlanTemplate.SOP
+    if Aspect.EXISTENCE in understanding.aspects:
+        return PlanTemplate.EXISTENCE
     return PlanTemplate.CONSULTATION
 
 
@@ -315,6 +315,9 @@ def _clarification_question(
     understanding: Understanding,
     feature_ref: str | None,
 ) -> ClarificationQuestion | None:
+    # 流程咨询直接返回手册，不因特征名/多意图先澄清。
+    if understanding.sop_scenario is not None:
+        return None
     reason = understanding.clarification_reason
     if reason is not None:
         return _CLARIFICATION_BY_REASON[reason]
@@ -391,6 +394,8 @@ def _consultation_source_types(scope: KnowledgeScope) -> tuple[SourceType, ...]:
 
 
 def _sop_source_types(scope: KnowledgeScope) -> tuple[SourceType, ...]:
+    """SOP 仍受 principal 来源范围约束；Session 默认来源已包含 SOP。"""
+
     if not scope.source_types:
         return _SOP_SOURCE_TYPES
     return tuple(item for item in scope.source_types if item is SourceType.SOP)

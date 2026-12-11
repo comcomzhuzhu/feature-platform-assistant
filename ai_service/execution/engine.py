@@ -16,6 +16,7 @@ from typing import Any
 from ai_service.contracts.evidence import Evidence
 from ai_service.contracts.plan import ExecutionPlan, PlanTemplate
 from ai_service.contracts.request import Request
+from ai_service.execution.sop_source import LocalSopSource
 from ai_service.policy.scope import resolve_knowledge_scope
 from ai_service.tools.base import CatalogCoverage, CoverageState, ToolResult, ToolStatus
 from ai_service.tools.catalog import CatalogTool
@@ -47,9 +48,12 @@ class ExecutionEngine:
         *,
         catalog: CatalogTool | None = None,
         rag: RagTool | None = None,
+        sop_source: LocalSopSource | None = None,
     ) -> None:
         self._catalog = catalog
         self._rag = rag
+        # SOP 在真实 KB 接入前由本地手册供给，不发起外部 RAG。
+        self._sop_source = sop_source or LocalSopSource()
 
     async def execute(
         self,
@@ -94,7 +98,10 @@ class ExecutionEngine:
                 results.append(final)
                 break
 
-            if step.tool == "catalog":
+            if plan.template is PlanTemplate.SOP and step.tool == "rag":
+                # SOP 只读本地手册；不调用 RagTool，避免占位集合必然空召回。
+                result = self._sop_source.resolve(step.inputs.query)
+            elif step.tool == "catalog":
                 if self._catalog is None:
                     if plan.template is PlanTemplate.EXISTENCE:
                         final = ToolResult(
