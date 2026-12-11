@@ -81,13 +81,17 @@ class ClaimVerifier:
     @staticmethod
     def _clarify(execution: ExecutionResult) -> Outcome:
         question = execution.plan.clarification_question
+        diagnostics = {
+            "template": PlanTemplate.CLARIFY.value,
+            "verified": True,
+            "clarification_question": question.value if question else None,
+        }
+        candidates = _candidate_features(execution)
+        if candidates:
+            diagnostics["candidate_features"] = candidates
         return Outcome(
             outcome_type=OutcomeType.CLARIFY,
-            diagnostics={
-                "template": PlanTemplate.CLARIFY.value,
-                "verified": True,
-                "clarification_question": question.value if question else None,
-            },
+            diagnostics=diagnostics,
         )
 
     @staticmethod
@@ -406,6 +410,39 @@ class ClaimVerifier:
         if detail:
             diagnostics["detail"] = detail
         return Outcome(outcome_type=OutcomeType.DEGRADED, diagnostics=diagnostics)
+
+
+def _candidate_features(execution: ExecutionResult) -> list[str]:
+    """从澄清前的 RAG 证据中提取候选特征名；去重、最多 5 条。"""
+
+    labels: list[str] = []
+    for item in execution.evidence:
+        if item.kind is not EvidenceKind.RAG_CHUNK:
+            continue
+        name = _labeled_value(item.snippet, "特征名")
+        display = _labeled_value(item.snippet, "中文名")
+        if not name:
+            name = item.source_id.rsplit(":", 1)[-1]
+        if not name:
+            continue
+        label = f"{name}（{display}）" if display and display != name else name
+        if label not in labels:
+            labels.append(label)
+        if len(labels) >= 5:
+            break
+    return labels
+
+
+def _labeled_value(snippet: str, label: str) -> str:
+    for line in snippet.splitlines():
+        text = line.strip()
+        for separator in ("：", ":"):
+            prefix = f"{label}{separator}"
+            if text.startswith(prefix):
+                value = text[len(prefix) :].strip()
+                if value:
+                    return value
+    return ""
 
 
 def _feature_ref(execution: ExecutionResult) -> str:

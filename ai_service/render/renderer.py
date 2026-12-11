@@ -96,10 +96,22 @@ class AnswerRenderer:
             planned = execution.plan.clarification_question
             question = planned.value if planned is not None else None
         text = question or "请补充更完整的特征名或问题描述。"
+        candidates = outcome.diagnostics.get("candidate_features")
+        if isinstance(candidates, list) and candidates:
+            lines = [text, "", "可能相关的特征："]
+            lines.extend(
+                f"{index}. {item}"
+                for index, item in enumerate(candidates[:5], start=1)
+            )
+            lines.append("请回复其中一个字段名继续。")
+            text = "\n".join(lines)
         return RenderedAnswer(
             text=text,
             outcome_type=OutcomeType.CLARIFY,
-            diagnostics={"template": PlanTemplate.CLARIFY.value},
+            diagnostics={
+                "template": PlanTemplate.CLARIFY.value,
+                "candidate_count": len(candidates) if isinstance(candidates, list) else 0,
+            },
         )
 
     @staticmethod

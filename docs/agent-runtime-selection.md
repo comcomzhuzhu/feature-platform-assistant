@@ -275,6 +275,9 @@ deadline 检查先于工具调用；`EXISTENCE` 模板只跑 catalog 并短路�
   - **引用上限**默认 5 条，**按 claim 首次引用顺序截断**；引用全被截断的 claim **丢弃**并记录
     `dropped_claims`（Evidence 目前没有相关性 score，截断顺序是已知限制）；
   - DEGRADED / DECLINE / HANDOFF 用服务端固定模板，**忽略模型自由文案**；
+- CLARIFY 使用服务端固定问题；`MULTIPLE_NAMES` / `AMBIGUOUS_REFERENCE` 在澄清前由 runtime
+  做一次 RAG top-5 候选召回，renderer 确定性列出候选特征名（失败则只返回固定问句），
+  **不改变 CLARIFY 计划无步骤的契约**；
   - **每个错误码都要有固定模板**，并对未知 `*_TIMEOUT` / `*_DENIED` / `*_UNAVAILABLE` 等后缀给出
     **固定兜底**；已覆盖 `INSUFFICIENT_COVERAGE`、`CATALOG_MISSING_SNAPSHOT`、
     `COVERAGE_NOT_REPORTED`、`SCOPE_EMPTY`、`*_SCOPE_DENIED`、`*_DENIED`、

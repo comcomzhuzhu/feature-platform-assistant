@@ -110,6 +110,9 @@ AI-Service 是独立 FastAPI 执行单元，负责单次 run attempt 的
 - 模板：`EXISTENCE` / `CONSULTATION` / `SOP` / `CLARIFY` / `DECLINE` / `HANDOFF` / `SMALLTALK`；
   步骤只能由模板生成，工具枚举只有 `catalog` 与 `rag`（SOP 用 `rag + source_types=[SOP]`）。
 - 显式转人工按固定短语确定性识别；澄清只能使用服务端固定问题；域外/不支持直接固定拒答。
+- **模糊澄清候选**（2026-12-11 用户裁定）：`MULTIPLE_NAMES` / `AMBIGUOUS_REFERENCE` 在澄清前
+  由 runtime 做一次 RAG top-5 候选召回，renderer 在固定问题下列出「可能相关的特征」；
+  召回失败/未配置时退回固定问句，不阻断澄清。
 - 计划契约封闭：EXISTENCE 必须且只能一个 catalog 步骤且 `risk_tier=high`；
   CONSULTATION 只允许 `[rag]` 或 `[catalog, rag]`；SOP 必须且只能一个 rag 步骤。
 - **咨询的双证据**：CONSULTATION 只要理解出 `feature_ref` 就加入 catalog 前置步骤（即使目录未配置/
@@ -162,6 +165,8 @@ SOP 不走 `rag` 工具：计划仍是 `[rag] + source_types=[SOP]`（契约不�
   与结构性 Markdown，保证最终文本里的引用编号只来自 renderer；引用上限 5，超出截断并记录
   `truncated_citations`；引用被截断且 claim 无保留引用的整条丢弃并记录 `dropped_claims`；
 - DEGRADED / DECLINE / HANDOFF / CLARIFY 全部固定模板；每个错误码都有固定文案；
+- CLARIFY 的候选列表由 renderer 确定性生成（最多 5 条，来源为澄清前 RAG 证据的
+  `特征名` / `中文名`），不引入模型自由文案；无候选时只输出固定问句；
 - 存在性模板输出查询对象、快照版本、结论范围与下一步；SOP 结构化字段优先（`Evidence.title`
   优先，缺失回退 snippet 标题，再回退 `source_id`），缺失结构化字段时回退 snippet 解析；
   无命中明确「暂无流程记录」，不拼接其他来源；

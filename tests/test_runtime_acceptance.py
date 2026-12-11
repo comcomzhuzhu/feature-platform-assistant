@@ -121,6 +121,50 @@ def _catalog_response() -> httpx.Response:
     )
 
 
+def _candidate_rag_response() -> httpx.Response:
+    return httpx.Response(
+        200,
+        json={
+            "hits": [
+                {
+                    "source_type": "MANUAL",
+                    "source_id": "TABLE:14_user_sequence_features.csv:user_content_click_cnt_1d",
+                    "doc_version": "dataset-20261205",
+                    "title": "用户内容点击次数",
+                    "snippet": (
+                        "特征名：user_content_click_cnt_1d\n"
+                        "中文名：用户内容点击次数\n"
+                        "特征含义：用户近1天内容点击次数。"
+                    ),
+                    "visibility": "INTERNAL",
+                    "trust": "trusted",
+                },
+                {
+                    "source_type": "MANUAL",
+                    "source_id": "TABLE:14_user_sequence_features.csv:user_content_click_list",
+                    "doc_version": "dataset-20261205",
+                    "title": "用户内容点击列表",
+                    "snippet": (
+                        "特征名：user_content_click_list\n"
+                        "中文名：用户内容点击列表\n"
+                        "特征含义：用户近期点击的内容列表。"
+                    ),
+                    "visibility": "INTERNAL",
+                    "trust": "trusted",
+                },
+            ],
+            "coverage": {"complete": True},
+        },
+    )
+
+
+def _clarify_understanding() -> str:
+    return _understanding_content(
+        needs_clarification=True,
+        clarification_reason="multiple_names",
+    )
+
+
 def _request(
     *,
     question: str = "user_gender 的定义是什么？",
@@ -502,3 +546,47 @@ async def test_deadline_exhausted_mid_run_degrades_before_generation(monkeypatch
     assert chain.generation_calls == []
     event_types = [event.event_type for event in sink.events]
     assert EventType.MODEL_CALL_FINISHED not in event_types
+
+
+# ---------------------------------------------------------------- 模糊澄清候选
+
+
+async def test_clarify_multiple_names_lists_rag_candidates() -> None:
+    chain = _build_chain(
+        understanding_handler=lambda _: _model_response(_clarify_understanding()),
+        rag_handler=lambda _: _candidate_rag_response(),
+    )
+    request = _request(question="社区内容点击特征的口径是什么？")
+    try:
+        result, _ = await _run(chain, request)
+    finally:
+        await chain.aclose()
+
+    assert result.outcome is not None
+    assert result.outcome.outcome_type is OutcomeType.CLARIFY
+    assert result.rendered is not None
+    assert "一次请只查询一个特征" in result.rendered.text
+    assert "可能相关的特征：" in result.rendered.text
+    assert "user_content_click_cnt_1d（用户内容点击次数）" in result.rendered.text
+    assert "user_content_click_list（用户内容点击列表）" in result.rendered.text
+    assert "请回复其中一个字段名继续。" in result.rendered.text
+    assert chain.rag_calls == [1]
+
+
+async def test_clarify_candidate_lookup_failure_keeps_fixed_question() -> None:
+    chain = _build_chain(
+        understanding_handler=lambda _: _model_response(_clarify_understanding()),
+        rag_handler=lambda _: httpx.Response(500, json={}),
+    )
+    request = _request(question="社区内容点击特征的口径是什么？")
+    try:
+        result, _ = await _run(chain, request)
+    finally:
+        await chain.aclose()
+
+    assert result.outcome is not None
+    assert result.outcome.outcome_type is OutcomeType.CLARIFY
+    assert result.rendered is not None
+    assert "一次请只查询一个特征" in result.rendered.text
+    assert "可能相关的特征" not in result.rendered.text
+    assert chain.rag_calls == [1]

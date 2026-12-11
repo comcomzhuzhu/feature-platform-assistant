@@ -33,6 +33,13 @@ from ai_service.verification import ClaimVerifier
 
 logger = logging.getLogger(__name__)
 
+_CANDIDATE_CLARIFICATIONS = frozenset(
+    {
+        ClarificationQuestion.MULTIPLE_NAMES,
+        ClarificationQuestion.AMBIGUOUS_REFERENCE,
+    }
+)
+
 
 class RunState(StrEnum):
     RUNNING = "RUNNING"
@@ -183,6 +190,17 @@ class AgentRuntime:
         if stop is not None:
             return await self._stopped(stop, events)
 
+        # 模糊特征问题：先召回候选，由 renderer 列出供用户选择；失败不阻断澄清。
+        candidate_lookup = None
+        if (
+            plan.template is PlanTemplate.CLARIFY
+            and plan.clarification_question in _CANDIDATE_CLARIFICATIONS
+        ):
+            query = (
+                understanding_result.understanding.resolved_query or request.question
+            )
+            candidate_lookup = await self._execution.lookup_candidates(query, request)
+
         if plan.steps:
             await events.emit(
                 EventType.TOOL_STARTED,
@@ -212,7 +230,18 @@ class AgentRuntime:
                 },
             )
         else:
-            execution = ExecutionResult(plan=plan, status=ToolStatus.OK)
+            if candidate_lookup is not None:
+                execution = ExecutionResult(
+                    plan=plan,
+                    status=candidate_lookup.status,
+                    evidence=candidate_lookup.evidence,
+                    coverage=candidate_lookup.coverage,
+                    error_code=candidate_lookup.error_code,
+                    tool_results=(candidate_lookup,),
+                    diagnostics={"candidate_lookup": candidate_lookup.status.value},
+                )
+            else:
+                execution = ExecutionResult(plan=plan, status=ToolStatus.OK)
 
         stop = await self._checkpoint(request, lease_checker)
         if stop is not None:

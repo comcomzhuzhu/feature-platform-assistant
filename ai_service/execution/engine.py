@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from ai_service.contracts.evidence import Evidence
+from ai_service.contracts.evidence import Evidence, SourceType
 from ai_service.contracts.plan import ExecutionPlan, PlanTemplate
 from ai_service.contracts.request import Request
 from ai_service.execution.sop_source import LocalSopSource
@@ -41,6 +41,15 @@ class ExecutionResult:
     diagnostics: dict[str, Any] = field(default_factory=dict)
 
 
+_CANDIDATE_SOURCE_TYPES: tuple[SourceType, ...] = (
+    SourceType.FEISHU_DOC,
+    SourceType.TICKET,
+    SourceType.CODE,
+    SourceType.SQL,
+    SourceType.MANUAL,
+)
+
+
 class ExecutionEngine:
     """按计划执行工具；不改变计划、不做业务判断。"""
 
@@ -55,6 +64,36 @@ class ExecutionEngine:
         self._rag = rag
         # SOP 在真实 KB 接入前由本地手册供给，不发起外部 RAG。
         self._sop_source = sop_source or LocalSopSource()
+
+    async def lookup_candidates(
+        self,
+        query: str,
+        request: Request,
+        *,
+        top_k: int = 5,
+    ) -> ToolResult | None:
+        """澄清前召回候选特征；失败/未配置返回 None，不阻断澄清流程。"""
+
+        if self._rag is None or not query.strip():
+            return None
+        scope = resolve_knowledge_scope(request.principal)
+        if scope.is_empty:
+            return None
+        if scope.source_types:
+            sources = tuple(
+                item for item in scope.source_types if item in _CANDIDATE_SOURCE_TYPES
+            )
+        else:
+            sources = _CANDIDATE_SOURCE_TYPES
+        if not sources:
+            return None
+        return await self._rag.retrieve(
+            query,
+            sources,
+            scope,
+            top_k=min(top_k, 5),
+            deadline_at=request.deadline_at,
+        )
 
     async def execute(
         self,

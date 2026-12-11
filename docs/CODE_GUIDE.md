@@ -52,6 +52,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261211-clarify-candidate-list.md](../discuss/20261211-clarify-candidate-list.md) | 联调裁定：模糊澄清返回文本候选列表——`MULTIPLE_NAMES`/`AMBIGUOUS_REFERENCE` 在澄清前做一次 RAG top-5 召回，verifier 解析 `特征名/中文名`，renderer 在固定问句后列出候选；RAG 失败退回固定问句；不改变 CLARIFY 无步骤契约；新增 2 例 runtime 测试 |
 | [20261211-dual-evidence-catalog-section.md](../discuss/20261211-dual-evidence-catalog-section.md) | 联调裁定：咨询回答追加确定性「目录核验」段——有 feature_ref 时总是前置 catalog 探测，结果存入 `ExecutionResult.catalog_result`；命中/完整未收录/无法核验三态由 renderer 固定输出并附目录引用；目录失败不阻断 RAG；EXISTENCE 与生成层禁止项不变；新增 3 例渲染测试 + 更新 1 例策略测试 |
 | [20261211-disable-existence-text-gate.md](../discuss/20261211-disable-existence-text-gate.md) | 联调裁定：关闭非 EXISTENCE claim 的存在断言文本门禁——`ClaimVerifier(existence_text_gate=...)` + `AGENT_EXISTENCE_TEXT_GATE_ENABLED`（默认 `false`），app 装配与 replay 对齐；`EXISTENCE` 目录绑定、证据校验、生成层禁止项不变；新增 2 例测试，定向 45 passed |
 | [20261211-understanding-http-status-log.md](../discuss/20261211-understanding-http-status-log.md) | 联调支撑：理解层 `understanding_finished` 降级日志补 `http_status`（5xx 重试耗尽与非 2xx 分支），用于区分 401/402/429/400/3xx；行为、错误码、重试与契约不变；新增 5 例日志断言（400/401/402/429/503），定向 32 passed |
