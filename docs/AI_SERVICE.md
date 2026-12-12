@@ -237,6 +237,12 @@ verifier（工具失败、生成失败、校验失败）产生。
 - 工具调用：计划契约封闭 `steps ≤ 2`（`catalog` + `rag`）；`RuntimeBudget.max_tool_calls`
   只声明下限 ≥2，运行时无不覆盖的可达耗尽分支；**若放宽 `ExecutionPlan.steps` 上限或下调
   `max_tool_calls`，必须恢复工具预算检查**；
+- **计划外的第 3 次工具调用**：模糊澄清（`MULTIPLE_NAMES` / `AMBIGUOUS_REFERENCE`）在计划
+  决定后追加一次 RAG 候选召回（`ExecutionEngine.lookup_candidates`），用于给用户列出候选特征。
+  它不在 `plan.steps` 内，因此**单轮工具调用上限实际是 3**（2 计划内 + 1 候选）。
+  该调用同样上报 `TOOL_STARTED` / `TOOL_FINISHED`（payload 带 `purpose=clarify_candidates`）、
+  计入 `agent_tool_calls` 与 `agent_stage_seconds`；RAG 未配置 / 范围为空 / 无可用来源时
+  由 `candidate_sources` 纯判定拦截，**不发起调用也不上报事件**；
 - 澄清候选召回的触发条件：`MULTIPLE_NAMES` / `AMBIGUOUS_REFERENCE` / `MISSING_SUBJECT`；
   理解层没抽出主体时也做一次候选检索并列出，避免只回一句“请提供特征名”；
   `UNDERSTANDING_FINISHED` 同时记录 `clarify_reason` / `needs_clarification`；

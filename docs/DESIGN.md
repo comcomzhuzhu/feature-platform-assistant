@@ -629,10 +629,10 @@ Agent 执行在独立 AI-Service 中完成（`ai_service/`）：
   `UNDERSTANDING_FINISHED`、`PLAN_CREATED`、`TOOL_STARTED`、`TOOL_FINISHED`、
   `MODEL_CALL_FINISHED`、`VERIFICATION_FINISHED`、`RENDER_FINISHED`、`RUN_SETTLED`。
   旧名 `VALIDATION_FINISHED`（现 `VERIFICATION_FINISHED`）与 `RAG_RETRIEVAL_FINISHED`
-  （现 `TOOL_FINISHED`）已不存在。Session 侧 `run_event_service._PAYLOAD_RULES` 仍保留
-  `RAG_RETRIEVAL_FINISHED` 与一条 candidates 长度规则，但 AI-Service 不再上报该事件，
-  **该规则当前不可达**（S10 收口时按「仍在被引用」保留）。候选只保留来源定位、score、
-  disposition、snippet 字符数和哈希，不保存完整未引用正文。
+  （现 `TOOL_FINISHED`）已不存在。Session 侧 `run_event_service` 曾在 `validate_event_payload`
+  保留这两个事件名的 3 条校验分支，入口已用 `AgentEvent` 枚举把 `event_type` 限制在 8 个值内，
+  **这 3 条分支可证不可达，已于 2026-12-11 删除**；`_PAYLOAD_RULES` 与现行 8 类一一对应。
+  候选只保留来源定位、score、disposition、snippet 字符数和哈希，不保存完整未引用正文。
 - 内部排障接口 `GET /internal/v1/agent/diagnostics?run_id=...|trace_id=...` 复用 `INTERNAL_SERVICE_TOKEN`，只读聚合跨 attempt 事件、repair、claims/citations、最终答案与 digest；历史空 `runs.trace_id` 以 `turn_id` 兼容。它不是普通用户接口，也不代表 admin 角色或用户级 ACL。
 - 普通用户 `RunDetail` 只暴露稳定错误码、白名单澄清/原因与安全候选；`diagnostics` 为 `NULL` 或 list/标量等非对象值时公开层归一为 `{}`，非列表 candidates 按空列表处理，避免历史脏数据导致响应 500 或泄露内部原文。
 - 特征选择核对与飞书澄清卡同样通过共享 `candidate_dicts_from_diagnostics` 读取历史 JSON：非对象 diagnostics、非列表 candidates、非 dict 元素均跳过；飞书卡片只渲染含 `feature_key` 与 `selection_token` 的完整候选，坏数据不得导致选择请求或投递 500。

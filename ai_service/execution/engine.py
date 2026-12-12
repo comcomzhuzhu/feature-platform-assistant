@@ -65,16 +65,14 @@ class ExecutionEngine:
         # SOP 在真实 KB 接入前由本地手册供给，不发起外部 RAG。
         self._sop_source = sop_source or LocalSopSource()
 
-    async def lookup_candidates(
-        self,
-        query: str,
-        request: Request,
-        *,
-        top_k: int = 5,
-    ) -> ToolResult | None:
-        """澄清前召回候选特征；失败/未配置返回 None，不阻断澄清流程。"""
+    def candidate_sources(self, request: Request) -> tuple[SourceType, ...] | None:
+        """澄清候选召回的可用来源；None 表示不具备发起条件。
 
-        if self._rag is None or not query.strip():
+        纯判定、不发起调用：调用方据此决定是否上报 TOOL_STARTED，
+        避免「实际发起了一次外部检索但事件与指标里看不到」。
+        """
+
+        if self._rag is None:
             return None
         scope = resolve_knowledge_scope(request.principal)
         if scope.is_empty:
@@ -85,12 +83,22 @@ class ExecutionEngine:
             )
         else:
             sources = _CANDIDATE_SOURCE_TYPES
-        if not sources:
-            return None
+        return sources or None
+
+    async def lookup_candidates(
+        self,
+        query: str,
+        request: Request,
+        *,
+        sources: tuple[SourceType, ...],
+        top_k: int = 5,
+    ) -> ToolResult:
+        """按已判定可用的来源召回澄清候选；上游失败由 ToolResult 表达，不抛异常。"""
+
         return await self._rag.retrieve(
             query,
             sources,
-            scope,
+            resolve_knowledge_scope(request.principal),
             top_k=min(top_k, 5),
             deadline_at=request.deadline_at,
         )

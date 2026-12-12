@@ -590,3 +590,31 @@ async def test_clarify_candidate_lookup_failure_keeps_fixed_question() -> None:
     assert "一次请只查询一个特征" in result.rendered.text
     assert "可能相关的特征" not in result.rendered.text
     assert chain.rag_calls == [1]
+
+
+async def test_clarify_candidate_lookup_is_reported_in_events() -> None:
+    """计划外的候选检索必须与计划内工具一样上报事件，否则轨迹里查不到这次调用。"""
+
+    chain = _build_chain(
+        understanding_handler=lambda _: _model_response(_clarify_understanding()),
+        rag_handler=lambda _: _candidate_rag_response(),
+    )
+    request = _request(question="社区内容点击特征的口径是什么？")
+    try:
+        _, sink = await _run(chain, request)
+    finally:
+        await chain.aclose()
+
+    tool_events = [
+        event
+        for event in sink.events
+        if event.event_type in (EventType.TOOL_STARTED, EventType.TOOL_FINISHED)
+    ]
+    assert [event.event_type for event in tool_events] == [
+        EventType.TOOL_STARTED,
+        EventType.TOOL_FINISHED,
+    ]
+    assert tool_events[0].payload["purpose"] == "clarify_candidates"
+    assert tool_events[0].payload["tool_calls"] == 1
+    assert tool_events[1].payload["status"] == "OK"
+    assert tool_events[1].payload["purpose"] == "clarify_candidates"

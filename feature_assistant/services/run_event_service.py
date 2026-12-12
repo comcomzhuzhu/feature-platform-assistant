@@ -81,22 +81,6 @@ def validate_event_payload(event_type: str, payload: dict) -> str | None:
             if not isinstance(value, list):
                 return f"{field} 必须是数组"
 
-    if event_type == "VALIDATION_FINISHED" and payload.get("result") not in {
-        "FAIL",
-        "REPAIRED",
-        "DEGRADED",
-    }:
-        return "result 必须是 FAIL/REPAIRED/DEGRADED"
-    if event_type == "RAG_RETRIEVAL_FINISHED" and len(payload.get("candidates", [])) > 10:
-        return "candidates 最多 10 条"
-    if event_type == "VALIDATION_FINISHED":
-        evidence_ids = payload.get("evidence_ids")
-        if evidence_ids is not None and (
-            not isinstance(evidence_ids, list)
-            or len(evidence_ids) > 20
-            or any(not isinstance(item, str) or len(item) > 256 for item in evidence_ids)
-        ):
-            return "evidence_ids 最多 20 条且每项不超过 256 字符"
     return None
 
 

@@ -205,6 +205,7 @@ class AgentRuntime:
             return await self._stopped(stop, events)
 
         # 模糊特征问题：先召回候选，由 renderer 列出供用户选择；失败不阻断澄清。
+        # 这次检索在计划之外，必须同样上报事件与指标，否则轨迹里查不到这次外部调用。
         candidate_lookup = None
         if (
             plan.template is PlanTemplate.CLARIFY
@@ -213,7 +214,44 @@ class AgentRuntime:
             query = (
                 understanding_result.understanding.resolved_query or request.question
             )
-            candidate_lookup = await self._execution.lookup_candidates(query, request)
+            sources = (
+                self._execution.candidate_sources(request) if query.strip() else None
+            )
+            if sources is not None:
+                await events.emit(
+                    EventType.TOOL_STARTED,
+                    {
+                        "steps": 0,
+                        "template": plan.template.value,
+                        "tool_calls": 1,
+                        "purpose": "clarify_candidates",
+                    },
+                )
+                started = time.perf_counter()
+                candidate_lookup = await self._execution.lookup_candidates(
+                    query, request, sources=sources
+                )
+                _observe(
+                    "execution",
+                    started,
+                    "ok" if candidate_lookup.status.value == "OK" else "error",
+                )
+                metrics.incr(
+                    "agent_tool_calls",
+                    tool=candidate_lookup.tool,
+                    status=candidate_lookup.status.value,
+                )
+                await events.emit(
+                    EventType.TOOL_FINISHED,
+                    {
+                        "status": candidate_lookup.status.value,
+                        "coverage": candidate_lookup.coverage.value,
+                        "evidence": len(candidate_lookup.evidence),
+                        "tool_calls": 1,
+                        "error_code": candidate_lookup.error_code,
+                        "purpose": "clarify_candidates",
+                    },
+                )
 
         if plan.steps:
             await events.emit(
