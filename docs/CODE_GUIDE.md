@@ -53,6 +53,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [20261211-governance-call-inventory.md](../discuss/20261211-governance-call-inventory.md) | 治理 G0（只读审计）：9 类外部调用 + 诊断终点矩阵；usage 从模型 result 到事件/runs/诊断的完整字段流；16 项候选定档（A=1、B1=0、B2=1、C=10、D=4）；旧 AnswerService/model_client/retrieval 与 Session 旧 model/retrieval 配置确认早已删除；G1 仅建议复核 Session 侧 `agent_max_tool_calls`，G2 必补理解/生成 model/token 与新 run repair_count 回退；记录预算/deadline、SOP 镜像与 runs token 不回填等待确认项。开卡 ruff 全绿、pytest 623 passed；审计期间 HEAD 由 21367da 漂移至 13551d0 |
 | [20261211-governance-complexity-consistency-plan.md](../discuss/20261211-governance-complexity-consistency-plan.md) | 复杂度与一致性治理专项总案（待评审，未实施）：范围、A/B/C/D 删除判定、外部调用矩阵、新增调用十项闸门、验收与回滚。施工刀卡：[G0 盘点定档](../discuss/20261211-task-card-g0-call-inventory.md) · [G1 删除](../discuss/20261211-task-card-g1-dead-code-config.md) · [G2 观测与 usage](../discuss/20261211-task-card-g2-call-observability.md) · [G3 文档收口](../discuss/20261211-task-card-g3-doc-closure.md) |
 | [20261211-next-iteration-quality-observability-plan.md](../discuss/20261211-next-iteration-quality-observability-plan.md) | 下一阶段计划（待评审，未实施）：按「复杂度与一致性收口 → 评测可信度恢复 → 会话级链路监控一期」推进；含外部调用矩阵、全量/冒烟报告分离、指标口径与版本锁定、会话时间线、token 对账、验收与后置事项 |
 | [20261211-eval-suite-new-chain.md](../discuss/20261211-eval-suite-new-chain.md) | 评测适配：`run_eval_suite.py` 改从落库 claims 引用证据反推 Recall@5（`RAG_RETRIEVAL_FINISHED` 已不产出），版本锁改用 `CONTRACT_VERSION`/`GENERATION_PROMPT_VERSION`，报告新增 `metric_notes`；支持 `--limit 5` 冒烟；评测起点为内部端点、不含飞书；离线 L3 回放 65/65；新增 3 例单测 |
