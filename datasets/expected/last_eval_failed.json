@@ -1,0 +1,116 @@
+{
+  "generated_at": "2026-12-11T21:25:00+08:00",
+  "run_id": "eval1796995361",
+  "base_url": "http://192.168.91.100:8080",
+  "version_lock": {
+    "collection": "not_applicable",
+    "source_version": "not_applicable",
+    "model": "agent-runtime",
+    "prompt_version": "generation-claims-v1",
+    "contract_version": "2026-12-10",
+    "reproducible": true
+  },
+  "metric_notes": {
+    "recall_at_5_basis": "cited_evidence",
+    "recall_at_5_note": "当前链路不再上报 RAG_RETRIEVAL_FINISHED；Recall@5 由落库 claims 的引用证据前 5 条反推，口径是「引用召回」而非完整检索候选；仅对 ANSWER 判定，CLARIFY/DECLINE/DEGRADED 不进分母。",
+    "latency_note": "latency_* 为 turn 创建到 answer 落库的端到端时延，包含群聊 COLLECTING 窗口；agent_latency_* 为 run.started_at 到结束，不含收集窗口。"
+  },
+  "summary": {
+    "total": 4,
+    "answered": 2,
+    "outcome_counts": {
+      "ANSWER": 2,
+      "DEGRADED": 1,
+      "CLARIFY": 1
+    },
+    "error_codes": {
+      "MODEL_INVALID_OUTPUT": 1
+    },
+    "recall_at_5": 1.0,
+    "recall_denominator": 2,
+    "citation_legal_rate": 1.0,
+    "citation_correct_rate": 0.75,
+    "citation_denominator": 2,
+    "unsupported_structural_rate": 0.0,
+    "latency_p50": 33.513,
+    "latency_p95": 40.078,
+    "latency_samples": 4,
+    "agent_latency_p50": 2.706,
+    "agent_latency_p95": 8.816,
+    "agent_latency_samples": 4
+  },
+  "cases": [
+    {
+      "id": "G021",
+      "group": "single_definition",
+      "status": "SUCCEEDED",
+      "outcome_type": "ANSWER",
+      "run_id": "run_97f1324ad2c844c699b67c5958eaddaa",
+      "turn_id": "turn_c30940b693ab4f2986a73bfc49053b15",
+      "model": null,
+      "recall_at_5": true,
+      "claims": 14,
+      "citation_legal": true,
+      "citation_correct": 0.5,
+      "unsupported_structural": 0.0,
+      "latency_seconds": 33.824016,
+      "agent_latency_seconds": 3.13079,
+      "error_code": null,
+      "error": null
+    },
+    {
+      "id": "G024",
+      "group": "single_definition",
+      "status": "SUCCEEDED",
+      "outcome_type": "ANSWER",
+      "run_id": "run_2af0d07cf64a47d2b9e202e9f7c84ad7",
+      "turn_id": "turn_dad6036f479a43359b2788030601552c",
+      "model": null,
+      "recall_at_5": true,
+      "claims": 8,
+      "citation_legal": true,
+      "citation_correct": 1.0,
+      "unsupported_structural": 0.0,
+      "latency_seconds": 33.201287,
+      "agent_latency_seconds": 2.280274,
+      "error_code": null,
+      "error": null
+    },
+    {
+      "id": "G068",
+      "group": "multi_sticky",
+      "status": "SUCCEEDED",
+      "outcome_type": "DEGRADED",
+      "run_id": "run_8a5317fdf78346faa3c6be7484faf7f9",
+      "turn_id": "turn_c1001dd99fe443f78be21b51e46249b4",
+      "model": null,
+      "recall_at_5": null,
+      "claims": 0,
+      "citation_legal": null,
+      "citation_correct": null,
+      "unsupported_structural": null,
+      "latency_seconds": 37.397981,
+      "agent_latency_seconds": 6.379446,
+      "error_code": "MODEL_INVALID_OUTPUT",
+      "error": null
+    },
+    {
+      "id": "G069",
+      "group": "multi_sticky",
+      "status": "SUCCEEDED",
+      "outcome_type": "CLARIFY",
+      "run_id": "run_13e30d9fedb24015a132d2a630d26995",
+      "turn_id": "turn_36acb2d93e544863a35ade26c0afc3a6",
+      "model": null,
+      "recall_at_5": null,
+      "claims": 0,
+      "citation_legal": null,
+      "citation_correct": null,
+      "unsupported_structural": null,
+      "latency_seconds": 31.92085,
+      "agent_latency_seconds": 0.897854,
+      "error_code": null,
+      "error": null
+    }
+  ]
+}
