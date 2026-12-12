@@ -279,7 +279,7 @@ verifier（工具失败、生成失败、校验失败）产生。
 | `SESSION_SERVICE_URL` | 默认 `http://app:8000` |
 | `INTERNAL_SERVICE_TOKEN` | 与 Session 必须一致 |
 | `AGENT_RUN_BUDGET_SECONDS` | 24；Session 侧整轮预算，AI-Service 不读取（deadline 由 `Request.deadline_at` 传入） |
-| `AGENT_MAX_TOOL_CALLS` | 代码默认 4，仅用于装配 `RuntimeBudget`（计划契约 `steps ≤ 2`，实际最多 2 次）；生产 `.env.production` 现配 `2` |
+| `AGENT_MAX_TOOL_CALLS` | AI-Service 读取，代码默认 4，仅用于装配 `RuntimeBudget`（计划契约 `steps ≤ 2`；`self._budget` 当前未参与运行时计数，候选 RAG 为计划外调用）；Session 无同名字段，共享 env 不要按 Session 死键删除；生产 `.env.production` 现值未在本卡核验 |
 | `AGENT_UNDERSTAND_TIMEOUT_SECONDS / MAX_TOKENS` | 代码默认 3 / 512；生产 `.env.production` 现配 `8`（公网模型下 3s 会整轮 `UNDERSTANDING_UNAVAILABLE`） |
 | `AGENT_GENERATION_TIMEOUT_SECONDS / MAX_TOKENS` | 12 / 2048（1024 会截断 20+ claims 的合并题，2026-12-11 调大） |
 | `AGENT_EXISTENCE_TEXT_GATE_ENABLED` | `false`；非 EXISTENCE 的存在断言文本门禁（2026-12-11 用户裁定关闭；EXISTENCE 仍只认目录） |
